@@ -1149,10 +1149,12 @@ test('Studio Stage 06 Story: People & Setting cards support inline editing for L
 
 test('Studio Custom Inputs: Stage 04 Idea and Stage 05 Opening support custom entry with Enter submission', () => {
   const guidedStudioSrc = fs.readFileSync(path.join(__dirname, '../src/components/GuidedStudio.jsx'), 'utf8');
-  assert.ok(guidedStudioSrc.includes('customDirection.trim()'), 'Screen04Idea must check trimmed custom direction');
+  // Stage 04's box is steering for Regenerate only (Enter regenerates); the idea is always a picked card
+  assert.ok(guidedStudioSrc.includes('const steer = steerText.trim();'), 'Screen04Idea must trim the steering text');
   assert.ok(guidedStudioSrc.includes('customHook.trim()'), 'Screen05Opening must check trimmed custom hook');
-  assert.ok(guidedStudioSrc.includes('Have your own creative idea?'), 'Screen04Idea must render discoverable Own Idea secondary card');
-  assert.ok(guidedStudioSrc.includes('Start with my idea'), 'Screen04Idea card must display clear Start with my idea action');
+  assert.ok(guidedStudioSrc.includes('Want ideas in a different direction?'), 'Screen04Idea must render the discoverable steering card');
+  assert.ok(guidedStudioSrc.includes('Steer new ideas'), 'Screen04Idea card must say it steers new ideas');
+  assert.ok(!guidedStudioSrc.includes('Start with my idea'), 'Screen04Idea no longer offers typed text as the idea');
   assert.ok(!guidedStudioSrc.includes('+ I have my own idea'), 'Weak + I have my own idea text link must be replaced');
   assert.ok(guidedStudioSrc.includes('+ Write my own opening'), 'Screen05Opening must have custom opening button');
 });
@@ -1309,16 +1311,11 @@ test('Studio Invalidation: Unrelated changes (duration, platform) do NOT clear c
 });
 
 test('Studio Invalidation: User cannot proceed to Stage 5 with invalidated direction', () => {
-  let selectedDirection = null;
-  let customDirection = '';
-  let directionsList = [];
-
-  const canContinueToHooks = Boolean(
-    selectedDirection ||
-    (customDirection && customDirection.trim()) ||
-    (directionsList.length > 0 && (directionsList.find((d) => d.recommended) || directionsList[0]))
-  );
-
+  // Continue needs a picked card: neither steering text nor a recommended card is enough on its own
+  const guidedStudioSrc = fs.readFileSync(path.join(__dirname, '../src/components/GuidedStudio.jsx'), 'utf8');
+  assert.ok(guidedStudioSrc.includes('const canContinue = Boolean(selectedDirection) && !isLoadingDirections && !isRegenerating;'));
+  const selectedDirection = null;
+  const canContinueToHooks = Boolean(selectedDirection);
   assert.equal(canContinueToHooks, false, 'User must not be able to proceed to hooks when directions are invalidated and empty');
 });
 

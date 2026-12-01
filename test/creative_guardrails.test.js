@@ -731,43 +731,36 @@ test('10. UX Corrections: Capture-Only Brief Guardrails, Calm Empty State & 3-St
   assert.ok(guidedMatches.length >= 1, 'Director Brief renders CreativeInstructionsSection');
 });
 
-test('11. UX Corrections: Discoverable Own Idea Card & Architectural AI Extension Preservation', () => {
+test('11. Ideas step: the box steers new idea cards only; the idea is always a picked card', () => {
   const { resolveIdeaSelection } = require('../src/context/studioReducer');
   const guidedSrc = fs.readFileSync(path.join(__dirname, '../src/components/GuidedStudio.jsx'), 'utf8');
   const appSrc = fs.readFileSync(path.join(__dirname, '../src/App.jsx'), 'utf8');
 
-  // Change 2: Full-width secondary card in Screen04Idea
-  assert.ok(guidedSrc.includes('data-testid="own-idea-card"'));
-  assert.ok(guidedSrc.includes('Have your own creative idea?'));
-  assert.ok(guidedSrc.includes('Start with your own concept, story or creative direction. Let CleverCut help you develop it into an ad.'));
-  assert.ok(guidedSrc.includes('Start with my idea'));
+  // The full-width secondary card opens the steering box (it no longer offers the user's own idea as the idea)
+  assert.ok(guidedSrc.includes('data-testid="steer-ideas-card"'));
+  assert.ok(guidedSrc.includes('Want ideas in a different direction?'));
+  assert.ok(guidedSrc.includes('Steer new ideas'));
+  assert.ok(!guidedSrc.includes('Have your own creative idea?') && !guidedSrc.includes('Start with my idea'));
   assert.ok(!guidedSrc.includes('+ I have my own idea'));
 
-  // Change 3: Architectural distinction across AI, Custom, and AI-Extended paths
+  // Only one path: an AI-generated card. Typed text is never the idea (no custom or AI-extended path).
   const aiDir = { id: 'dir_1', title: 'Warm Morning Routine' };
-
-  const pathAi = resolveIdeaSelection(aiDir, '');
+  const pathAi = resolveIdeaSelection(aiDir);
   assert.strictEqual(pathAi.ideaSource, 'ai');
   assert.deepStrictEqual(pathAi.selectedAiDirection, aiDir);
-  assert.strictEqual(pathAi.customDirection, '');
   assert.strictEqual(pathAi.direction.source, 'ai');
+  assert.strictEqual(pathAi.customDirection, undefined);
 
-  const pathCustom = resolveIdeaSelection(null, 'Customer rushing for last-minute birthday cake');
-  assert.strictEqual(pathCustom.ideaSource, 'custom');
-  assert.strictEqual(pathCustom.selectedAiDirection, null);
-  assert.strictEqual(pathCustom.customDirection, 'Customer rushing for last-minute birthday cake');
-  assert.strictEqual(pathCustom.direction.isCustom, true);
-  assert.strictEqual(pathCustom.direction.source, 'custom');
+  const nothingPicked = resolveIdeaSelection(null);
+  assert.strictEqual(nothingPicked.ideaSource, null);
+  assert.strictEqual(nothingPicked.direction, null);
 
-  const pathExtended = resolveIdeaSelection(aiDir, 'Include grandmother blessing at the doorstep');
-  assert.strictEqual(pathExtended.ideaSource, 'ai_extended');
-  assert.deepStrictEqual(pathExtended.selectedAiDirection, aiDir);
-  assert.strictEqual(pathExtended.customDirection, 'Include grandmother blessing at the doorstep');
-  assert.strictEqual(pathExtended.direction.userExtension, 'Include grandmother blessing at the doorstep');
-  assert.strictEqual(pathExtended.direction.source, 'ai_extended');
+  const typed = resolveIdeaSelection({ title: 'Customer rushing for last-minute birthday cake', isCustom: true, source: 'custom' });
+  assert.strictEqual(typed.direction, null, 'a typed idea is not an idea card');
 
-  assert.ok(appSrc.includes('resolveIdeaSelection('), 'App.jsx preserves ideaSource and separate AI vs custom direction state');
-  assert.ok(appSrc.includes('customDirection: customDirection || \'\''), 'App.jsx persists customDirection in project stages');
+  assert.ok(appSrc.includes('resolveIdeaSelection('), 'App.jsx resolves the idea from the picked card');
+  // the box's text is still saved with the draft (as steering), under its old name
+  assert.ok(appSrc.includes("customDirection: customDirection || ''"), 'App.jsx keeps the steering text in project stages');
 });
 
 test('12. Backend Settings Stale Enforcement: /api/creative/directions blocks changed settings & Simple Mode refreshes seamlessly', async () => {

@@ -29,14 +29,6 @@ const insight = {
     { tension: 'Rain, no trip out', everyday_example: 'Monsoon evening', human_truth: 'Looks at the umbrella', fear: 'Getting wet', desire: 'Stay home', confidence: 'Med' },
   ],
 };
-const ownIdeaInsight = {
-  idea: 'A neighbour borrows oil mid-tadka and the shop delivers before she is back home.',
-  lens: '1, Tensions & Desires',
-  tension: 'Asking a neighbour for oil feels like admitting you ran out',
-  fear: 'Looking unprepared in front of the neighbour',
-  desire: 'Never having to borrow again',
-  human_truth: 'She checks the corridor before knocking',
-};
 const hook = (n) => ({ pattern: 'Everyday crisis', library: 'TrueFan AI', pulled: '2026-10-05', line: n === 1 ? 'Oil khatam, tadka ready?' : 'Pan hot, bottle empty?', visual: 'She tilts an empty oil bottle over a hot pan', super: 'Oil ran out?', payoff: 'The tadka sizzles in the same pan' });
 // every angle and concept names its two people (the app's two-character rule)
 const CAST = ['Asha, 34, home cook (woman)', 'Ravi, 22, shop delivery boy (man)'];
@@ -127,8 +119,6 @@ function answer({ system = '' }) {
   if (/You are running the Brief Spine above/.test(sys)) return J(brief);
   if (/Run Section 2 \(Prompt R1/.test(sys)) return J({ company_scan: { positioning: 'Neighbourhood kirana', praise: ['Fast'], complaints: ['Hard to reach'], sources: [] }, competitors: [{ name: 'Local supermarket', messages: ['Big range'] }], white_space: 'Nobody shows the mid-cooking rescue', unknown_required_fields: ['BUSINESS_PROBLEM'], question: null });
   if (/— Checkpoint 2 – Insight ===/.test(sys)) return J(insight);
-  // the user's own idea (Section 5b): the insight behind it, so it reaches Script like a generated idea
-  if (/— Checkpoint 2 – Insight \(own idea\) ===/.test(sys)) return J(ownIdeaInsight);
   if (/— Section 4 – Framing ===/.test(sys)) return J({ framings: [{ framing: 'When the pan is hot and the bottle is empty', why: 'real' }, { framing: 'The 30-minute rescue', why: 'proof' }] });
   if (/— Checkpoint 3 – Angles ===/.test(sys)) return J(angles);
   if (/— Checkpoint 4 – Story & format ===/.test(sys)) return J(concept);
@@ -143,4 +133,4 @@ function answer({ system = '' }) {
 }
 // A script.json answer for a format / scene count / script, as the Script & Storyboard Spine would return it
 const scriptFor = ({ format = 'Storytelling', count = 4, script = 'Devanagari' } = {}) => scriptAnswer(`FILM FORMAT: ${format} exactly ${count} scenes script ${script}`);
-module.exports = { answer, J, brief, insight, ownIdeaInsight, angles, concept, scriptFor };
+module.exports = { answer, J, brief, insight, angles, concept, scriptFor };

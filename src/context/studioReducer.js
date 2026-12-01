@@ -610,59 +610,43 @@ function studioReducer(state, action) {
   }
 }
 
-/**
- * Preserves the architectural distinction between:
- *  - 'ai': selecting an AI-generated idea directly
- *  - 'custom': starting from the user's own creative idea
- *  - 'ai_extended': selecting an AI idea and extending it with user creative direction
- */
-function resolveIdeaSelection(selectedDirection, customDirection = '', fallbackDirection = null) {
-  const cleanCustom = typeof customDirection === 'string' ? customDirection.trim() : '';
-  const hasAi = Boolean(selectedDirection && typeof selectedDirection === 'object');
+/** A generated idea card (Checkpoint 2), as opposed to text the user typed (an old saved draft's own idea). */
+function isIdeaCard(direction) {
+  return Boolean(direction && typeof direction === 'object' && !direction.isCustom && direction.source !== 'custom');
+}
 
-  if (hasAi && cleanCustom) {
-    return {
-      ideaSource: 'ai_extended',
-      selectedAiDirection: selectedDirection,
-      customDirection: cleanCustom,
-      direction: { ...selectedDirection, userExtension: cleanCustom, source: 'ai_extended' },
-      label: selectedDirection.title || selectedDirection.heading || cleanCustom,
-    };
-  }
-  if (hasAi) {
-    return {
-      ideaSource: 'ai',
-      selectedAiDirection: selectedDirection,
-      customDirection: '',
-      direction: { ...selectedDirection, source: 'ai' },
-      label: selectedDirection.title || selectedDirection.heading || '',
-    };
-  }
-  if (cleanCustom) {
-    return {
-      ideaSource: 'custom',
-      selectedAiDirection: null,
-      customDirection: cleanCustom,
-      direction: { title: cleanCustom, isCustom: true, source: 'custom' },
-      label: cleanCustom,
-    };
-  }
-  if (fallbackDirection && typeof fallbackDirection === 'object') {
-    return {
-      ideaSource: 'ai',
-      selectedAiDirection: fallbackDirection,
-      customDirection: '',
-      direction: { ...fallbackDirection, source: 'ai' },
-      label: fallbackDirection.title || fallbackDirection.heading || '',
-    };
+/**
+ * The idea the studio builds on: always one of the generated idea cards — the selected one, else (for loaders that
+ * run without a pick, such as a rebuild) the fallback card. Text typed on the Ideas step only steers Regenerate; it
+ * is never the idea, so there is no "custom" or "AI idea + typed extension" path.
+ */
+function resolveIdeaSelection(selectedDirection, fallbackDirection = null) {
+  const card = isIdeaCard(selectedDirection) ? selectedDirection : (isIdeaCard(fallbackDirection) ? fallbackDirection : null);
+  if (!card) {
+    return { ideaSource: null, selectedAiDirection: null, direction: null, label: '' };
   }
   return {
-    ideaSource: null,
-    selectedAiDirection: null,
-    customDirection: '',
-    direction: null,
-    label: '',
+    ideaSource: 'ai',
+    selectedAiDirection: card,
+    direction: { ...card, source: 'ai' },
+    label: card.title || card.heading || '',
   };
+}
+
+/**
+ * A saved project whose idea was typed text rather than a card (possible before typed text became steering-only):
+ * its openings and story were built on that text, which can't be used any more. Finished videos are left alone.
+ */
+function heldTypedIdea(project) {
+  if (!project || project.videoUrl) return false;
+  const dna = project.creativeDNA || {};
+  const st = project.stages || dna.stages || {};
+  const guidedDna = (dna.draft && dna.draft.guided && dna.draft.guided.appCreativeDNA) || {};
+  const typedDirection = (d) => Boolean(d && typeof d === 'object' && (d.isCustom || d.source === 'custom'));
+  if (dna.ideaSource === 'custom' || guidedDna.ideaSource === 'custom' || typedDirection(dna.direction) || typedDirection(guidedDna.direction)) return true;
+  const typed = typeof st.customDirection === 'string' && st.customDirection.trim();
+  const builtOnIt = (Array.isArray(st.hooksList) && st.hooksList.length) || st.selectedHook || st.storyWorldData;
+  return Boolean(typed && !st.selectedDirection && builtOnIt);
 }
 
 // Support both CommonJS (Node.js test runner) and ES Modules (Vite)
@@ -674,7 +658,9 @@ if (typeof module !== 'undefined' && module.exports) {
     createInitialStudioState,
     initialStudioState,
     isStaleResponse,
+    isIdeaCard,
     resolveIdeaSelection,
+    heldTypedIdea,
     studioReducer,
   };
 }
