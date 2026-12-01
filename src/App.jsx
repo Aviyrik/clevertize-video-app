@@ -772,6 +772,9 @@ export default function App() {
     });
 
   const [isLoadingDirections, setIsLoadingDirections] = useState(false);
+  // Regenerate on the Ideas step: new cards replace the shown ones; a failure keeps them
+  const [isRegeneratingIdeas, setIsRegeneratingIdeas] = useState(false);
+  const [regenerateIdeasError, setRegenerateIdeasError] = useState('');
 
   const hooksList = studioState.hooksList;
   const setHooksList = (val) =>
@@ -3142,6 +3145,33 @@ export default function App() {
   };
 
   // 2. Fetching Creative Direction Territories
+  // The /api/creative/directions request, shared by the first load and Regenerate (same brief, settings, approval)
+  const directionsRequestBody = (activeFormat, activeLang, brand, bType) => {
+    const prodSettings = getCurrentProductionSettings();
+    return {
+      businessName: brand,
+      businessType: bType,
+      town: userContext.town || '',
+      brief: userContext.brief || '',
+      targetAudience: userContext.targetAudience || (aiUnderstanding?.target_audience) || '',
+      language: activeLang,
+      brandTone: userContext.brandTone || 'Warm & Authentic',
+      research: researchData,
+      format: activeFormat,
+      creativeStyle: activeFormat,
+      dimension: prodSettings.dimension,
+      aspectRatio: prodSettings.aspectRatio,
+      duration: prodSettings.duration,
+      targetDuration: prodSettings.targetDuration,
+      hasLogo: prodSettings.hasLogo,
+      projectId: activeProjectId,
+      creativeGuardrails: userContext.creativeGuardrails || null,
+      eventContext: hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null,
+      briefJson: aiUnderstanding?.brief_json || null,
+      aiUnderstanding: aiUnderstanding && aiUnderstanding.approval_status === 'approved' ? aiUnderstanding : null,
+    };
+  };
+
   const loadCreativeDirections = async (force = false, overrideFormat = null, overrideLang = null) => {
     const activeFormat = overrideFormat || userContext.creativeStyle || 'UGC / Creator-style';
     const activeLang = overrideLang || userContext.language || 'English';
@@ -3155,32 +3185,10 @@ export default function App() {
 
     setIsLoadingDirections(true);
     try {
-      const prodSettings = getCurrentProductionSettings();
       const res = await fetch('/api/creative/directions', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({
-          businessName: brand,
-          businessType: bType,
-          town: userContext.town || '',
-          brief: userContext.brief || '',
-          targetAudience: userContext.targetAudience || (aiUnderstanding?.target_audience) || '',
-          language: activeLang,
-          brandTone: userContext.brandTone || 'Warm & Authentic',
-          research: researchData,
-          format: activeFormat,
-          creativeStyle: activeFormat,
-          dimension: prodSettings.dimension,
-          aspectRatio: prodSettings.aspectRatio,
-          duration: prodSettings.duration,
-          targetDuration: prodSettings.targetDuration,
-          hasLogo: prodSettings.hasLogo,
-          projectId: activeProjectId,
-          creativeGuardrails: userContext.creativeGuardrails || null,
-          eventContext: hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null,
-          briefJson: aiUnderstanding?.brief_json || null,
-          aiUnderstanding: aiUnderstanding && aiUnderstanding.approval_status === 'approved' ? aiUnderstanding : null,
-        }),
+        body: JSON.stringify(directionsRequestBody(activeFormat, activeLang, brand, bType)),
       });
       if (res.ok) {
         const list = await res.json();
@@ -3208,6 +3216,61 @@ export default function App() {
       console.warn('[directions] load error:', e);
     } finally {
       setIsLoadingDirections(false);
+    }
+  };
+
+  // Regenerate on the Ideas step: three new idea cards in place of the shown ones. `steer` (what the user typed in
+  // the own-idea box) is direction for the generator, not the idea. Brief, business, understanding and approval are
+  // untouched. If it fails, the shown cards stay and the user sees why.
+  const handleRegenerateIdeas = async (steerText = '') => {
+    if (isRegeneratingIdeas || isLoadingDirections) return { ok: false };
+    const steer = String(steerText || '').trim().slice(0, 500);
+    const activeFormat = userContext.creativeStyle || 'UGC / Creator-style';
+    const activeLang = userContext.language || 'English';
+    const brand = userContext.businessName.trim();
+    const bType = userContext.businessType === 'Other' && userContext.customBusinessType.trim()
+      ? userContext.customBusinessType.trim()
+      : userContext.businessType;
+    if (!brand) return { ok: false };
+
+    setIsRegeneratingIdeas(true);
+    setRegenerateIdeasError('');
+    try {
+      const res = await fetch('/api/creative/directions', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ...directionsRequestBody(activeFormat, activeLang, brand, bType),
+          regenerate: { steer, previous: directionsList.map((d) => d && d.title).filter(Boolean) },
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(data) || !data.length) {
+        throw new Error((data && data.error) || 'No new ideas came back.');
+      }
+      const rec = data.find((d) => d.recommended) || data[0];
+      // the typed text was direction for these cards, not the idea: clear it so Continue uses the picked card
+      setCustomDirection('');
+      setDirectionsList(data);
+      setSelectedDirection(rec);
+      setCreativeDNA((prev) => ({ ...prev, direction: rec, ideaSource: 'ai', selectedAiDirection: rec, customDirection: '' }));
+      setExplicitChoices((prev) => {
+        const next = { ...prev, idea: rec.title };
+        delete next.opening;
+        return next;
+      });
+      setCompletedStages((prev) => prev.filter((s) => !['opening', 'story', 'script', 'video'].includes(s)));
+      if (completedStages.includes('script') || completedStages.includes('video') || scenes.length > 0 || Boolean(generatedScript)) {
+        setHasStaleWarning(true);
+      }
+      loadedDirectionsFormatRef.current = `${activeFormat}_${activeLang}`;
+      return { ok: true, steer, count: data.length };
+    } catch (e) {
+      console.warn('[directions] regenerate error:', e);
+      setRegenerateIdeasError(`Couldn’t get new ideas just now${e && e.message && e.message !== 'Failed to fetch' ? ` (${e.message})` : ''}. Your current ideas are still here — try again.`);
+      return { ok: false };
+    } finally {
+      setIsRegeneratingIdeas(false);
     }
   };
 
@@ -6580,6 +6643,7 @@ export default function App() {
               const newKey = d?.id || d?.title || '';
               const isDifferent = prevKey !== newKey;
               setSelectedDirection(d);
+              setRegenerateIdeasError(''); // a failed Regenerate's message goes once the user moves on
               const ideaSel = resolveIdeaSelection(d, customDirection);
               setCreativeDNA((prev) => ({
                 ...prev,
@@ -6608,6 +6672,7 @@ export default function App() {
             customDirection={customDirection}
             setCustomDirection={(cd) => {
               setCustomDirection(cd);
+              setRegenerateIdeasError('');
               const ideaSel = resolveIdeaSelection(selectedDirection, cd);
               setCreativeDNA((prev) => ({
                 ...prev,
@@ -6626,6 +6691,9 @@ export default function App() {
               }
             }}
             isLoadingDirections={isLoadingDirections}
+            onRegenerate={handleRegenerateIdeas}
+            isRegenerating={isRegeneratingIdeas}
+            regenerateError={regenerateIdeasError}
             onContinue={async () => {
               const ideaSel = resolveIdeaSelection(
                 selectedDirection,

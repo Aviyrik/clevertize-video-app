@@ -1775,13 +1775,29 @@ export function Screen04Idea({
   userContext = {},
   creativeDNA = {},
   briefData = {},
+  // Regenerate: three new idea cards replace the ones shown. What's typed in the own-idea box steers them;
+  // it is direction for the generator, not the idea (Continue is what uses it as the idea).
+  onRegenerate = null,
+  isRegenerating = false,
+  regenerateError = '',
 }) {
   const [showCustomIdeaInput, setShowCustomIdeaInput] = useState(Boolean(customDirection));
+  // null until a regenerate succeeds; then the steering text it used ('' when the box was empty)
+  const [lastSteer, setLastSteer] = useState(null);
+  const ownIdeaText = customDirection.trim();
 
   const handleSelectIdea = (dir) => {
+    if (isRegenerating) return;
     setSelectedDirection(dir);
     setCustomDirection('');
     setShowCustomIdeaInput(false);
+  };
+
+  const handleRegenerate = async () => {
+    if (!onRegenerate || isRegenerating || isLoadingDirections) return;
+    setLastSteer(null);
+    const result = await onRegenerate(ownIdeaText);
+    if (result && result.ok) setLastSteer(result.steer || '');
   };
 
   const activeIdea = selectedDirection || (customDirection ? { title: customDirection, description: customDirection } : directionsList[0]);
@@ -1812,8 +1828,19 @@ export function Screen04Idea({
         />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* ~3 Idea Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: 12 }}>
+          {/* ~3 Idea Cards — kept on screen (dimmed) while new ones are generated, and kept if that fails */}
+          <div
+            data-testid="idea-cards"
+            aria-busy={isRegenerating ? 'true' : undefined}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))',
+              gap: 12,
+              opacity: isRegenerating ? 0.45 : 1,
+              pointerEvents: isRegenerating ? 'none' : undefined,
+              transition: 'opacity var(--cc-dur-2) var(--cc-ease)',
+            }}
+          >
             {directionsList.map((dir, idx) => {
               const isSelected = selectedDirection?.id === dir.id;
               const icons = [Gift, Smartphone, Truck, Lightbulb, Sparkles];
@@ -1978,17 +2005,19 @@ export function Screen04Idea({
                   id="own-creative-idea-input"
                   rows={2}
                   value={customDirection}
+                  readOnly={isRegenerating}
                   onChange={(e) => {
                     setCustomDirection(e.target.value);
                     if (selectedDirection) setSelectedDirection(null);
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey && customDirection.trim()) {
+                    if (e.key === 'Enter' && !e.shiftKey && customDirection.trim() && !isRegenerating) {
                       e.preventDefault();
                       onContinue();
                     }
                   }}
                   placeholder="e.g. Show corporate managers scrambling for Diwali gifts until finding same-day hampers"
+                  aria-describedby={onRegenerate ? 'own-idea-actions-help' : undefined}
                   style={{
                     width: '100%',
                     padding: '10px 12px',
@@ -2003,6 +2032,40 @@ export function Screen04Idea({
                     lineHeight: 1.5,
                   }}
                 />
+                {onRegenerate && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                    {/* The two actions, said plainly: Continue uses the text AS the idea; Regenerate uses it to steer new cards */}
+                    <p id="own-idea-actions-help" style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45, flex: '1 1 260px' }}>
+                      {ownIdeaText
+                        ? <><strong style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Continue</strong> makes this your idea. <strong style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Regenerate ideas</strong> uses it as direction for 3 new idea cards above.</>
+                        : <>Write your idea and press <strong style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Continue</strong>, or press <strong style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Regenerate ideas</strong> for 3 different idea cards above.</>}
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="regenerate-ideas-btn"
+                      className="cc-btn cc-btn--secondary cc-btn--sm"
+                      onClick={handleRegenerate}
+                      disabled={isRegenerating || isLoadingDirections}
+                      aria-describedby="own-idea-actions-help"
+                    >
+                      <RefreshCw size={14} aria-hidden="true" className={isRegenerating ? 'icon-spinner' : undefined} />
+                      <span>{isRegenerating ? 'Regenerating ideas…' : 'Regenerate ideas'}</span>
+                    </button>
+                  </div>
+                )}
+                {regenerateError && !isRegenerating && (
+                  <div role="alert" style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, color: 'var(--cc-danger)', lineHeight: 1.45 }}>
+                    <AlertCircle size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
+                    <span>{regenerateError}</span>
+                  </div>
+                )}
+                <div role="status" aria-live="polite" style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                  {isRegenerating
+                    ? (ownIdeaText ? 'Writing 3 new ideas steered by what you wrote…' : 'Writing 3 different ideas…')
+                    : (lastSteer !== null && !regenerateError
+                      ? `3 new ideas above${lastSteer ? `, steered by “${lastSteer.length > 80 ? `${lastSteer.slice(0, 80)}…` : lastSteer}”` : ''}. Pick one, or write your own idea.`
+                      : '')}
+                </div>
               </div>
             )}
           </div>
@@ -2030,7 +2093,8 @@ export function Screen04Idea({
         </button>
         <button
           type="button"
-          disabled={isLoadingDirections || (!selectedDirection && !customDirection?.trim())}
+          data-testid="idea-continue-btn"
+          disabled={isLoadingDirections || isRegenerating || (!selectedDirection && !customDirection?.trim())}
           onClick={onContinue}
           style={{
             padding: '12px 28px',
@@ -2040,14 +2104,15 @@ export function Screen04Idea({
             border: 'none',
             fontSize: 14,
             fontWeight: 600,
-            cursor: isLoadingDirections ? 'not-allowed' : 'pointer',
+            cursor: isLoadingDirections || isRegenerating ? 'not-allowed' : 'pointer',
             display: 'flex',
             alignItems: 'center',
             gap: 8,
             boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35)'
           }}
         >
-          <span>Continue</span>
+          {/* says what it will use: the typed idea, or the selected card */}
+          <span>{!selectedDirection && ownIdeaText ? 'Continue with my idea' : 'Continue'}</span>
           <ArrowRight size={16} />
         </button>
       </div>

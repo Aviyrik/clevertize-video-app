@@ -153,6 +153,42 @@ function insightFromCard(card) {
   const c = card || {};
   return { lens: c.lens || c.angle || "", tension: c.title || c.text || "", fear: "", desire: "", human_truth: c.description || "", locked: false };
 }
+const hasLens = (ins) => Boolean(ins && typeof ins === "object" && String(ins.lens || "").trim());
+// The idea the user typed on the Ideas step ({ title, isCustom } from the studio), or "" for a generated card
+function ownIdeaOf(direction) {
+  const d = direction || {};
+  if (d.insight && typeof d.insight === "object") return "";
+  if (!(d.isCustom || d.source === "custom")) return "";
+  return String(d.title || d.text || "").trim().slice(0, 1000);
+}
+// The insight a Creative stage builds on. A generated card carries its own (Checkpoint 2). A typed idea has none:
+// the Creative Spine derives it from what the user wrote (Section 5b), once — the angle cards built on it carry it
+// on to Story — so a typed idea reaches Script with the same lens, tension and human truth a picked one has.
+async function resolveInsight({ briefJson, direction, hook = null }) {
+  const userIdea = ownIdeaOf(direction);
+  if (userIdea) {
+    if (hook && hook.userIdea === userIdea && hasLens(hook.insight)) return { insight: hook.insight, userIdea };
+    const derived = await creativeSpine.runIdeaInsight({ brief: briefJson, user_idea: userIdea });
+    return { insight: derived.insight, userIdea };
+  }
+  const insight = insightFromCard(direction);
+  if (hasLens(insight)) return { insight, userIdea: "" };
+  // a card that came back without a lens (or an old saved one): find the lens for it, keep the rest of the card
+  const cardText = [direction && direction.title, direction && direction.description].filter(Boolean).join(" — ");
+  if (!cardText) return { insight, userIdea: "" };
+  const derived = await creativeSpine.runIdeaInsight({ brief: briefJson, user_idea: cardText });
+  const filled = { ...derived.insight };
+  for (const k of ["tension", "fear", "desire", "human_truth"]) if (String(insight[k] || "").trim()) filled[k] = insight[k];
+  return { insight: { ...filled, locked: Boolean(insight.locked) }, userIdea: "" };
+}
+// Regenerate on the Ideas step: the typed steering text and the ideas on screen, bounded
+function regenerateRequest(body) {
+  const r = body && body.regenerate;
+  if (!r || typeof r !== "object") return null;
+  const steer = typeof r.steer === "string" ? r.steer.trim().slice(0, 500) : "";
+  const previous = (Array.isArray(r.previous) ? r.previous : []).filter((p) => typeof p === "string" && p.trim()).slice(0, 10).map((p) => p.trim().slice(0, 300));
+  return { steer, previous };
+}
 function angleFromCard(card) {
   const c = card || {};
   const line = String(c.hookLine || c.text || "").trim();
@@ -1490,12 +1526,18 @@ app.post("/api/creative/directions", authRequired, async (req, res) => {
       return res.status(400).json({ error: "Mock understanding data cannot be used in production." });
     }
 
-    // Creative Spine — Checkpoint 2 (Insight). Reads brief.json only.
+    // Creative Spine — Checkpoint 2 (Insight). Reads brief.json only. Regenerate asks the same stage for new ideas,
+    // steered by what the user typed and different from the ones shown; nothing on the project changes.
     const briefJson = await briefForStage(req);
-    let insight = await creativeSpine.runInsight({ brief: briefJson });
+    const regen = regenerateRequest(req.body);
+    const insightInput = { brief: briefJson, ...(regen ? { steer: regen.steer, previous: regen.previous } : {}) };
+    let insight = await creativeSpine.runInsight(insightInput);
     const dirCheck = guardrailCheck(activeGuardrails, insight.tensions.map((t) => `${t.insight.tension} ${t.everyday_example} ${t.insight.human_truth}`), "directions");
-    if (dirCheck && dirCheck.hasCriticalViolation) insight = await creativeSpine.runInsight({ brief: briefJson, correction: violationText(dirCheck) });
-    res.json(creativeSpine.insightCards(insight));
+    if (dirCheck && dirCheck.hasCriticalViolation) insight = await creativeSpine.runInsight({ ...insightInput, correction: violationText(dirCheck) });
+    const cards = creativeSpine.insightCards(insight);
+    // new ids for new cards, so the studio never mistakes one for an old pick
+    const stamp = regen ? `_r${Date.now().toString(36)}` : "";
+    res.json(stamp ? cards.map((c) => ({ ...c, id: `${c.id}${stamp}` })) : cards);
   } catch (e) {
     console.error("[api/creative/directions]", e.message);
     res.status(e.status || 500).json({ error: e.message });
@@ -1518,9 +1560,11 @@ app.post("/api/creative/hooks", authRequired, async (req, res) => {
       userId: req.user.id,
       fallbackEventContext: bodyEventContext,
     });
-    // Creative Spine — Checkpoint 3 (Angles, each with 2 hooks). Reads brief.json + the Checkpoint 2 pick.
+    // Creative Spine — Checkpoint 3 (Angles, each with 2 hooks). Reads brief.json + the Checkpoint 2 pick (a typed
+    // idea first gets its insight from the Creative Spine, and the angles keep the idea as their core).
     const briefJson = await briefForStage(req);
-    const angleInput = { brief: briefJson, insight: insightFromCard(direction), framings: Array.isArray(req.body.framings) ? req.body.framings : null };
+    const { insight, userIdea } = await resolveInsight({ briefJson, direction });
+    const angleInput = { brief: briefJson, insight, framings: Array.isArray(req.body.framings) ? req.body.framings : null, ...(userIdea ? { user_idea: userIdea } : {}) };
     let angles = await creativeSpine.runAngles(angleInput);
     const hookCheck = guardrailCheck(activeGuardrails, angles.angles.map((a) => [a.name, a.plot, ...a.hooks.map((h) => `${h.line} ${h.visual} ${h.payoff}`)].join(" ")), "hooks");
     if (hookCheck && hookCheck.hasCriticalViolation) angles = await creativeSpine.runAngles({ ...angleInput, correction: violationText(hookCheck) });
@@ -1549,7 +1593,8 @@ app.post("/api/creative/plots", authRequired, async (req, res) => {
     });
     // Creative Spine — Section 4 (Framing). Reads brief.json + the Checkpoint 2 pick.
     const briefJson = await briefForStage(req);
-    const framings = await creativeSpine.runFraming({ brief: briefJson, insight: insightFromCard(direction) });
+    const { insight } = await resolveInsight({ briefJson, direction });
+    const framings = await creativeSpine.runFraming({ brief: briefJson, insight });
     res.json(creativeSpine.framingCards(framings));
   } catch (e) {
     console.error("[api/creative/plots]", e.message);
@@ -1576,9 +1621,11 @@ app.post("/api/creative/story", authRequired, async (req, res) => {
     // Creative Spine — Checkpoint 4 (Story & format) → concept.json. Reads brief.json + the Checkpoint 2 and 3 picks.
     const briefJson = await briefForStage(req);
     const { angle, ideaSource } = angleFromCard(hook);
+    // a typed idea: the insight its angle cards were built on (or derived now), and the idea kept as the core
+    const { insight, userIdea } = await resolveInsight({ briefJson, direction, hook });
     const conceptResult = await creativeSpine.runConcept(
-      { brief: briefJson, insight: insightFromCard(direction), angle, angles: [angle] },
-      { ideaSource }
+      { brief: briefJson, insight, angle, angles: [angle], ...(userIdea ? { user_idea: userIdea } : {}) },
+      { ideaSource: userIdea ? "user_submitted" : ideaSource }
     );
     const story = creativeSpine.storyResponse(conceptResult, spineContracts.normalizeCreativeStyle(format || req.body.creativeStyle));
     const c = conceptResult.concept.concept;
