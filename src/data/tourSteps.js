@@ -82,7 +82,7 @@ const HELP_TOOLTIPS = {
   },
   idea_selection: {
     title: 'Creative directions',
-    body: 'Pick an AI direction or write your own idea below.',
+    body: 'Pick one of the idea cards to continue. To get different ones, describe what you have in mind below and press Regenerate ideas.',
   },
   script_editing: {
     title: 'Scene editing',

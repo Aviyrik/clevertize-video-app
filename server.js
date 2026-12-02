@@ -153,6 +153,37 @@ function insightFromCard(card) {
   const c = card || {};
   return { lens: c.lens || c.angle || "", tension: c.title || c.text || "", fear: "", desire: "", human_truth: c.description || "", locked: false };
 }
+const filledText = (v) => Boolean(String(v || "").trim());
+// The idea every Creative stage after Checkpoint 2 builds on: one of the generated idea cards, with a complete
+// insight. What the user types on the Ideas step is only steering for Regenerate, never the idea, so a direction
+// without a card's insight — a typed idea sent by an older studio, or a saved draft that still holds one — is
+// refused here rather than reaching the story without the lens the Script header needs.
+const IDEA_CARD_REQUIRED = "Pick one of the idea cards to continue. What you type on the Ideas step is only used to generate new idea cards.";
+function ideaCardInsight(direction) {
+  const d = direction && typeof direction === "object" ? direction : null;
+  const typed = Boolean(d && (d.isCustom || d.source === "custom"));
+  const insight = d && !typed ? insightFromCard(d) : null;
+  if (!insight || !filledText(insight.lens) || !filledText(insight.tension)) {
+    throw Object.assign(new Error(IDEA_CARD_REQUIRED), { status: 409, code: "IDEA_CARD_REQUIRED" });
+  }
+  return insight;
+}
+// An opening card is built on one idea card and carries that card's insight. One built on another idea (picked
+// before the idea changed, or on a typed idea in a saved draft) isn't turned into a story for this one.
+const sameInsight = (a, b) => ["lens", "tension"].every((k) => String(a[k] || "").trim() === String(b[k] || "").trim());
+function assertOpeningMatchesIdea(hook, insight) {
+  if (hook && hook.insight && typeof hook.insight === "object" && !sameInsight(hook.insight, insight)) {
+    throw Object.assign(new Error("This opening was made for a different idea. Go back to Ideas, pick a card and continue to get openings for it."), { status: 409, code: "OPENING_STALE" });
+  }
+}
+// Regenerate on the Ideas step: the typed steering text and the ideas on screen, bounded
+function regenerateRequest(body) {
+  const r = body && body.regenerate;
+  if (!r || typeof r !== "object") return null;
+  const steer = typeof r.steer === "string" ? r.steer.trim().slice(0, 500) : "";
+  const previous = (Array.isArray(r.previous) ? r.previous : []).filter((p) => typeof p === "string" && p.trim()).slice(0, 10).map((p) => p.trim().slice(0, 300));
+  return { steer, previous };
+}
 function angleFromCard(card) {
   const c = card || {};
   const line = String(c.hookLine || c.text || "").trim();
@@ -1490,12 +1521,18 @@ app.post("/api/creative/directions", authRequired, async (req, res) => {
       return res.status(400).json({ error: "Mock understanding data cannot be used in production." });
     }
 
-    // Creative Spine — Checkpoint 2 (Insight). Reads brief.json only.
+    // Creative Spine — Checkpoint 2 (Insight). Reads brief.json only. Regenerate asks the same stage for new ideas,
+    // steered by what the user typed and different from the ones shown; nothing on the project changes.
     const briefJson = await briefForStage(req);
-    let insight = await creativeSpine.runInsight({ brief: briefJson });
+    const regen = regenerateRequest(req.body);
+    const insightInput = { brief: briefJson, ...(regen ? { steer: regen.steer, previous: regen.previous } : {}) };
+    let insight = await creativeSpine.runInsight(insightInput);
     const dirCheck = guardrailCheck(activeGuardrails, insight.tensions.map((t) => `${t.insight.tension} ${t.everyday_example} ${t.insight.human_truth}`), "directions");
-    if (dirCheck && dirCheck.hasCriticalViolation) insight = await creativeSpine.runInsight({ brief: briefJson, correction: violationText(dirCheck) });
-    res.json(creativeSpine.insightCards(insight));
+    if (dirCheck && dirCheck.hasCriticalViolation) insight = await creativeSpine.runInsight({ ...insightInput, correction: violationText(dirCheck) });
+    const cards = creativeSpine.insightCards(insight);
+    // new ids for new cards, so the studio never mistakes one for an old pick
+    const stamp = regen ? `_r${Date.now().toString(36)}` : "";
+    res.json(stamp ? cards.map((c) => ({ ...c, id: `${c.id}${stamp}` })) : cards);
   } catch (e) {
     console.error("[api/creative/directions]", e.message);
     res.status(e.status || 500).json({ error: e.message });
@@ -1518,16 +1555,18 @@ app.post("/api/creative/hooks", authRequired, async (req, res) => {
       userId: req.user.id,
       fallbackEventContext: bodyEventContext,
     });
-    // Creative Spine — Checkpoint 3 (Angles, each with 2 hooks). Reads brief.json + the Checkpoint 2 pick.
+    // Creative Spine — Checkpoint 3 (Angles, each with 2 hooks). Reads brief.json + the Checkpoint 2 pick (only
+    // ever a generated idea card; typed text is refused before anything is generated).
+    const insight = ideaCardInsight(direction);
     const briefJson = await briefForStage(req);
-    const angleInput = { brief: briefJson, insight: insightFromCard(direction), framings: Array.isArray(req.body.framings) ? req.body.framings : null };
+    const angleInput = { brief: briefJson, insight, framings: Array.isArray(req.body.framings) ? req.body.framings : null };
     let angles = await creativeSpine.runAngles(angleInput);
     const hookCheck = guardrailCheck(activeGuardrails, angles.angles.map((a) => [a.name, a.plot, ...a.hooks.map((h) => `${h.line} ${h.visual} ${h.payoff}`)].join(" ")), "hooks");
     if (hookCheck && hookCheck.hasCriticalViolation) angles = await creativeSpine.runAngles({ ...angleInput, correction: violationText(hookCheck) });
     res.json(creativeSpine.angleCards(angles));
   } catch (e) {
     console.error("[api/creative/hooks]", e.message);
-    res.status(e.status || 500).json({ error: e.message });
+    res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) });
   }
 });
 
@@ -1548,12 +1587,13 @@ app.post("/api/creative/plots", authRequired, async (req, res) => {
       fallbackEventContext: bodyEventContext,
     });
     // Creative Spine — Section 4 (Framing). Reads brief.json + the Checkpoint 2 pick.
+    const insight = ideaCardInsight(direction);
     const briefJson = await briefForStage(req);
-    const framings = await creativeSpine.runFraming({ brief: briefJson, insight: insightFromCard(direction) });
+    const framings = await creativeSpine.runFraming({ brief: briefJson, insight });
     res.json(creativeSpine.framingCards(framings));
   } catch (e) {
     console.error("[api/creative/plots]", e.message);
-    res.status(e.status || 500).json({ error: e.message });
+    res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) });
   }
 });
 
@@ -1573,11 +1613,14 @@ app.post("/api/creative/story", authRequired, async (req, res) => {
       userId: req.user.id,
       fallbackEventContext: bodyEventContext,
     });
-    // Creative Spine — Checkpoint 4 (Story & format) → concept.json. Reads brief.json + the Checkpoint 2 and 3 picks.
+    // Creative Spine — Checkpoint 4 (Story & format) → concept.json. Reads brief.json + the Checkpoint 2 and 3 picks:
+    // a generated idea card, and an opening built on that same card.
+    const insight = ideaCardInsight(direction);
+    assertOpeningMatchesIdea(hook, insight);
     const briefJson = await briefForStage(req);
     const { angle, ideaSource } = angleFromCard(hook);
     const conceptResult = await creativeSpine.runConcept(
-      { brief: briefJson, insight: insightFromCard(direction), angle, angles: [angle] },
+      { brief: briefJson, insight, angle, angles: [angle] },
       { ideaSource }
     );
     const story = creativeSpine.storyResponse(conceptResult, spineContracts.normalizeCreativeStyle(format || req.body.creativeStyle));
@@ -1586,7 +1629,7 @@ app.post("/api/creative/story", authRequired, async (req, res) => {
     res.json(story);
   } catch (e) {
     console.error("[api/creative/story]", e.message);
-    res.status(e.status || 500).json({ error: e.message });
+    res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) });
   }
 });
 

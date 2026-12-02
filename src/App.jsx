@@ -6,6 +6,7 @@ import {
   StudioActionTypes,
   isStaleResponse,
   resolveIdeaSelection,
+  heldTypedIdea,
 } from './context/studioReducer.js';
 import { videoLogoPayload } from './utils/videoLogo.js';
 import { newProjectId, projectIdForRender, projectIdForVideoUrl, hasProjectForVideo } from './utils/projectIds.js';
@@ -709,6 +710,10 @@ export default function App() {
   const handleApplyUpdate = async () => {
     setHasStaleWarning(false);
     const rebuilt = await loadStoryWorld(true);
+    if (!rebuilt && ideaRefusedRef.current) { // sent back to Ideas to pick a card
+      ideaRefusedRef.current = false;
+      return;
+    }
     await handleSynthesizeMasterScript(false, rebuilt);
     setStudioStage('script');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -764,6 +769,8 @@ export default function App() {
       payload: { direction: typeof val === 'function' ? val(studioState.selectedDirection) : val },
     });
 
+  // The text in the Ideas step's box (kept in the state slot, and saved, under its old name customDirection). It is
+  // steering for Regenerate only — never the idea: Continue needs a picked card, and nothing downstream reads this.
   const customDirection = studioState.customDirection;
   const setCustomDirection = (val) =>
     studioDispatch({
@@ -772,6 +779,13 @@ export default function App() {
     });
 
   const [isLoadingDirections, setIsLoadingDirections] = useState(false);
+  // Regenerate on the Ideas step: new cards replace the shown ones; a failure keeps them
+  const [isRegeneratingIdeas, setIsRegeneratingIdeas] = useState(false);
+  const [regenerateIdeasError, setRegenerateIdeasError] = useState('');
+  // Shown on the Ideas step when the studio had to bring the user back there (a reopened draft whose idea was typed,
+  // or an opening/story request refused because it wasn't built on a picked card)
+  const [ideaStepNotice, setIdeaStepNotice] = useState('');
+  const ideaRefusedRef = useRef(false);
 
   const hooksList = studioState.hooksList;
   const setHooksList = (val) =>
@@ -2319,6 +2333,31 @@ export default function App() {
       setStudioStage('script');
       handleSetStudioMode('advanced');
     }
+    // A draft built on an idea the user typed (saved before typed text became steering-only). Its openings and story
+    // were built on that text — the story without the lens the Script header needs — so they can't be used. It
+    // reopens on the Ideas step: the idea cards it had, nothing picked, the typed text in the box as steering for
+    // Regenerate, and a note saying why. A written script, if one exists, is left as it is until the user continues.
+    // Finished videos are never touched (heldTypedIdea is false for them).
+    if (heldTypedIdea(proj)) {
+      const savedStages = (resume && draft && draft.guided && Array.isArray(draft.guided.completedStages) && draft.guided.completedStages)
+        || (proj.stages && proj.stages.completedStages) || [];
+      setSelectedDirection(null);
+      setHooksList([]);
+      setSelectedHook(null);
+      setStoryWorldData(null);
+      setCreativeDNA((prev) => ({ ...(prev || {}), direction: null, ideaSource: null, selectedAiDirection: null, customDirection: '', hook: null, story: null }));
+      // (from the draft itself: these setters read the studio's current state, which is still the previous film's)
+      const keptChoices = { ...((resume && draft && draft.guided && draft.guided.explicitChoices) || {}) };
+      delete keptChoices.idea;
+      delete keptChoices.opening;
+      setExplicitChoices(keptChoices);
+      setCompletedStages(savedStages.filter((s) => !['idea', 'opening', 'story', 'script', 'video'].includes(s)));
+      setIdeaStepNotice('This draft was built on an idea you typed. Typed text is now only used to generate new idea cards, so your text is in the box below — press Regenerate ideas to get cards from it, or pick one of the cards to continue.');
+      setStudioStage('idea');
+      handleSetStudioMode('advanced');
+    } else {
+      setIdeaStepNotice('');
+    }
     const restoredProductPhoto = resume
       ? (resume.studio === 'simple'
           ? (draft?.simple?.productPhoto || null)
@@ -3142,6 +3181,33 @@ export default function App() {
   };
 
   // 2. Fetching Creative Direction Territories
+  // The /api/creative/directions request, shared by the first load and Regenerate (same brief, settings, approval)
+  const directionsRequestBody = (activeFormat, activeLang, brand, bType) => {
+    const prodSettings = getCurrentProductionSettings();
+    return {
+      businessName: brand,
+      businessType: bType,
+      town: userContext.town || '',
+      brief: userContext.brief || '',
+      targetAudience: userContext.targetAudience || (aiUnderstanding?.target_audience) || '',
+      language: activeLang,
+      brandTone: userContext.brandTone || 'Warm & Authentic',
+      research: researchData,
+      format: activeFormat,
+      creativeStyle: activeFormat,
+      dimension: prodSettings.dimension,
+      aspectRatio: prodSettings.aspectRatio,
+      duration: prodSettings.duration,
+      targetDuration: prodSettings.targetDuration,
+      hasLogo: prodSettings.hasLogo,
+      projectId: activeProjectId,
+      creativeGuardrails: userContext.creativeGuardrails || null,
+      eventContext: hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null,
+      briefJson: aiUnderstanding?.brief_json || null,
+      aiUnderstanding: aiUnderstanding && aiUnderstanding.approval_status === 'approved' ? aiUnderstanding : null,
+    };
+  };
+
   const loadCreativeDirections = async (force = false, overrideFormat = null, overrideLang = null) => {
     const activeFormat = overrideFormat || userContext.creativeStyle || 'UGC / Creator-style';
     const activeLang = overrideLang || userContext.language || 'English';
@@ -3155,39 +3221,23 @@ export default function App() {
 
     setIsLoadingDirections(true);
     try {
-      const prodSettings = getCurrentProductionSettings();
       const res = await fetch('/api/creative/directions', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({
-          businessName: brand,
-          businessType: bType,
-          town: userContext.town || '',
-          brief: userContext.brief || '',
-          targetAudience: userContext.targetAudience || (aiUnderstanding?.target_audience) || '',
-          language: activeLang,
-          brandTone: userContext.brandTone || 'Warm & Authentic',
-          research: researchData,
-          format: activeFormat,
-          creativeStyle: activeFormat,
-          dimension: prodSettings.dimension,
-          aspectRatio: prodSettings.aspectRatio,
-          duration: prodSettings.duration,
-          targetDuration: prodSettings.targetDuration,
-          hasLogo: prodSettings.hasLogo,
-          projectId: activeProjectId,
-          creativeGuardrails: userContext.creativeGuardrails || null,
-          eventContext: hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null,
-          briefJson: aiUnderstanding?.brief_json || null,
-          aiUnderstanding: aiUnderstanding && aiUnderstanding.approval_status === 'approved' ? aiUnderstanding : null,
-        }),
+        body: JSON.stringify(directionsRequestBody(activeFormat, activeLang, brand, bType)),
       });
       if (res.ok) {
         const list = await res.json();
         setDirectionsList(list);
-        const rec = list.find((d) => d.recommended) || list[0];
-        setSelectedDirection(rec);
-        setCreativeDNA((prev) => ({ ...prev, direction: rec, format: activeFormat, language: activeLang }));
+        // nothing is picked for the user: Continue waits until they choose a card (the recommended one is marked)
+        setSelectedDirection(null);
+        setExplicitChoices((prev) => {
+          const next = { ...prev };
+          delete next.idea;
+          delete next.opening;
+          return next;
+        });
+        setCreativeDNA((prev) => ({ ...prev, direction: null, ideaSource: null, selectedAiDirection: null, format: activeFormat, language: activeLang }));
         loadedDirectionsFormatRef.current = activeKey;
       } else if (res.status === 409) {
         const errData = await res.json().catch(() => null);
@@ -3208,6 +3258,62 @@ export default function App() {
       console.warn('[directions] load error:', e);
     } finally {
       setIsLoadingDirections(false);
+    }
+  };
+
+  // Regenerate on the Ideas step: three new idea cards in place of the shown ones. `steer` (what the user typed in
+  // the own-idea box) is direction for the generator, not the idea. Brief, business, understanding and approval are
+  // untouched. If it fails, the shown cards stay and the user sees why.
+  const handleRegenerateIdeas = async (steerText = '') => {
+    if (isRegeneratingIdeas || isLoadingDirections) return { ok: false };
+    const steer = String(steerText || '').trim().slice(0, 500);
+    const activeFormat = userContext.creativeStyle || 'UGC / Creator-style';
+    const activeLang = userContext.language || 'English';
+    const brand = userContext.businessName.trim();
+    const bType = userContext.businessType === 'Other' && userContext.customBusinessType.trim()
+      ? userContext.customBusinessType.trim()
+      : userContext.businessType;
+    if (!brand) return { ok: false };
+
+    setIsRegeneratingIdeas(true);
+    setRegenerateIdeasError('');
+    try {
+      const res = await fetch('/api/creative/directions', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ...directionsRequestBody(activeFormat, activeLang, brand, bType),
+          regenerate: { steer, previous: directionsList.map((d) => d && d.title).filter(Boolean) },
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(data) || !data.length) {
+        throw new Error((data && data.error) || 'No new ideas came back.');
+      }
+      // the new cards replace the shown ones and the user picks one; the steering text stays in the box, so it can
+      // be adjusted and run again — it is never the idea itself
+      setDirectionsList(data);
+      setSelectedDirection(null);
+      setIdeaStepNotice('');
+      setCreativeDNA((prev) => ({ ...prev, direction: null, ideaSource: null, selectedAiDirection: null }));
+      setExplicitChoices((prev) => {
+        const next = { ...prev };
+        delete next.idea;
+        delete next.opening;
+        return next;
+      });
+      setCompletedStages((prev) => prev.filter((s) => !['opening', 'story', 'script', 'video'].includes(s)));
+      if (completedStages.includes('script') || completedStages.includes('video') || scenes.length > 0 || Boolean(generatedScript)) {
+        setHasStaleWarning(true);
+      }
+      loadedDirectionsFormatRef.current = `${activeFormat}_${activeLang}`;
+      return { ok: true, steer, count: data.length };
+    } catch (e) {
+      console.warn('[directions] regenerate error:', e);
+      setRegenerateIdeasError(`Couldn’t get new ideas just now${e && e.message && e.message !== 'Failed to fetch' ? ` (${e.message})` : ''}. Your current ideas are still here — try again.`);
+      return { ok: false };
+    } finally {
+      setIsRegeneratingIdeas(false);
     }
   };
 
@@ -3266,6 +3372,21 @@ export default function App() {
     }
   };
 
+  // The server refuses to build openings or a story on anything but a picked idea card (IDEA_CARD_REQUIRED), or on an
+  // opening made for a different idea (OPENING_STALE). Either way the user goes back to Ideas and is told why.
+  const backToIdeasIfRefused = (status, data) => {
+    if (status !== 409 || !data || !['IDEA_CARD_REQUIRED', 'OPENING_STALE'].includes(data.code)) return false;
+    ideaRefusedRef.current = true; // the script step that asked for this story stops instead of using a stale one
+    setSelectedHook(null);
+    setStoryWorldData(null);
+    if (data.code === 'IDEA_CARD_REQUIRED') setSelectedDirection(null);
+    setCompletedStages((prev) => prev.filter((s) => !['idea', 'opening', 'story', 'script', 'video'].includes(s)));
+    setIdeaStepNotice(data.error || 'Pick one of the idea cards to continue.');
+    setStudioStage('idea');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return true;
+  };
+
   const loadHooks = async (force = false, overrideLang = null, overrideDirection = null, overrideFormat = null) => {
     const brand = userContext.businessName.trim();
     const bType = userContext.businessType === 'Other' && userContext.customBusinessType.trim()
@@ -3273,12 +3394,13 @@ export default function App() {
       : userContext.businessType;
     const lang = overrideLang || userContext.language || 'English';
     const activeFormat = overrideFormat || userContext.creativeStyle || 'UGC / Creator-style';
+    // always an idea card: the picked one, else (a rebuild with nothing picked) the recommended one
     const ideaSel = resolveIdeaSelection(
       overrideDirection || selectedDirection,
-      overrideDirection ? '' : customDirection,
-      directionsList.find((d) => d.recommended) || directionsList[0] || { title: 'Everyday Relatable' }
+      directionsList.find((d) => d.recommended) || directionsList[0] || null
     );
     const activeDir = ideaSel.direction;
+    if (!activeDir) return;
     const activeKey = `${activeDir?.id || activeDir?.title || ''}_${activeFormat}_${lang}`;
 
     if (hooksList.length && !force) {
@@ -3318,6 +3440,8 @@ export default function App() {
           }
         }
         loadedHooksDirectionKeyRef.current = activeKey;
+      } else {
+        backToIdeasIfRefused(res.status, await res.json().catch(() => null));
       }
     } catch (e) {
       console.warn('[hooks] load error:', e);
@@ -3334,6 +3458,8 @@ export default function App() {
       ? userContext.customBusinessType.trim()
       : userContext.businessType;
     const lang = overrideLang || userContext.language || 'English';
+    const plotIdea = resolveIdeaSelection(selectedDirection, directionsList.find((d) => d.recommended) || directionsList[0] || null).direction;
+    if (!plotIdea) return;
 
     setIsLoadingPlots(true);
     try {
@@ -3344,7 +3470,7 @@ export default function App() {
           businessName: brand,
           businessType: bType,
           brief: userContext.brief || '',
-          direction: selectedDirection || { title: customDirection || 'Everyday Relatable' },
+          direction: plotIdea,
           hook: selectedHook || { hookLine: customHook || '' },
           format: userContext.creativeStyle || 'Storytelling',
           language: lang,
@@ -3372,18 +3498,23 @@ export default function App() {
   // 5. Fetching Story & World
   const loadStoryWorld = async (force = false, overrideLang = null, overrideFormat = null, overrideHook = null, overrideDirection = null) => {
     if (storyWorldData && !force && !overrideFormat) return storyWorldData;
+    ideaRefusedRef.current = false;
     const brand = userContext.businessName.trim();
     const bType = userContext.businessType === 'Other' && userContext.customBusinessType.trim()
       ? userContext.customBusinessType.trim()
       : userContext.businessType;
     const lang = overrideLang || userContext.language || 'English';
     const activeFormat = overrideFormat || userContext.creativeStyle || creativeDNA?.format || 'UGC / Creator-style';
+    // always an idea card: the picked one, else (a rebuild with nothing picked) the recommended one
     const ideaSel = resolveIdeaSelection(
       overrideDirection || selectedDirection,
-      overrideDirection ? '' : customDirection,
-      directionsList.find((d) => d.recommended) || directionsList[0] || { title: 'Everyday Relatable' }
+      directionsList.find((d) => d.recommended) || directionsList[0] || null
     );
     const activeDir = ideaSel.direction;
+    if (!activeDir) {
+      backToIdeasIfRefused(409, { code: 'IDEA_CARD_REQUIRED', error: 'Pick one of the idea cards to continue.' });
+      return null;
+    }
     const activeHk = overrideHook || selectedHook || (customHook ? { hookLine: customHook } : hooksList.find((h) => h.recommended) || hooksList[0] || { hookLine: '' });
 
     setIsLoadingStory(true);
@@ -3423,6 +3554,8 @@ export default function App() {
         if (data.setting && !userContext.environment) {
           updateUserContext('environment', data.setting);
         }
+      } else {
+        backToIdeasIfRefused(res.status, await res.json().catch(() => null));
       }
     } catch (e) {
       console.warn('[story] load error:', e);
@@ -3488,6 +3621,14 @@ export default function App() {
 
   // 6. Master Script Synthesis via /api/creative/synthesize-script
   const handleSynthesizeMasterScript = async (retriedConcept = false, storyOverride = null) => {
+    // the story it was about to use was refused (no picked idea card, or an opening for another idea): the user is
+    // back on Ideas with the reason, so nothing is written from the old story
+    if (!storyOverride && ideaRefusedRef.current) {
+      ideaRefusedRef.current = false;
+      stopTimer();
+      setIsBusy(false);
+      return;
+    }
     const activeStory = (storyOverride && typeof storyOverride === 'object' && storyOverride.concept) ? storyOverride : storyWorldData;
     if (!userContext.businessName.trim()) {
       setValidationError('Please enter your business or brand name.');
@@ -3503,16 +3644,11 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
     const form = buildSessionPayload();
-    const ideaSel = resolveIdeaSelection(
-      selectedDirection,
-      customDirection,
-      directionsList.find((d) => d.recommended)
-    );
+    const ideaSel = resolveIdeaSelection(selectedDirection, directionsList.find((d) => d.recommended) || null);
     const activeDNA = {
       direction: ideaSel.direction,
       ideaSource: ideaSel.ideaSource,
       selectedAiDirection: ideaSel.selectedAiDirection,
-      customDirection: ideaSel.customDirection,
       hook: selectedHook || (customHook ? { hookLine: customHook } : hooksList.find((h) => h.recommended)),
       plot: selectedPlot || (customPlot ? { title: customPlot } : plotsList.find((p) => p.recommended)),
       story: activeStory || { format: userContext.creativeStyle || 'Storytelling' },
@@ -6580,13 +6716,14 @@ export default function App() {
               const newKey = d?.id || d?.title || '';
               const isDifferent = prevKey !== newKey;
               setSelectedDirection(d);
-              const ideaSel = resolveIdeaSelection(d, customDirection);
+              setRegenerateIdeasError(''); // a failed Regenerate's message goes once the user moves on
+              setIdeaStepNotice('');
+              const ideaSel = resolveIdeaSelection(d);
               setCreativeDNA((prev) => ({
                 ...prev,
                 direction: ideaSel.direction,
                 ideaSource: ideaSel.ideaSource,
                 selectedAiDirection: ideaSel.selectedAiDirection,
-                customDirection: ideaSel.customDirection,
               }));
               if (d?.title) {
                 setExplicitChoices((prev) => {
@@ -6605,49 +6742,31 @@ export default function App() {
                 setHasStaleWarning(true);
               }
             }}
-            customDirection={customDirection}
-            setCustomDirection={(cd) => {
-              setCustomDirection(cd);
-              const ideaSel = resolveIdeaSelection(selectedDirection, cd);
+            steerText={customDirection}
+            setSteerText={(text) => {
+              // steering for Regenerate only: it doesn't change the picked card, the idea or anything after it
+              setCustomDirection(text);
+              setRegenerateIdeasError('');
+            }}
+            notice={ideaStepNotice}
+            isLoadingDirections={isLoadingDirections}
+            onRegenerate={handleRegenerateIdeas}
+            isRegenerating={isRegeneratingIdeas}
+            regenerateError={regenerateIdeasError}
+            onContinue={async () => {
+              // Continue needs a picked card (the button is disabled without one): never typed text, never a fallback
+              const ideaSel = resolveIdeaSelection(selectedDirection);
+              const activeD = ideaSel.direction;
+              if (!activeD) return;
+              ideaRefusedRef.current = false;
+              setIdeaStepNotice('');
               setCreativeDNA((prev) => ({
                 ...prev,
                 direction: ideaSel.direction,
                 ideaSource: ideaSel.ideaSource,
                 selectedAiDirection: ideaSel.selectedAiDirection,
-                customDirection: ideaSel.customDirection,
               }));
-              if (cd && cd.trim()) {
-                setExplicitChoices((prev) => {
-                  const next = { ...prev, idea: cd.trim() };
-                  delete next.opening;
-                  return next;
-                });
-                setCompletedStages((prev) => prev.filter((s) => !['opening', 'story', 'script', 'video'].includes(s)));
-              }
-            }}
-            isLoadingDirections={isLoadingDirections}
-            onContinue={async () => {
-              const ideaSel = resolveIdeaSelection(
-                selectedDirection,
-                customDirection,
-                directionsList.find((d) => d.recommended) || directionsList[0]
-              );
-              const activeD = ideaSel.direction;
-              if (activeD) {
-                // Only backfill selectedDirection when falling back to recommended AI idea;
-                // never collapse a custom user idea into selectedDirection.
-                if (!selectedDirection && ideaSel.ideaSource === 'ai') {
-                  setSelectedDirection(ideaSel.selectedAiDirection);
-                }
-                setCreativeDNA((prev) => ({
-                  ...prev,
-                  direction: ideaSel.direction,
-                  ideaSource: ideaSel.ideaSource,
-                  selectedAiDirection: ideaSel.selectedAiDirection,
-                  customDirection: ideaSel.customDirection,
-                }));
-                setExplicitChoices((prev) => ({ ...prev, idea: ideaSel.label }));
-              }
+              setExplicitChoices((prev) => ({ ...prev, idea: ideaSel.label }));
 
               const currentIdeaKey = activeD?.id || activeD?.title || '';
               const ideaChanged = !loadedHooksDirectionKeyRef.current || loadedHooksDirectionKeyRef.current !== currentIdeaKey;

@@ -55,8 +55,12 @@ async function runStage({ stage, instruction, input, call, maxTokens = 5000, isU
 }
 
 // 'correction': the app's Creative Guardrails check (Do's and Don'ts from brief.json) asking for one repair pass
-const ALLOWED = ['brief', 'insight', 'framings', 'angle', 'angles', 'locked', 'correction'];
+// 'steer' / 'previous': Regenerate at Checkpoint 2 — the user's direction for new ideas, and the ones shown.
+// What the user types on the Ideas step is only ever steering for new idea cards: no stage after Checkpoint 2
+// reads it, so every angle, concept and script is built on a generated idea card and its insight.
+const ALLOWED = ['brief', 'insight', 'framings', 'angle', 'angles', 'locked', 'correction', 'steer', 'previous'];
 const withCorrection = (input, correction) => (correction ? { ...input, 'GUARDRAIL CORRECTION (brief.dos_donts were broken; fix and answer again)': correction } : input);
+const hasText = (v) => Boolean(String(v || '').trim());
 
 // ---------- Two characters (the app's production rule, not in the spine document) ----------
 const TWO_CHARACTERS_BLOCK = `TWO CHARACTERS (the app's production rule): ${contracts.TWO_CHARACTERS_RULE} Build every idea around exactly two people and name them in "cast" (role and a few words each).${'' /* the video flows have two character inputs */}`;
@@ -74,22 +78,36 @@ const angleTexts = (a) => [a.plot, ...((a.hooks || []).flatMap((h) => [h && h.vi
 async function runInsight(input = {}, { call = callClaude } = {}) {
   contracts.assertHandoff('Creative Spine (insight)', input, ALLOWED);
   const { brief, locked = false, correction = null } = input;
+  const steer = String(input.steer || '').trim();
+  const previous = (Array.isArray(input.previous) ? input.previous : []).filter(hasText);
   const b = contracts.briefForCreative(brief);
   const format = contracts.filmFormatFromBrief(b);
+  // Regenerate (C-M12, a change asked for at Checkpoint 2): new tensions in place of the shown ones. The steering
+  // is the user's direction for the search, not an idea; the brief, and everything traced to it, stays as it is.
+  const regenerate = steer || previous.length
+    ? `\nCHANGE REQUESTED AT CHECKPOINT 2 (C-M12): the user asked for 3 new tensions in place of PREVIOUS IDEAS. Each new one must be a different tension from every one in PREVIOUS IDEAS, not a rewording of it.${steer ? ' USER STEER is the user\'s direction for what to look for (a moment, a mood, a kind of person): follow it as far as BRIEF allows. It is direction for the search, not the idea itself and not an idea to copy; every tension still traces back to BRIEF (C-M2).' : ' Look somewhere different in BRIEF this time.'}`
+    : '';
   const { parsed, version } = await runStage({
     stage: 'Checkpoint 2 – Insight',
     call,
     instruction: `Read BRIEF (brief.json; C-M13: never the raw user text). Pick the insight lens (Section 1 scoring), run Prompt A (lens scan), Prompt C (human truth) and Prompt D (tension pick).
-${formatBlock(format)}
+${formatBlock(format)}${regenerate}
 The app shows Checkpoint 2 itself. Return only JSON between @@JSON@@ and @@END@@:
 {"lens": "#, name", "lens_scan": {"list_1_name": "", "list_1": [], "list_2_name": "", "list_2": []},
  "tensions": [{"tension": "", "everyday_example": "", "human_truth": "", "fear": "", "desire": "", "confidence": "High|Med|Low"}]}
-"tensions" is the top 3, highest first (the first is recommended). Never show raw scores.`,
-    input: withCorrection({ BRIEF: b }, correction),
+"lens" is required: the Script header names it. "tensions" is the top 3, highest first (the first is recommended). Never show raw scores.`,
+    input: withCorrection({
+      BRIEF: b,
+      ...(previous.length ? { 'PREVIOUS IDEAS (shown to the user; write different ones)': previous } : {}),
+      ...(steer ? { 'USER STEER': steer } : {}),
+    }, correction),
+    // the lens goes into every concept built on these and into the Script header, so an answer without one is asked again
+    isUsable: (p) => Boolean(p && hasText(p.lens) && Array.isArray(p.tensions) && p.tensions.some((t) => t && t.tension)),
   });
   const p = parsed || {};
   const tensions = (Array.isArray(p.tensions) ? p.tensions : []).slice(0, 3).filter((t) => t && t.tension);
   if (!tensions.length) throw new Error('The Creative Spine returned no customer tensions.');
+  if (!hasText(p.lens)) throw Object.assign(new Error('The Creative Spine returned ideas without an insight lens. Try again.'), { status: 502, code: 'INSIGHT_INCOMPLETE' });
   return {
     spineVersion: version,
     lens: String(p.lens || ''),
@@ -212,7 +230,7 @@ function angleCards(result) {
       recommended: i === 0,
       confidence: a.confidence,
       angle: a,
-      insight: result.insight,
+      insight: result.insight, // the idea card these angles were built on (Story checks it matches the idea sent)
       format: result.format,
       spine: 'creative', checkpoint: 3,
     };
@@ -271,6 +289,15 @@ Return concept.json (Section 12) between @@JSON@@ and @@END@@ in exactly this sh
   }
   if (problems.length) throw Object.assign(new Error(`The story couldn't be kept to two characters: ${problems.join(' ')} Go back and pick another opening.`), { status: 422, code: 'TWO_CHARACTERS' });
   const raw = parsed || {};
+  const rawConcept = raw.concept || {};
+  // The Script header reads the hook pattern, the ending and the mood from here. Whatever the concept answer leaves
+  // blank comes from the chosen angle it was built on (its hook, that hook's payoff — Section 10 — and its mood),
+  // so a thin answer can't reach Script with a header field missing.
+  const angleHook = chosen.hooks[0] || {};
+  const hook = { ...angleHook };
+  if (rawConcept.hook && typeof rawConcept.hook === 'object' && !Array.isArray(rawConcept.hook)) {
+    for (const [k, v] of Object.entries(rawConcept.hook)) if (hasText(v)) hook[k] = v;
+  }
   const concept = contracts.normalizeConcept({
     ...raw,
     brief_id: contracts.contractId(b),
@@ -278,7 +305,13 @@ Return concept.json (Section 12) between @@JSON@@ and @@END@@ in exactly this sh
     angles: (Array.isArray(angles) && angles.length ? angles : [chosen]),
     chosen_angle_id: chosen.id || 'a1',
     idea_source: ideaSource,
-    concept: { ...(raw.concept || {}), format, hook: (raw.concept && raw.concept.hook && Object.keys(raw.concept.hook).length) ? raw.concept.hook : (chosen.hooks[0] || {}) },
+    concept: {
+      ...rawConcept,
+      format,
+      hook,
+      ending_payoff: hasText(rawConcept.ending_payoff) ? rawConcept.ending_payoff : (hook.payoff || ''),
+      mood: hasText(rawConcept.mood) ? rawConcept.mood : String((angle && angle.mood) || ''),
+    },
   });
   if (!concept.concept.beats.length) throw new Error('The Creative Spine returned a concept without beats.');
   return { spineVersion: version, concept };
