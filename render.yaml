@@ -48,8 +48,7 @@ services:
         sync: false
       - key: SUPABASE_VIDEO_BUCKET
         value: videos
-      - key: FEEDBACK_FORM_ENDPOINT
-        value: https://formsubmit.co/viki@clevertize.com
+      # feedback from the in-app form is stored, then emailed here through Resend (Reply-To: the sender)
       - key: FEEDBACK_EMAIL_TO
         value: viki@clevertize.com
       - key: RESEND_API_KEY

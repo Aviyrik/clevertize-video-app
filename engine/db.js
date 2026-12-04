@@ -526,6 +526,9 @@ async function deleteUser(userId) {
   writeJsonFile('email_verification_tokens.json', tokens.filter((t) => t.userId !== userId));
   const resetTokens = readJsonFile('password_reset_tokens.json', []);
   writeJsonFile('password_reset_tokens.json', resetTokens.filter((t) => t.userId !== userId));
+  // feedback submissions hold the user's name and email: they go with the account (Postgres: ON DELETE CASCADE)
+  const feedbackList = readJsonFile('feedback.json', null);
+  if (Array.isArray(feedbackList)) writeJsonFile('feedback.json', feedbackList.filter((f) => f.userId !== userId));
 
   const users = readJsonFile('users.json', []);
   const filteredUsers = users.filter((u) => u.id !== userId);
@@ -1445,6 +1448,118 @@ async function setProjectVideoStorage(projectId, userId, { key, bytes = null } =
   return true;
 }
 
+// ---------- Feedback submissions ----------
+// Every submission is stored, whether or not its email goes out. On Postgres they go to feedback_submissions once
+// that table exists. It is NOT created automatically (database changes are approved first): FEEDBACK_TABLE_SQL is
+// the proposed DDL. Until it exists — and on the file store, or if a Postgres write fails — they go to
+// feedback.json in the data folder, so a report is never lost.
+const FEEDBACK_TABLE_SQL = `CREATE TABLE IF NOT EXISTS feedback_submissions (
+  id VARCHAR(255) PRIMARY KEY,
+  user_id VARCHAR(255) REFERENCES users(id) ON DELETE CASCADE,
+  user_name TEXT,
+  user_email TEXT,
+  category TEXT NOT NULL,
+  message TEXT NOT NULL,
+  context JSONB DEFAULT '{}'::jsonb,
+  attachments JSONB DEFAULT '[]'::jsonb,
+  email_status TEXT,
+  email_id TEXT,
+  email_error TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_user ON feedback_submissions(user_id);
+ALTER TABLE feedback_submissions ENABLE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON TABLE feedback_submissions FROM anon; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON TABLE feedback_submissions FROM authenticated; END IF;
+END $$;`;
+
+let pgFeedbackTable = null;
+async function pgHasFeedbackTable(pool) {
+  if (pgFeedbackTable === true) return true;
+  const res = await pool.query("SELECT 1 FROM information_schema.tables WHERE table_name = 'feedback_submissions' LIMIT 1");
+  pgFeedbackTable = (res.rowCount || 0) > 0;
+  if (!pgFeedbackTable) console.warn('[feedback] Postgres has no feedback_submissions table yet: submissions are saved to feedback.json in the data folder (see FEEDBACK_TABLE_SQL in engine/db.js)');
+  return pgFeedbackTable;
+}
+
+function saveFeedbackToFile(record) {
+  const list = readJsonFile('feedback.json', []);
+  list.push(record);
+  writeJsonFile('feedback.json', list);
+  return { stored: 'file' };
+}
+
+/** Store one feedback submission. Returns { stored: 'postgres' | 'file' }; throws only if neither could be written. */
+async function saveFeedback(record) {
+  const now = new Date().toISOString();
+  const rec = { emailStatus: 'pending', emailId: null, emailError: null, createdAt: now, updatedAt: now, ...record };
+  const pool = getPgPool();
+  if (pool) {
+    try {
+      await ensurePgTables();
+      if (await pgHasFeedbackTable(pool)) {
+        await pool.query(
+          `INSERT INTO feedback_submissions (id, user_id, user_name, user_email, category, message, context, attachments, email_status, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)`,
+          [rec.id, rec.userId || null, rec.userName || null, rec.userEmail || null, rec.category, rec.message, JSON.stringify(rec.context || {}), JSON.stringify(rec.attachments || []), rec.emailStatus, now]
+        );
+        return { stored: 'postgres' };
+      }
+    } catch (err) {
+      console.error('[feedback] could not save to Postgres, saving to the data folder instead:', err.message);
+    }
+  }
+  return saveFeedbackToFile(rec);
+}
+
+/** Record what happened to a stored submission's email: { emailStatus, emailId, emailError }. Best-effort. */
+async function updateFeedbackEmail(id, { emailStatus, emailId = null, emailError = null } = {}, where = null) {
+  const now = new Date().toISOString();
+  const pool = getPgPool();
+  if (pool && where !== 'file') {
+    try {
+      if (await pgHasFeedbackTable(pool)) {
+        const res = await pool.query('UPDATE feedback_submissions SET email_status = $2, email_id = $3, email_error = $4, updated_at = $5 WHERE id = $1', [id, emailStatus, emailId, emailError, now]);
+        if ((res.rowCount || 0) > 0) return true;
+      }
+    } catch (err) {
+      console.error('[feedback] could not record the email status in Postgres:', err.message);
+    }
+  }
+  const list = readJsonFile('feedback.json', []);
+  const idx = list.findIndex((f) => f.id === id);
+  if (idx === -1) return false;
+  list[idx] = { ...list[idx], emailStatus, emailId, emailError, updatedAt: now };
+  writeJsonFile('feedback.json', list);
+  return true;
+}
+
+/** One stored submission (Postgres first, then the data folder). */
+async function getFeedbackById(id) {
+  const pool = getPgPool();
+  if (pool) {
+    try {
+      if (await pgHasFeedbackTable(pool)) {
+        const res = await pool.query('SELECT * FROM feedback_submissions WHERE id = $1', [id]);
+        const r = res.rows[0];
+        if (r) {
+          return {
+            id: r.id, userId: r.user_id, userName: r.user_name, userEmail: r.user_email, category: r.category, message: r.message,
+            context: r.context || {}, attachments: r.attachments || [], emailStatus: r.email_status, emailId: r.email_id,
+            emailError: r.email_error, createdAt: r.created_at, updatedAt: r.updated_at,
+          };
+        }
+      }
+    } catch (err) {
+      console.error('[feedback] could not read from Postgres:', err.message);
+    }
+  }
+  return readJsonFile('feedback.json', []).find((f) => f.id === id) || null;
+}
+
 async function isVideoUrlRegistered(videoUrl) {
   if (!videoUrl) return false;
   const pool = getPgPool();
@@ -1989,6 +2104,10 @@ module.exports = {
   userOwnsVideoUrl,
   userRenderedVideoUrl,
   setProjectVideoStorage,
+  saveFeedback,
+  updateFeedbackEmail,
+  getFeedbackById,
+  FEEDBACK_TABLE_SQL,
   isVideoUrlRegistered,
   saveVideoRun,
   getVideoRun,

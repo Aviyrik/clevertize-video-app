@@ -19,6 +19,7 @@ const { extractSceneParts, compileShotSpecification, compileShotPrompt } = requi
 const creative = require("./engine/creative");
 const db = require("./engine/db");
 const netguard = require("./engine/netguard"); // called as netguard.safeFetch so tests can point it at a local server
+const siteScan = require("./engine/siteScan"); // the website scan's rules: what is a failure, what came from the page
 const { isDisallowedUrl } = netguard;
 const feedback = require("./engine/feedback");
 const emailService = require("./engine/email");
@@ -740,42 +741,7 @@ const STANDARD_BUSINESS_CATEGORIES = [
   "Other Local Business",
 ];
 
-function extractDomainBrand(urlStr) {
-  try {
-    const raw = urlStr.startsWith("http") ? urlStr : `https://${urlStr}`;
-    let hostname = new URL(raw).hostname.toLowerCase();
-    hostname = hostname.replace(/^www\./, "");
-    const parts = hostname.split(".");
-    let brandKey = parts[0];
-    if (brandKey.length <= 2 && parts.length > 2) {
-      brandKey = parts[1];
-    }
-    const KNOWN_BRANDS = {
-      amazon: "Amazon",
-      flipkart: "Flipkart",
-      myntra: "Myntra",
-      ajio: "Ajio",
-      nykaa: "Nykaa",
-      zomato: "Zomato",
-      swiggy: "Swiggy",
-      blinkit: "Blinkit",
-      zepto: "Zepto",
-      bigbasket: "BigBasket",
-      tanishq: "Tanishq",
-      kalyanjewellers: "Kalyan Jewellers",
-      malabargoldanddiamonds: "Malabar Gold & Diamonds",
-      tatacliq: "Tata CLiQ",
-      reliancedigital: "Reliance Digital",
-      croma: "Croma",
-    };
-    if (KNOWN_BRANDS[brandKey]) return KNOWN_BRANDS[brandKey];
-
-    const words = brandKey.split(/[-_]/).filter(Boolean);
-    return words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
-  } catch {
-    return "";
-  }
-}
+// (The brand name is never made from the web address: the website scan takes it from the page — see engine/siteScan.js.)
 
 function matchClosestCategory(catStr, defaultCat = "Other Local Business") {
   if (!catStr || typeof catStr !== "string") return defaultCat;
@@ -942,16 +908,17 @@ app.post("/api/research/url", authRequired, async (req, res) => {
     return res.status(400).json({ error: disallowed });
   }
 
-  const domainBrand = extractDomainBrand(targetUrl);
+  // From here on, a failure is reported as one (HTTP 422, a code and the reason) with no fields filled in:
+  // nothing is made up from the web address, and "extracted" is only true when the page gave us the details.
+  const fail = (problem) => {
+    console.log(`[api/research/url] ${siteScan.hostOf(targetUrl)}: ${problem.code} — ${problem.reason}`);
+    return res.status(422).json({ status: "failed", extracted: false, code: problem.code, reason: problem.reason, error: siteScan.failureMessage(problem, targetUrl) });
+  };
 
-  let fetchedHtml = "";
-  let fullFetchedHtml = "";
-  let fetchSucceeded = false;
-  let fetchError = null;
-
+  let response;
   try {
     // safeFetch re-checks the resolved IP and every redirect hop (SSRF), and caps the page size
-    const response = await netguard.safeFetch(targetUrl, {
+    response = await netguard.safeFetch(targetUrl, {
       timeoutMs: 8000,
       maxBytes: 5 * 1024 * 1024,
       truncate: true,
@@ -960,159 +927,92 @@ app.post("/api/research/url", authRequired, async (req, res) => {
         "Accept": "text/html,application/xhtml+xml,text/plain,*/*",
       },
     });
-
-    if (response.ok) {
-      const text = response.body.toString("utf8");
-      fullFetchedHtml = text;
-      fetchedHtml = text.slice(0, 60000);
-      fetchSucceeded = true;
-    } else {
-      fetchError = `HTTP ${response.status} from target server`;
-    }
   } catch (err) {
     // a restricted target (private/metadata address, directly or after a redirect) is refused outright
     if (err.code === "EBLOCKED") {
       return res.status(400).json({ error: err.redirected ? `Redirect destination rejected: ${err.message}` : err.message });
     }
-    fetchError = err.message || "Network request failed";
+    return fail(siteScan.describeFetchFailure(err, targetUrl));
   }
 
-  // Extract meta tags from HTML
-  let pageTitle = "";
-  let metaDescription = "";
-  let headings = [];
+  // DNS, refused, timeout and certificate failures are handled above; here: HTTP errors and non-pages
+  const responseProblem = siteScan.describeResponseProblem(response, targetUrl);
+  if (responseProblem) return fail(responseProblem);
 
-  if (fetchSucceeded && fetchedHtml) {
-    const titleMatch = fetchedHtml.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    if (titleMatch) pageTitle = titleMatch[1].replace(/\s+/g, " ").trim();
-
-    const descMatch =
-      fetchedHtml.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/i) ||
-      fetchedHtml.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["']/i) ||
-      fetchedHtml.match(/<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["']/i);
-    if (descMatch) metaDescription = descMatch[1].trim();
-
-    const h1Matches = [...fetchedHtml.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/gi)];
-    headings = h1Matches.map((m) => m[1].replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 3);
+  const html = response.body.toString("utf8");
+  const page = siteScan.readPage(html);
+  if (siteScan.looksParked(page)) {
+    return fail({ code: "PARKED_DOMAIN", reason: "the page says the domain is parked or for sale" });
+  }
+  if (page.wordCount < siteScan.MIN_CONTENT_WORDS) {
+    return fail({ code: "TOO_LITTLE_CONTENT", reason: `the page has almost nothing on it (${page.wordCount} words)` });
   }
 
-  let productPhoto = null;
-  let productImageUrl = null;
-
-  if (fetchSucceeded && (fullFetchedHtml || fetchedHtml)) {
-    productImageUrl = extractProductImageFromHtml(fullFetchedHtml || fetchedHtml, targetUrl);
-    if (productImageUrl) {
-      try {
-        // The image URL comes from the scraped page, so it gets the same SSRF checks as the page itself
-        const imgRes = await netguard.safeFetch(productImageUrl, {
-          timeoutMs: 6000,
-          maxBytes: 4.5 * 1024 * 1024,
-          headers: { "User-Agent": SCRAPER_UA },
-        });
-        // Only hand back bytes that really are an image — never arbitrary responses
-        const mime = imgRes.ok ? sniffImageMime(imgRes.body) : null;
-        if (mime) {
-          productPhoto = {
-            name: "Product Photo",
-            mime,
-            data: imgRes.body.toString("base64"),
-            previewUrl: productImageUrl,
-            fromWebsite: true,
-          };
-        }
-      } catch (e) {
-        console.warn("[api/research/url] Failed to fetch image buffer for:", productImageUrl, e.message);
-      }
-    }
-  }
-
-  // Analyze the business with Claude AI or heuristic extractor
+  // The model reads only what is on the page (never the address) and answers found:false when the page doesn't
+  // describe a business; an empty or near-empty answer is a failure, not a result.
+  let parsed = null;
   try {
-    const systemPrompt = `You are an AI brand and business researcher for commercial video advertising.
-Given the WEBSITE URL, domain name, HTML title, meta description, and key headings from a company's website, extract structured information for a 15-30 second video commercial:
-Output JSON between @@JSON@@ and @@END@@ markers:
-@@JSON@@
-{
-  "brandName": "Extracted brand/company name (e.g. Amazon, Kalyan Jewellers, Shree Silk Sarees)",
-  "businessType": "Closest business category from these exact options: Saree, Clothing & Apparel | Jewellery & Accessories | Sweets, Bakery & Restaurant | Kirana, Grocery & Supermarket | Electronics, Mobile & Appliances | Salon, Spa & Beauty | Healthcare, Clinic & Pharmacy | Real Estate & Home Decor | Gym, Fitness & Yoga | Education, Coaching & Tuition | Automobile & Garage | Other Local Business",
-  "town": "City/town if detected, or empty string",
-  "suggestedBrief": "Compelling 2-3 sentence creative video brief describing key products, target audience, and customer appeal",
-  "products": ["Product/Service 1", "Product/Service 2"],
-  "keyOffer": "USP or main value proposition detected",
-  "brandTone": "Brand tone (e.g. Premium traditional, Relatable everyday, Trendy youth)",
-  "pageTitle": "The page title"
-}
-@@END@@`;
-
-    const promptContent = `WEBSITE URL: ${targetUrl}
-DOMAIN BRAND: ${domainBrand || "Not detected"}
-PAGE TITLE: ${pageTitle || "None"}
-META DESCRIPTION: ${metaDescription || "None"}
-HEADINGS: ${headings.join(" | ") || "None"}`;
-
     const raw = await callClaude({
-      system: systemPrompt,
-      content: promptContent,
+      system: siteScan.SCAN_SYSTEM,
+      content: siteScan.scanPrompt(page),
       maxTokens: 1000,
       thinking: false,
     });
-
-    const parsed = parseJSONBlock(raw);
-    const extractedBrand =
-      (parsed && parsed.brandName && parsed.brandName.trim()) ||
-      domainBrand ||
-      (pageTitle ? pageTitle.split(/[-–|]/)[0].trim() : "") ||
-      (businessName && businessName.trim()) ||
-      "My Business";
-
-    const extractedCategory = matchClosestCategory(
-      (parsed && (parsed.businessType || parsed.category)) || pageTitle || targetUrl,
-      businessType || "Other Local Business"
-    );
-
-    return res.json({
-      status: "success",
-      url: targetUrl,
-      fetchSucceeded: true,
-      brandName: extractedBrand,
-      businessType: extractedCategory,
-      category: extractedCategory,
-      town: (parsed && parsed.town) || town || "",
-      suggestedBrief:
-        (parsed && parsed.suggestedBrief) ||
-        metaDescription ||
-        `High-converting commercial showcasing the products and services of ${extractedBrand}`,
-      products: Array.isArray(parsed && parsed.products) ? parsed.products : [pageTitle || "Featured Products"],
-      keyOffer: (parsed && parsed.keyOffer) || "",
-      brandTone: (parsed && parsed.brandTone) || "Relatable & Trustworthy",
-      pageTitle,
-      metaDescription,
-      productImageUrl,
-      productPhoto,
-    });
+    parsed = parseJSONBlock(raw);
   } catch (e) {
-    console.warn("[api/research/url] Claude parsing or fetch fallback:", e.message);
-    const fallbackBrand = domainBrand || (pageTitle ? pageTitle.split(/[-–|]/)[0].trim() : "") || (businessName && businessName.trim()) || "My Business";
-    const fallbackCategory = matchClosestCategory(pageTitle || targetUrl, businessType || "Other Local Business");
-    return res.json({
-      status: fetchSucceeded ? "success" : "fallback",
-      url: targetUrl,
-      fetchSucceeded,
-      message: fetchSucceeded ? "Extracted from website" : `Could not connect to ${targetUrl} directly (${fetchError || "Blocked by target server"}). Detected brand details below.`,
-      brandName: fallbackBrand,
-      businessType: fallbackCategory,
-      category: fallbackCategory,
-      town: town || "",
-      suggestedBrief: metaDescription || `High-converting commercial showcasing the products, customer care, and value of ${fallbackBrand}.`,
-      products: [pageTitle || "Featured Products"],
-      keyOffer: "",
-      brandTone: "Warm & Trustworthy",
-      pageTitle,
-      metaDescription,
-      productImageUrl,
-      productPhoto,
-    });
+    console.warn("[api/research/url] model call failed:", e.message);
+    return res.status(502).json({ status: "failed", extracted: false, code: "SCAN_UNAVAILABLE", error: siteScan.failureMessage({ code: "SCAN_UNAVAILABLE" }, targetUrl) });
   }
+  const checked = siteScan.validateExtraction(parsed, page);
+  if (!checked.ok) return fail(checked);
+  const fields = checked.fields;
+
+  // the product photo only for a page that really described the business (same SSRF checks as the page)
+  let productPhoto = null;
+  const productImageUrl = extractProductImageFromHtml(html, targetUrl);
+  if (productImageUrl) {
+    try {
+      const imgRes = await netguard.safeFetch(productImageUrl, {
+        timeoutMs: 6000,
+        maxBytes: 4.5 * 1024 * 1024,
+        headers: { "User-Agent": SCRAPER_UA },
+      });
+      // Only hand back bytes that really are an image — never arbitrary responses
+      const mime = imgRes.ok ? sniffImageMime(imgRes.body) : null;
+      if (mime) {
+        productPhoto = {
+          name: "Product Photo",
+          mime,
+          data: imgRes.body.toString("base64"),
+          previewUrl: productImageUrl,
+          fromWebsite: true,
+        };
+      }
+    } catch (e) {
+      console.warn("[api/research/url] Failed to fetch image buffer for:", productImageUrl, e.message);
+    }
+  }
+
+  const category = matchClosestCategory(fields.businessType, businessType || "Other Local Business");
+  return res.json({
+    status: "success",
+    extracted: true, // the page gave us these details
+    url: targetUrl,
+    fetchSucceeded: true,
+    brandName: fields.brandName, // as written on the page; "" when the page never names the business
+    brandFound: Boolean(fields.brandName),
+    businessType: category,
+    category,
+    town: fields.town,
+    suggestedBrief: fields.suggestedBrief,
+    products: fields.products,
+    keyOffer: fields.keyOffer,
+    brandTone: fields.brandTone,
+    pageTitle: page.title,
+    metaDescription: page.description,
+    productImageUrl,
+    productPhoto,
+  });
 });
 
 // 1C) Existing Script Import & Quality Gate Validation (V2 Entry Point)
@@ -2940,7 +2840,9 @@ app.post("/api/feedback", authRequired, async (req, res) => {
 
     const validated = feedback.validateFeedbackPayload(req.body);
 
-    const result = await feedback.sendFeedbackEmail({
+    // Stored first, then emailed to the team (Reply-To: this user). A failed email still counts as received:
+    // the report is stored and the failure is logged. Only "neither stored nor emailed" is an error.
+    const result = await feedback.submitFeedback({
       category: validated.category,
       message: validated.message,
       attachments: validated.attachments,
@@ -2951,7 +2853,7 @@ app.post("/api/feedback", authRequired, async (req, res) => {
     res.json({
       success: true,
       message: "Thanks for helping us improve CleverCut! Your feedback has been sent to our team.",
-      messageId: result.messageId,
+      feedbackId: result.id,
     });
   } catch (err) {
     const safeError = feedback.sanitizeErrorMessage ? feedback.sanitizeErrorMessage(err.message) : err.message;

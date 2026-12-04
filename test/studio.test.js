@@ -2150,8 +2150,9 @@ test('UrlResearchModal: Exports 12 standard business categories, renders select 
   assert.ok(!modalSrc.includes('businessName: draftBrand || businessName'), 'Must not send stale draftBrand in scan request');
 
   // Verify update logic on API response
-  assert.ok(modalSrc.includes('if (data.brandName) setDraftBrand(data.brandName)'), 'Must update draftBrand from response');
-  assert.ok(modalSrc.includes('setDraftCategory(data.businessType || data.category)'), 'Must update draftCategory from response');
+  // every field from the scan, an empty brand included (a stale name is never kept, nothing is made up from the address)
+  assert.ok(modalSrc.includes("setDraftBrand(data.brandName || '')"), 'Must update draftBrand from response');
+  assert.ok(modalSrc.includes('setDraftCategory(data.businessType || data.category ||'), 'Must update draftCategory from response');
 });
 
 test('Business Profiles Redesign: Prominent avatars, card grid with + Add Another Business, unified onboarding modal, and left nav switcher', () => {
