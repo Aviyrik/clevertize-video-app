@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   ArrowRight,
-  Sparkles,
   RotateCcw,
   Store,
   FileText,
@@ -28,27 +27,6 @@ export const STANDARD_BUSINESS_CATEGORIES = [
   'Education, Coaching & Tuition',
   'Automobile & Garage',
   'Other Local Business',
-];
-
-const URL_PRESETS = [
-  {
-    name: 'Saree Boutique',
-    url: 'https://shreesilksarees.in',
-    sampleBrand: 'Shree Silk & Sarees',
-    category: 'Saree, Clothing & Apparel',
-  },
-  {
-    name: 'Neighborhood Kirana',
-    url: 'https://palasiakirana.com',
-    sampleBrand: 'Palasia Kirana Store',
-    category: 'Kirana, Grocery & Supermarket',
-  },
-  {
-    name: 'Artisan Jewellery',
-    url: 'https://ratnamjewellers.com',
-    sampleBrand: 'Ratnam Jewellers',
-    category: 'Jewellery & Accessories',
-  },
 ];
 
 export default function UrlResearchModal({
@@ -90,14 +68,6 @@ export default function UrlResearchModal({
 
   if (!isOpen) return null;
 
-  const handleSelectPreset = (p) => {
-    setUrlInput(p.url);
-    setDraftBrand(p.sampleBrand);
-    setDraftCategory(p.category);
-    setScanResult(null);
-    setErrorMsg('');
-  };
-
   const handleAnalyzeUrl = async () => {
     if (!urlInput.trim()) {
       setErrorMsg('Please enter a website URL to scan.');
@@ -106,6 +76,7 @@ export default function UrlResearchModal({
 
     setIsScanning(true);
     setErrorMsg('');
+    setScanResult(null); // a new scan replaces the last one; nothing is shown until this one succeeds
 
     try {
       const token = localStorage.getItem('clevertize_token');
@@ -120,41 +91,34 @@ export default function UrlResearchModal({
         }),
       });
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Failed to scan website.');
+      const data = await res.json().catch(() => ({}));
+      // Only a scan that read real details off the page counts: an unreachable site, a parked or empty page, or
+      // anything else is a plain error — no result card, no fields filled in, no way on to the studio.
+      if (!res.ok || !data || data.extracted !== true) {
+        throw new Error(data && data.error ? data.error : 'We couldn’t read that website. Check the address and try again.');
       }
 
-      const data = await res.json();
       setScanResult(data);
-      if (data.brandName) setDraftBrand(data.brandName);
-      if (data.businessType || data.category) setDraftCategory(data.businessType || data.category);
-      if (data.town) setDraftTown(data.town);
-      if (data.suggestedBrief) setDraftBrief(data.suggestedBrief);
-      if (data.productPhoto) setDraftProductPhoto(data.productPhoto);
-      else setDraftProductPhoto(null);
+      // every field from the page (an empty brand stays empty: it is never made up from the address)
+      setDraftBrand(data.brandName || '');
+      setDraftCategory(data.businessType || data.category || STANDARD_BUSINESS_CATEGORIES[STANDARD_BUSINESS_CATEGORIES.length - 1]);
+      setDraftTown(data.town || '');
+      setDraftBrief(data.suggestedBrief || '');
+      setDraftProductPhoto(data.productPhoto || null);
     } catch (err) {
       console.warn('[research/url] error:', err.message);
-      // Honest fallback based on domain name
-      let cleanUrl = urlInput.trim().replace(/^https?:\/\/(www\.)?/, '').split(/[\/.]/)[0];
-      cleanUrl = cleanUrl ? cleanUrl.charAt(0).toUpperCase() + cleanUrl.slice(1) : 'My Brand';
-      setScanResult({
-        status: 'fallback',
-        url: urlInput.trim(),
-        fetchSucceeded: false,
-        message: `Could not connect to URL directly (${err.message}). You can edit the detected details below.`,
-        brandName: cleanUrl,
-        businessType: draftCategory || STANDARD_BUSINESS_CATEGORIES[0],
-        suggestedBrief: `High-converting commercial showcasing the authentic quality and customer care of our brand.`,
-      });
-      setDraftBrand(cleanUrl);
-      setDraftBrief(`High-converting commercial showcasing the authentic quality and customer care of our brand.`);
+      setScanResult(null);
+      setErrorMsg(err.message === 'Failed to fetch' ? 'We couldn’t reach CleverCut to scan the site. Check your connection and try again.' : err.message);
     } finally {
       setIsScanning(false);
     }
   };
 
+  // The studio opens only from a scan that extracted the business from the page, with a name for it
+  const canProceed = Boolean(scanResult && scanResult.extracted === true && draftBrand.trim() && draftBrief.trim());
+
   const handleProceed = () => {
+    if (!canProceed) return;
     onApplyUrlData({
       websiteUrl: urlInput.trim(),
       businessName: draftBrand.trim(),
@@ -251,38 +215,6 @@ export default function UrlResearchModal({
 
         {/* Body Content */}
         <div style={{ padding: '20px 24px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Preset Buttons */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
-              Sample store:
-            </span>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {URL_PRESETS.map((p, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => handleSelectPreset(p)}
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-default)',
-                    borderRadius: 6,
-                    padding: '5px 10px',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: 'var(--text-primary)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  <Sparkles size={12} style={{ color: 'var(--cc-emphasis)' }} />
-                  {p.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* URL Input */}
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
@@ -295,6 +227,8 @@ export default function UrlResearchModal({
                 onChange={(e) => {
                   setUrlInput(e.target.value);
                   if (errorMsg) setErrorMsg('');
+                  // a scan belongs to the address it read: a new address needs its own scan
+                  if (scanResult) setScanResult(null);
                 }}
                 placeholder="e.g. https://mybusiness.com or myshop.in"
                 style={{
@@ -351,6 +285,8 @@ export default function UrlResearchModal({
           {/* Error Message */}
           {errorMsg && (
             <div
+              role="alert"
+              data-testid="url-scan-error"
               style={{
                 backgroundColor: 'var(--error-subtle)',
                 border: '1px solid var(--error)',
@@ -375,9 +311,10 @@ export default function UrlResearchModal({
             </div>
           )}
 
-          {/* Extracted Details & Review Section */}
-          {scanResult && (
+          {/* Extracted Details & Review Section — only for a scan that read the business off the page */}
+          {scanResult && scanResult.extracted === true && (
             <div
+              data-testid="url-scan-result"
               style={{
                 backgroundColor: 'var(--bg-elevated)',
                 border: '1px solid var(--border-default)',
@@ -388,24 +325,19 @@ export default function UrlResearchModal({
                 gap: 14,
               }}
             >
-              {/* Status Badge */}
+              {/* Status: "extracted" means details came off the page, not that the request finished */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {scanResult.fetchSucceeded ? (
-                  <>
-                    <CheckCircle2 size={16} style={{ color: 'var(--success)' }} />
-                    <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--success)' }}>
-                      Successfully Extracted from Website
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle size={16} style={{ color: 'var(--warning)' }} />
-                    <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--warning)' }}>
-                      {scanResult.message || 'Direct fetch unavailable — review extracted inputs below'}
-                    </span>
-                  </>
-                )}
+                <CheckCircle2 size={16} aria-hidden="true" style={{ color: 'var(--success)' }} />
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--success)' }}>
+                  Successfully Extracted from Website
+                </span>
               </div>
+              {!scanResult.brandFound && (
+                <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--cc-text-2)' }}>
+                  <AlertTriangle size={14} aria-hidden="true" style={{ color: 'var(--warning)', flexShrink: 0 }} />
+                  <span>The page doesn’t name the business, so type its name below.</span>
+                </div>
+              )}
 
               {/* Editable Fields */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: 12 }}>
@@ -416,6 +348,7 @@ export default function UrlResearchModal({
                   <input
                     type="text"
                     value={draftBrand}
+                    placeholder="Business name"
                     onChange={(e) => setDraftBrand(e.target.value)}
                     style={{
                       width: '100%',
@@ -574,22 +507,23 @@ export default function UrlResearchModal({
 
           <button
             type="button"
+            data-testid="url-scan-proceed"
             onClick={handleProceed}
-            disabled={!draftBrand.trim() && !draftBrief.trim()}
+            disabled={!canProceed}
             style={{
-              backgroundColor: scanResult ? 'var(--cc-action)' : 'var(--bg-surface)',
-              border: scanResult ? 'none' : '1px solid var(--border-default)',
+              backgroundColor: canProceed ? 'var(--cc-action)' : 'var(--bg-surface)',
+              border: canProceed ? 'none' : '1px solid var(--border-default)',
               borderRadius: 999,
               padding: '9px 20px',
               fontSize: 13,
               fontWeight: 600,
-              color: scanResult ? 'var(--cc-on-action)' : 'var(--text-primary)',
-              cursor: !draftBrand.trim() && !draftBrief.trim() ? 'not-allowed' : 'pointer',
-              opacity: !draftBrand.trim() && !draftBrief.trim() ? 0.6 : 1,
+              color: canProceed ? 'var(--cc-on-action)' : 'var(--text-primary)',
+              cursor: canProceed ? 'pointer' : 'not-allowed',
+              opacity: canProceed ? 1 : 0.6,
               display: 'flex',
               alignItems: 'center',
               gap: 8,
-              boxShadow: scanResult ? 'inset 0 1px 0 rgba(255,255,255,0.35)' : 'none',
+              boxShadow: canProceed ? 'inset 0 1px 0 rgba(255,255,255,0.35)' : 'none',
             }}
           >
             <span>Proceed to Studio with Brief</span>

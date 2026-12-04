@@ -72,5 +72,7 @@ test('tour shows a centred card when the step target is off-screen (closed mobil
 
 test('Scan URL keeps a single primary (green) action at a time', () => {
   assert.ok(src.url.includes("backgroundColor: scanResult ? 'var(--bg-elevated)' : 'var(--cc-action)'"));
-  assert.ok(src.url.includes("backgroundColor: scanResult ? 'var(--cc-action)' : 'var(--bg-surface)'"));
+  // Proceed turns green only once a scan has extracted the business (and Scan is no longer green by then)
+  assert.ok(src.url.includes("backgroundColor: canProceed ? 'var(--cc-action)' : 'var(--bg-surface)'"));
+  assert.ok(src.url.includes('const canProceed = Boolean(scanResult && scanResult.extracted === true'));
 });

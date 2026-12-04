@@ -338,36 +338,56 @@ test("V2 Entry Point: /api/research/url validates input and returns structured e
     assert.equal((await post("/api/research/url", { url })).status, 400, url);
   }
 
-  // Valid URL -> structured result with fallback or success
-  const res = await post("/api/research/url", {
-    url: "https://indorekirana.example.com",
-    businessName: "Indore Kirana Store",
-    businessType: "Kirana, Grocery & Supermarket",
-    town: "Indore",
-  });
-  assert.equal(res.status, 200);
-  assert.ok(res.body.brandName, "brandName must be returned");
-  assert.ok(res.body.suggestedBrief, "suggestedBrief must be formulated");
-  assert.ok(Array.isArray(res.body.products), "products must be an array");
+  // A site that can't be reached is a failure with the reason: no brand made up from the address, no brief.
+  const netguard = require("../engine/netguard");
+  const realSafeFetch = netguard.safeFetch;
+  netguard.safeFetch = async () => { throw Object.assign(new Error("getaddrinfo ENOTFOUND indorekirana.example.com"), { code: "ENOTFOUND" }); };
+  try {
+    const res = await post("/api/research/url", {
+      url: "https://indorekirana.example.com",
+      businessName: "Indore Kirana Store",
+      businessType: "Kirana, Grocery & Supermarket",
+      town: "Indore",
+    });
+    assert.equal(res.status, 422);
+    assert.equal(res.body.extracted, false);
+    assert.equal(res.body.code, "SITE_NOT_FOUND");
+    assert.match(res.body.error, /couldn't reach indorekirana.example.com/);
+    assert.equal(res.body.brandName, undefined, "no brand on a failure");
+    assert.equal(res.body.suggestedBrief, undefined, "no brief on a failure");
+  } finally {
+    netguard.safeFetch = realSafeFetch;
+  }
 });
 
-test("V2 Entry Point: /api/research/url extracts domain brand and standard category without prior brand interference", async () => {
-  const amazonRes = await post("/api/research/url", {
-    url: "https://www.amazon.com",
-  });
-  assert.equal(amazonRes.status, 200);
-  assert.equal(amazonRes.body.brandName, "Amazon", "Should extract Amazon from amazon.com");
-  assert.ok(amazonRes.body.businessType, "businessType must be returned");
-  assert.ok(amazonRes.body.category, "category alias must be returned");
-  assert.equal(amazonRes.body.businessType, amazonRes.body.category);
+test("V2 Entry Point: /api/research/url takes the brand from the page, never from the domain", async () => {
+  const netguard = require("../engine/netguard");
+  const realSafeFetch = netguard.safeFetch;
+  const html = '<html><head><title>Kalyan Jewellers India – Gold, Diamond and Temple Jewellery</title><meta name="description" content="Kalyan Jewellers: gold, diamond and temple jewellery, bridal collections and daily wear, at showrooms across India."></head><body><h1>Kalyan Jewellers</h1><p>Bridal collections, temple jewellery and daily wear in gold and diamond, with certified purity at every showroom.</p></body></html>';
+  netguard.safeFetch = async () => ({ status: 200, ok: true, headers: { "content-type": "text/html" }, body: Buffer.from(html) });
+  try {
+    queue = [J({ found: true, brandName: "Kalyan Jewellers", businessType: "Jewellery & Accessories", town: "", suggestedBrief: "Kalyan Jewellers offers gold, diamond and temple jewellery, with bridal collections and daily wear, certified for purity at showrooms across India.", products: ["Bridal collections"], keyOffer: "Certified purity", brandTone: "Premium traditional" })];
+    const res = await post("/api/research/url", { url: "https://www.kalyanjewellers.net" });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.extracted, true);
+    assert.equal(res.body.brandName, "Kalyan Jewellers");
+    assert.equal(res.body.businessType, "Jewellery & Accessories");
+    assert.equal(res.body.businessType, res.body.category);
 
-  // Even if an unrelated stale brand name was passed, URL domain brand takes precedence for brandName
-  const kalyanRes = await post("/api/research/url", {
-    url: "https://www.kalyanjewellers.net",
-  });
-  assert.equal(kalyanRes.status, 200);
-  assert.equal(kalyanRes.body.brandName, "Kalyan Jewellers");
-  assert.equal(kalyanRes.body.businessType, "Jewellery & Accessories");
+    // a name written like the domain comes back spelled as the page writes it
+    queue = [J({ found: true, brandName: "Kalyanjewellers", businessType: "Jewellery & Accessories", suggestedBrief: "Gold, diamond and temple jewellery with bridal collections and daily wear, certified for purity at every showroom." })];
+    assert.equal((await post("/api/research/url", { url: "https://www.kalyanjewellers.net" })).body.brandName, "Kalyan Jewellers");
+
+    // a brand the page never writes (what a guess from the address would give) is left empty for the user to type
+    netguard.safeFetch = async () => ({ status: 200, ok: true, headers: { "content-type": "text/html" }, body: Buffer.from(html.replace(/Kalyan Jewellers( India)?:? ?/g, "")) });
+    queue = [J({ found: true, brandName: "Kalyanjewellers", businessType: "Jewellery & Accessories", suggestedBrief: "Gold, diamond and temple jewellery with bridal collections and daily wear, certified for purity at every showroom." })];
+    const guessed = await post("/api/research/url", { url: "https://www.kalyanjewellers.net" });
+    assert.equal(guessed.status, 200);
+    assert.equal(guessed.body.brandName, "");
+    assert.equal(guessed.body.brandFound, false);
+  } finally {
+    netguard.safeFetch = realSafeFetch;
+  }
 });
 
 test("V2 Entry Point: /api/script/validate-and-import parses 4 scenes and runs quality gate", async () => {

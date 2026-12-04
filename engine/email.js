@@ -68,9 +68,12 @@ function withTimeout(promise, ms = EMAIL_TIMEOUT_MS) {
  * @param {string} options.subject - Email subject line
  * @param {string} options.html - HTML body
  * @param {string} [options.text] - Plain text body
- * @returns {Promise<{ success: boolean, id?: string, error?: string }>}
+ * @param {string} [options.from] - Sender (defaults to AUTH_EMAIL_FROM / the Resend testing sender)
+ * @param {string} [options.replyTo] - Reply-To address (ignored unless it is a valid email)
+ * @param {Array<{filename: string, content: string, contentType?: string}>} [options.attachments] - base64 content
+ * @returns {Promise<{ success: boolean, id?: string, error?: string, statusCode?: number }>}
  */
-async function sendEmail({ to, subject, html, text }) {
+async function sendEmail({ to, subject, html, text, from: fromOverride, replyTo, attachments }) {
   // Validate recipient format
   if (!to || !isValidEmail(to)) {
     return { success: false, error: 'Invalid recipient email address' };
@@ -93,7 +96,7 @@ async function sendEmail({ to, subject, html, text }) {
     return { success: false, error: 'RESEND_API_KEY is not configured' };
   }
 
-  const from = getSenderAddress();
+  const from = (typeof fromOverride === 'string' && fromOverride.trim()) || getSenderAddress();
   const recipient = to.trim();
 
   try {
@@ -104,6 +107,8 @@ async function sendEmail({ to, subject, html, text }) {
     };
     if (hasHtml) payload.html = html.trim();
     if (hasText) payload.text = text.trim();
+    if (isValidEmail(replyTo)) payload.replyTo = replyTo.trim();
+    if (Array.isArray(attachments) && attachments.length) payload.attachments = attachments;
 
     const response = await withTimeout(client.emails.send(payload), EMAIL_TIMEOUT_MS);
 
@@ -112,7 +117,7 @@ async function sendEmail({ to, subject, html, text }) {
       const providerError = sanitizeErrorMessage(
         response.error.message || response.error.name || 'Resend rejected the request'
       );
-      return { success: false, error: providerError };
+      return { success: false, error: providerError, statusCode: response.error.statusCode || null };
     }
 
     if (response && response.data && response.data.id) {
