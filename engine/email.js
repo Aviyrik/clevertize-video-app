@@ -481,26 +481,31 @@ async function sendVerificationEmail({ to, name, verifyUrl }) {
 /**
  * Password reset email: a single-use, 30-minute link. The password itself is never sent.
  */
-function renderPasswordResetEmailHtml({ name, resetUrl, expiresInMinutes = 30 }) {
+// setPassword: the account signs in with Google and has no password yet — the link sets one (optional)
+function renderPasswordResetEmailHtml({ name, resetUrl, expiresInMinutes = 30, setPassword = false }) {
   const safeName = escapeHtml(name || 'there');
   const safeUrl = escapeHtml(resetUrl || '');
+  const intro = setPassword
+    ? 'Your CleverCut account signs in with Google, so it has no password yet. You can keep using <strong>Continue with Google</strong>, or set a password with the button below to also sign in with your email:'
+    : 'We received a request to reset the password for your CleverCut account. Choose a new password using the button below:';
+  const button = setPassword ? 'Set a Password' : 'Reset Password';
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reset your CleverCut password</title>
+  <title>${setPassword ? 'Set a password for your CleverCut account' : 'Reset your CleverCut password'}</title>
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0b0f19; color: #f3f4f6; margin: 0; padding: 32px 16px;">
   <div style="max-width: 540px; margin: 0 auto; background: #111827; border: 1px solid #1f293d; border-radius: 12px; padding: 36px 32px;">
     <div style="font-size: 20px; font-weight: 700; color: #ffffff; margin-bottom: 24px;">CleverCut</div>
     <p style="font-size: 15px; line-height: 1.6; color: #d1d5db;">Hi ${safeName},</p>
-    <p style="font-size: 15px; line-height: 1.6; color: #d1d5db;">We received a request to reset the password for your CleverCut account. Choose a new password using the button below:</p>
+    <p style="font-size: 15px; line-height: 1.6; color: #d1d5db;">${intro}</p>
     <p style="margin: 28px 0;">
-      <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #6366f1; color: #ffffff; text-decoration: none; font-weight: 700; padding: 12px 24px; border-radius: 8px;">Reset Password</a>
+      <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #6366f1; color: #ffffff; text-decoration: none; font-weight: 700; padding: 12px 24px; border-radius: 8px;">${button}</a>
     </p>
     <p style="font-size: 13px; line-height: 1.6; color: #9ca3af;">This link works once and expires in ${expiresInMinutes} minutes. Resetting your password signs you out on every device.</p>
-    <p style="font-size: 13px; line-height: 1.6; color: #9ca3af;">If you didn't ask to reset your password, you can ignore this email — your password won't change.</p>
+    <p style="font-size: 13px; line-height: 1.6; color: #9ca3af;">${setPassword ? "If you didn't ask for this, you can ignore this email — you can still sign in with Google." : "If you didn't ask to reset your password, you can ignore this email — your password won't change."}</p>
     <p style="font-size: 12px; line-height: 1.6; color: #6b7280; word-break: break-all;">If the button doesn't work, paste this link into your browser:<br><a href="${safeUrl}" style="color: #818cf8;">${safeUrl}</a></p>
     <p style="font-size: 12px; color: #6b7280; margin-top: 28px;">&copy; ${new Date().getFullYear()} CleverCut Video Intelligence Platform. All rights reserved.</p>
   </div>
@@ -508,31 +513,33 @@ function renderPasswordResetEmailHtml({ name, resetUrl, expiresInMinutes = 30 })
 </html>`;
 }
 
-function renderPasswordResetEmailText({ name, resetUrl, expiresInMinutes = 30 }) {
+function renderPasswordResetEmailText({ name, resetUrl, expiresInMinutes = 30, setPassword = false }) {
   return [
-    'CleverCut – Reset your password',
+    setPassword ? 'CleverCut – Set a password' : 'CleverCut – Reset your password',
     '===============================',
     '',
     `Hi ${name || 'there'},`,
     '',
-    'We received a request to reset the password for your CleverCut account. Choose a new password using this link:',
+    setPassword
+      ? 'Your CleverCut account signs in with Google, so it has no password yet. You can keep using Continue with Google, or set a password with this link to also sign in with your email:'
+      : 'We received a request to reset the password for your CleverCut account. Choose a new password using this link:',
     '',
     resetUrl,
     '',
     `This link works once and expires in ${expiresInMinutes} minutes. Resetting your password signs you out on every device.`,
     '',
-    "If you didn't ask to reset your password, you can ignore this email — your password won't change.",
+    setPassword ? "If you didn't ask for this, you can ignore this email — you can still sign in with Google." : "If you didn't ask to reset your password, you can ignore this email — your password won't change.",
     '',
     `© ${new Date().getFullYear()} CleverCut Video Intelligence Platform. All rights reserved.`,
   ].join('\n');
 }
 
-async function sendPasswordResetEmail({ to, name, resetUrl }) {
+async function sendPasswordResetEmail({ to, name, resetUrl, setPassword = false }) {
   return sendEmail({
     to,
-    subject: 'Reset your CleverCut password',
-    html: renderPasswordResetEmailHtml({ name, resetUrl, expiresInMinutes: 30 }),
-    text: renderPasswordResetEmailText({ name, resetUrl, expiresInMinutes: 30 }),
+    subject: setPassword ? 'Set a password for your CleverCut account' : 'Reset your CleverCut password',
+    html: renderPasswordResetEmailHtml({ name, resetUrl, expiresInMinutes: 30, setPassword }),
+    text: renderPasswordResetEmailText({ name, resetUrl, expiresInMinutes: 30, setPassword }),
   });
 }
 

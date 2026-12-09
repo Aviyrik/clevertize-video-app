@@ -10,6 +10,7 @@ import {
   Mail,
   Clock,
 } from 'lucide-react';
+import { startGoogleSignIn } from '../../utils/googleSignIn.js';
 import AuthVideoShowcase from './AuthVideoShowcase.jsx';
 import LegalDocumentModal from './LegalDocumentModal.jsx';
 
@@ -28,7 +29,6 @@ export default function AuthModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [noticeMsg, setNoticeMsg] = useState('');
-  const [googleNotice, setGoogleNotice] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState('terms');
 
@@ -86,7 +86,6 @@ export default function AuthModal({
       setMode(initialMode === 'signup' ? 'signup' : 'signin');
       setErrorMsg('');
       setNoticeMsg('');
-      setGoogleNotice(false);
       try {
         const savedEmail = localStorage.getItem('clevertize_remember_email');
         if (savedEmail) {
@@ -105,7 +104,6 @@ export default function AuthModal({
     e.preventDefault();
     setErrorMsg('');
     setNoticeMsg('');
-    setGoogleNotice(false);
 
     if (mode === 'signup' && !name.trim()) {
       setErrorMsg('Please enter your full name.');
@@ -194,15 +192,14 @@ export default function AuthModal({
     setMode(newMode);
     setErrorMsg('');
     setNoticeMsg('');
-    setGoogleNotice(false);
     setPendingVerificationEmail('');
     setResendMessage('');
     setResendStatus('');
   };
 
+  // Continue with Google: the server sends the browser to Google and back (see src/utils/googleSignIn.js)
   const handleGoogleClick = () => {
-    setGoogleNotice(true);
-    setTimeout(() => setGoogleNotice(false), 4500);
+    startGoogleSignIn();
   };
 
   // Emails a single-use reset link; the answer is the same whether or not the account exists
@@ -557,23 +554,6 @@ export default function AuthModal({
               <span>{mode === 'signup' ? 'Sign up with Google' : 'Continue with Google'}</span>
             </button>
 
-            {googleNotice && (
-              <div
-                style={{
-                  backgroundColor: 'rgba(244, 244, 236, 0.05)',
-                  border: '1px solid rgba(244, 244, 236, 0.225)',
-                  borderRadius: 10,
-                  padding: '8px 12px',
-                  marginTop: 10,
-                  color: 'var(--cc-text-1)',
-                  fontSize: 12,
-                  lineHeight: 1.4,
-                  textAlign: 'center',
-                }}
-              >
-                Google sign-in is coming soon! Please use email below.
-              </div>
-            )}
 
             {/* Divider */}
             <div

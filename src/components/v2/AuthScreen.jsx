@@ -10,6 +10,7 @@ import {
   Mail,
   Clock,
 } from 'lucide-react';
+import { startGoogleSignIn } from '../../utils/googleSignIn.js';
 import BrandMark from './BrandMark.jsx';
 import AuthVideoShowcase from './AuthVideoShowcase.jsx';
 import AuthClipWall from './AuthClipWall.jsx';
@@ -41,7 +42,6 @@ export default function AuthScreen({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [noticeMsg, setNoticeMsg] = useState('');
-  const [googleNotice, setGoogleNotice] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState('terms');
 
@@ -120,7 +120,6 @@ export default function AuthScreen({
     e.preventDefault();
     setErrorMsg('');
     setNoticeMsg('');
-    setGoogleNotice(false);
 
     // Client-side validations
     if (mode === 'signup' && !name.trim()) {
@@ -210,9 +209,9 @@ export default function AuthScreen({
     }
   };
 
+  // Continue with Google: the server sends the browser to Google and back (see src/utils/googleSignIn.js)
   const handleGoogleClick = () => {
-    setGoogleNotice(true);
-    setTimeout(() => setGoogleNotice(false), 4500);
+    startGoogleSignIn();
   };
 
   // Emails a single-use reset link; the answer is the same whether or not the account exists
@@ -241,7 +240,6 @@ export default function AuthScreen({
     setMode(newMode);
     setErrorMsg('');
     setNoticeMsg('');
-    setGoogleNotice(false);
   };
 
   return (
@@ -786,23 +784,6 @@ export default function AuthScreen({
           </button>
 
           {/* Google Notice Feedback */}
-          {googleNotice && (
-            <div
-              style={{
-                backgroundColor: 'rgba(244, 244, 236, 0.05)',
-                border: '1px solid rgba(244, 244, 236, 0.225)',
-                borderRadius: 10,
-                padding: '8px 12px',
-                marginTop: 10,
-                color: 'var(--cc-text-1)',
-                fontSize: 12,
-                lineHeight: 1.4,
-                textAlign: 'center',
-              }}
-            >
-              Google sign-in is coming soon! Please use email and password below.
-            </div>
-          )}
 
           {/* Divider: Or with email */}
           <div

@@ -60,6 +60,12 @@ services:
         sync: false
       - key: EMAIL_VERIFICATION_REQUIRED
         value: "true"
+      # Continue with Google (server-side only). Redirect URI registered in Google Cloud:
+      # <APP_BASE_URL>/api/auth/google/callback
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
 
 databases:
   - name: clevertize-postgres

@@ -126,6 +126,7 @@ import {
   Screen08Video,
 } from './components/GuidedStudio';
 import { AuthSessionLoader } from './components/v2/WorkflowLoadingScreen.jsx';
+import { readGoogleReturn, googleSignInErrorMessage } from './utils/googleSignIn.js';
 
 class WorkspaceErrorBoundary extends React.Component {
   constructor(props) {
@@ -241,6 +242,8 @@ const CREATIVE_STYLE_PRESETS = CREATIVE_STYLE_OPTIONS;
 
 // Set in this browser once someone has logged in; picks Log in over Sign up on the auth screen
 const RETURNING_USER_KEY = 'clevertize_returning_user';
+// What Google sign-in sent back (read once, before the first render, and taken out of the address bar)
+const GOOGLE_RETURN = readGoogleReturn();
 
 // Fast Generation Pipeline Stages (Script & Storyboard preparation)
 const FAST_PIPELINE_STAGES = [
@@ -1306,6 +1309,7 @@ export default function App() {
   );
   // Returning visitors (this browser has been logged in before) land on Log in; new visitors on Sign up
   const [authInitialMode, setAuthInitialMode] = useState(() => {
+    if (GOOGLE_RETURN.error) return 'signin';
     try {
       return localStorage.getItem(RETURNING_USER_KEY) || localStorage.getItem('clevertize_remember_email')
         ? 'signin'
@@ -1333,6 +1337,7 @@ export default function App() {
     }
   });
   const [isAuthChecking, setIsAuthChecking] = useState(() => {
+    if (GOOGLE_RETURN.ticket) return true; // collecting the session Google sign-in just made
     try {
       return Boolean(localStorage.getItem('clevertize_token'));
     } catch {
@@ -1660,43 +1665,73 @@ export default function App() {
       localStorage.removeItem('clevertize_user_context');
     } catch {}
 
-    const token = localStorage.getItem('clevertize_token');
-    if (token) {
+    // Back from Google with a finished sign-in: trade the one-time ticket for the session (same reply as Log in).
+    // The session already in this browser is replaced only if the trade works: a stale or forged ticket link leaves
+    // it signed in (or, signed out, shows why on the log-in screen).
+    if (GOOGLE_RETURN.ticket) {
+      // a ticket works once: React's StrictMode (development builds) runs this effect twice, so only the first run trades it
+      if (GOOGLE_RETURN.claimed) return;
+      GOOGLE_RETURN.claimed = true;
       setIsAuthChecking(true);
-      fetch('/api/auth/me', {
-        headers: { Authorization: `Bearer ${token}` },
+      fetch('/api/auth/google/exchange', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticket: GOOGLE_RETURN.ticket }),
       })
-        .then((res) => {
-          if (!res.ok) throw new Error('Session invalid');
-          return res.json();
-        })
-        .then((data) => {
-          if (data.user) {
-            setCurrentUser(data.user);
-            const hydratedOnboarding = mergeOnboardingState(
-              loadLocalOnboardingState(data.user.id),
-              data.user.onboardingState
-            );
-            setOnboardingState(hydratedOnboarding);
-            saveLocalOnboardingState(data.user.id, hydratedOnboarding);
-            setAuthToken(token);
-            fetchUserData(token, true);
-          } else {
-            throw new Error('No user data');
-          }
-        })
-        .catch(() => {
-          localStorage.removeItem('clevertize_token');
-          setAuthToken(null);
-          setCurrentUser(null);
-          setUserBusinesses([]);
-          setUserContext(createEmptyUserContext());
-        })
-        .finally(() => {
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.token || !data.user) throw new Error(data.error || googleSignInErrorMessage('failed'));
+          handleAuthSuccess(data);
           setIsAuthChecking(false);
+        })
+        .catch((err) => {
+          setSessionNotice(err.message || googleSignInErrorMessage('failed'));
+          setAuthInitialMode('signin');
+          restoreStoredSession();
         });
-    } else {
-      setIsAuthChecking(false);
+      return;
+    }
+    restoreStoredSession();
+
+    function restoreStoredSession() {
+      const token = localStorage.getItem('clevertize_token');
+      if (token) {
+        setIsAuthChecking(true);
+        fetch('/api/auth/me', {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+          .then((res) => {
+            if (!res.ok) throw new Error('Session invalid');
+            return res.json();
+          })
+          .then((data) => {
+            if (data.user) {
+              setCurrentUser(data.user);
+              const hydratedOnboarding = mergeOnboardingState(
+                loadLocalOnboardingState(data.user.id),
+                data.user.onboardingState
+              );
+              setOnboardingState(hydratedOnboarding);
+              saveLocalOnboardingState(data.user.id, hydratedOnboarding);
+              setAuthToken(token);
+              fetchUserData(token, true);
+            } else {
+              throw new Error('No user data');
+            }
+          })
+          .catch(() => {
+            localStorage.removeItem('clevertize_token');
+            setAuthToken(null);
+            setCurrentUser(null);
+            setUserBusinesses([]);
+            setUserContext(createEmptyUserContext());
+          })
+          .finally(() => {
+            setIsAuthChecking(false);
+          });
+      } else {
+        setIsAuthChecking(false);
+      }
     }
   }, []);
 
@@ -1838,7 +1873,7 @@ export default function App() {
   // ---- Expired sessions ---------------------------------------------------------------------
   // Sessions last 30 days but were only checked on page load. Any signed-in API call answered
   // with 401 now signs the user out cleanly and the log-in screen explains why.
-  const [sessionNotice, setSessionNotice] = useState('');
+  const [sessionNotice, setSessionNotice] = useState(() => (GOOGLE_RETURN.error ? googleSignInErrorMessage(GOOGLE_RETURN.error) : ''));
   const handleLogoutRef = useRef(null);
   const sessionExpiryInFlightRef = useRef(false);
 

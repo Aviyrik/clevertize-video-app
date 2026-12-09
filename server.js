@@ -20,6 +20,7 @@ const creative = require("./engine/creative");
 const db = require("./engine/db");
 const netguard = require("./engine/netguard"); // called as netguard.safeFetch so tests can point it at a local server
 const siteScan = require("./engine/siteScan"); // the website scan's rules: what is a failure, what came from the page
+const googleAuth = require("./engine/googleAuth"); // Continue with Google (server-side: holds the client secret)
 const { isDisallowedUrl } = netguard;
 const feedback = require("./engine/feedback");
 const emailService = require("./engine/email");
@@ -2491,7 +2492,9 @@ app.post("/api/auth/forgot-password", async (req, res) => {
       if (!recent) {
         const tokenRecord = await db.createPasswordResetToken(user.id);
         const resetUrl = `${emailService.getAppBaseUrl(req)}/reset-password?token=${encodeURIComponent(tokenRecord.rawToken)}`;
-        const result = await emailService.sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl });
+        // an account made with Google has no password: the same link sets one (the email says so)
+        const setPassword = !(user.passwordHash && user.salt);
+        const result = await emailService.sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl, setPassword });
         if (!result.success) console.error("[forgot-password] email delivery failed:", result.error);
       }
     }
@@ -2600,6 +2603,77 @@ app.post("/api/auth/login", async (req, res) => {
   } catch (err) {
     res.status(401).json({ error: err.message || "Login failed." });
   }
+});
+
+// ---- Continue with Google (engine/googleAuth.js) ----
+// 1) Start: send the browser to Google with a fresh state (also in an HttpOnly cookie) and a PKCE challenge.
+// 2) Callback (exactly /api/auth/google/callback — registered in Google Cloud): check the state against the cookie,
+//    exchange the code server-side, find or make the account (db.signInWithGoogle), and create an ordinary session.
+// 3) The studio collects that session with a one-time ticket (/api/auth/google/exchange): no token in any URL.
+// Anything that doesn't finish — cancelled at Google, denied, expired, misconfigured — goes back to the sign-in page
+// with ?google_error=<reason>, which the page turns into a plain message.
+const googleRedirectUri = (req) => `${emailService.getAppBaseUrl(req)}${googleAuth.CALLBACK_PATH}`;
+const isHttps = (req) => req.secure || req.headers["x-forwarded-proto"] === "https";
+
+app.get("/api/auth/google", (req, res) => {
+  if (!googleAuth.isConfigured()) {
+    console.warn("[google-auth] GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set");
+    return res.redirect(302, "/?google_error=unavailable");
+  }
+  const { url, state } = googleAuth.startSignIn(googleRedirectUri(req));
+  res.setHeader("Set-Cookie", googleAuth.stateCookie(state, isHttps(req)));
+  res.setHeader("Cache-Control", "no-store");
+  res.redirect(302, url);
+});
+
+app.get(googleAuth.CALLBACK_PATH, async (req, res) => {
+  const secure = isHttps(req);
+  res.setHeader("Set-Cookie", googleAuth.clearStateCookie(secure));
+  res.setHeader("Cache-Control", "no-store");
+  const back = (reason) => res.redirect(302, `/?google_error=${encodeURIComponent(reason)}`);
+  const q = req.query || {};
+
+  // The user closed or denied Google's screen (Google sends error=access_denied, or similar)
+  if (q.error) {
+    console.log(`[google-auth] not completed at Google: ${String(q.error).slice(0, 60)}`);
+    return back(q.error === "access_denied" ? "cancelled" : "failed");
+  }
+  const state = typeof q.state === "string" ? q.state : "";
+  const code = typeof q.code === "string" ? q.code : "";
+  if (!code) return back("expired");
+  const cookieState = googleAuth.readCookie(req, googleAuth.STATE_COOKIE);
+  // the state must be the one this browser was given (cookie) and one this server issued (single use)
+  const pending = state && cookieState && state === cookieState ? googleAuth.takeState(state) : null;
+  if (!pending) return back("expired");
+  if (!googleAuth.isConfigured()) return back("unavailable");
+
+  try {
+    const profile = await googleAuth.exchangeCode({ code, redirectUri: googleRedirectUri(req), verifier: pending.verifier });
+    const { user, outcome } = await db.signInWithGoogle({ email: profile.email, name: profile.name, avatar: profile.picture });
+    const sessionToken = await db.createSession(user.id); // the same sessions as email and password sign-in
+    console.log(`[google-auth] ${user.id}: ${outcome}`);
+    return res.redirect(302, `/?google_ticket=${encodeURIComponent(googleAuth.issueTicket(sessionToken))}`);
+  } catch (err) {
+    console.error("[google-auth] sign-in failed:", err.code || "", err.message);
+    return back(err.code === "EMAIL_NOT_VERIFIED" ? "unverified" : "failed");
+  }
+});
+
+// The studio trades its one-time ticket for the session, the same reply as email and password sign-in
+app.post("/api/auth/google/exchange", async (req, res) => {
+  const ticket = String((req.body && req.body.ticket) || "").trim();
+  const token = googleAuth.redeemTicket(ticket);
+  const user = token ? await db.getUserBySessionToken(token) : null;
+  if (!user) {
+    return res.status(400).json({ code: "TICKET_INVALID", error: googleAuth.ERROR_MESSAGES.expired });
+  }
+  res.json({
+    status: "success",
+    user,
+    token,
+    businesses: await db.getBusinessesForUser(user.id),
+    projects: await db.getProjectsForUser(user.id),
+  });
 });
 
 app.post("/api/auth/logout", authRequired, async (req, res) => {
