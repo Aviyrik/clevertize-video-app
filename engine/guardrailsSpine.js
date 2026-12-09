@@ -375,7 +375,7 @@ Output ONLY the JSON object.`;
   } catch (err) {
     if (isProduction) {
       console.error('[guardrailsSpine] Spine execution failed in production:', err.message);
-      throw new Error(`Creative Guardrails Spine failed in production: ${err.message}`);
+      throw new Error(`Creative Guardrails Spine failed in production: ${err.message}`, { cause: err });
     }
     console.warn('[guardrailsSpine] Spine call failed in dev/test, using labelled dev placeholder:', err.message);
     const fallback = runDevPlaceholderGuardrailsSpine({ creativeGuardrails: norm, brief, businessName });

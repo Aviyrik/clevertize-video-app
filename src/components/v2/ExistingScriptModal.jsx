@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ScriptVerificationLoader } from './WorkflowLoadingScreen.jsx';
 import { summarizeScriptImportInput } from '../../utils/scriptSummary.js';
+import { userFacingMessage } from '../../utils/brandSafeText.js';
 import {
   X,
   FileCode2,
@@ -495,7 +496,7 @@ export default function ExistingScriptModal({
         !err.message.includes('NetworkError') &&
         !err.message.includes('fetch')
       ) {
-        setErrorMsg(err.message);
+        setErrorMsg(userFacingMessage(err.message));
         setValidationResult(null);
         return;
       }

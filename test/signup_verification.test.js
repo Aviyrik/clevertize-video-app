@@ -157,7 +157,9 @@ test('Signup Flow: Email delivery rejection safely cleans up newly created user 
   // Must return 502 error and informative message
   assert.strictEqual(status, 502);
   assert.match(body.error, /could not send your verification email/i);
-  assert.match(body.details, /Domain verification required/i);
+  // the email provider's own words stay in the server log: the browser never gets them
+  assert.strictEqual(body.details, undefined);
+  assert.ok(!/Resend|Domain verification/i.test(JSON.stringify(body)), 'no provider text in the response');
 
   // User must NOT be left orphaned in the database
   const userInDb = await db.findUserByEmail(email);
@@ -210,7 +212,7 @@ test('Signup Flow: Frontend AuthScreen and AuthModal handle pending_verification
     "AuthScreen must check data.status === 'pending_verification'"
   );
   assert.ok(
-    authScreenCode.includes('setNoticeMsg(data.message'),
+    authScreenCode.includes('setNoticeMsg(userFacingMessage(data.message'),
     'AuthScreen must set noticeMsg on pending_verification'
   );
 
@@ -220,7 +222,7 @@ test('Signup Flow: Frontend AuthScreen and AuthModal handle pending_verification
     "AuthModal must check data.status === 'pending_verification'"
   );
   assert.ok(
-    authModalCode.includes('setNoticeMsg(data.message'),
+    authModalCode.includes('setNoticeMsg(userFacingMessage(data.message'),
     'AuthModal must set noticeMsg on pending_verification'
   );
 });

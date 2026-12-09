@@ -354,18 +354,18 @@ test('Auth Redesign: Responsive styles in index.css for mobile and tablet', () =
   assert.ok(css.includes('@media (max-width: 640px)'), 'CSS must include mobile media query');
 });
 
-test('Google Auth: UI button triggers friendly coming soon notice while authentication uses email/password', () => {
+test('Google Auth: the Google button starts a real sign-in (no coming-soon placeholder)', () => {
   const screenCode = fs.readFileSync(path.join(__dirname, '../src/components/v2/AuthScreen.jsx'), 'utf8');
   assert.ok(screenCode.includes('auth-btn-google'), 'AuthScreen must render Google button');
   assert.ok(screenCode.includes('Continue with Google'), 'AuthScreen must display Continue with Google');
-  assert.ok(screenCode.includes('googleNotice'), 'AuthScreen must manage googleNotice state');
-  assert.ok(screenCode.includes('Google sign-in is coming soon!'), 'AuthScreen must display coming soon notice');
+  assert.ok(screenCode.includes('startGoogleSignIn()'), 'AuthScreen Google button must start the sign-in');
+  assert.ok(!/coming soon|googleNotice/i.test(screenCode), 'AuthScreen must not show the old placeholder');
   assert.ok(!screenCode.includes('GoogleAuthModal'), 'AuthScreen must not import or render GoogleAuthModal');
 
   const modalCode = fs.readFileSync(path.join(__dirname, '../src/components/v2/AuthModal.jsx'), 'utf8');
   assert.ok(modalCode.includes('auth-btn-google') || modalCode.includes('Continue with Google'), 'AuthModal must render Google button');
-  assert.ok(modalCode.includes('googleNotice'), 'AuthModal must manage googleNotice state');
-  assert.ok(modalCode.includes('Google sign-in is coming soon!'), 'AuthModal must display coming soon notice');
+  assert.ok(modalCode.includes('startGoogleSignIn()'), 'AuthModal Google button must start the sign-in');
+  assert.ok(!/coming soon|googleNotice/i.test(modalCode), 'AuthModal must not show the old placeholder');
   assert.ok(!modalCode.includes('GoogleAuthModal'), 'AuthModal must not import or render GoogleAuthModal');
 });
 

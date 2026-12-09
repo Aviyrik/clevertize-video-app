@@ -474,11 +474,19 @@ async function createUser({ email, password, name = '', avatar = null }) {
   };
 }
 
+// An account made by "Continue with Google" has no password: its password_hash and salt are empty strings (the
+// columns stay NOT NULL — no schema change). It signs in with Google, or sets a password through "Forgot password".
+const hasPassword = (u) => Boolean(u && u.passwordHash && u.salt);
+const NO_PASSWORD_LOGIN = 'This account signs in with Google. Use "Continue with Google", or choose "Forgot password?" to set a password.';
+
 async function authenticateUser({ email, password }) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const user = await findUserByEmail(cleanEmail);
   if (!user) {
     throw new Error('No account found with this email.');
+  }
+  if (!hasPassword(user)) {
+    throw Object.assign(new Error(NO_PASSWORD_LOGIN), { code: 'NO_PASSWORD' });
   }
 
   const isValid = verifyPassword(String(password || ''), user.passwordHash, user.salt);
@@ -496,6 +504,101 @@ async function authenticateUser({ email, password }) {
     onboardingState: normalizeOnboardingState(user.onboardingState),
     createdAt: user.createdAt,
   };
+}
+
+const publicUser = (u) => ({
+  id: u.id,
+  email: u.email,
+  name: u.name,
+  avatar: u.avatar || null,
+  emailVerified: Boolean(u.emailVerified),
+  emailVerifiedAt: u.emailVerifiedAt || null,
+  onboardingState: normalizeOnboardingState(u.onboardingState),
+  createdAt: u.createdAt,
+});
+
+/**
+ * "Continue with Google": the account for a Google identity, found or made. The rule (Google has verified the email):
+ *  - An account with that email (any case) already exists and its email was verified → sign in to it. Nothing about
+ *    it changes: its password, projects, businesses and videos stay as they are. (outcome 'signed_in')
+ *  - It exists but its email was never verified → it is the same account (same id, so all its data stays), now marked
+ *    verified. Its password is removed and its sessions signed out, because nobody had proved that password belongs to
+ *    the inbox's owner — Google just proved the inbox (this stops an account pre-registered with someone else's email
+ *    from being taken over). The owner can set a password again with "Forgot password". (outcome 'linked', or
+ *    'linked_password_removed' when there was a password)
+ *  - No account has that email → a new one: verified, with no password. (outcome 'created')
+ * The email is the link: signing in again finds the same account, so there is never a second one for one email.
+ */
+async function signInWithGoogle({ email, name = '', avatar = null }) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) throw new Error('Google did not share a valid email address.');
+
+  const existing = await findUserByEmail(cleanEmail);
+  if (existing) {
+    if (existing.emailVerified) return { user: publicUser(existing), outcome: 'signed_in' };
+    const removePassword = hasPassword(existing);
+    const verifiedAt = await markVerifiedByGoogle(existing.id, { removePassword });
+    return {
+      user: publicUser({ ...existing, emailVerified: true, emailVerifiedAt: existing.emailVerifiedAt || verifiedAt }),
+      outcome: removePassword ? 'linked_password_removed' : 'linked',
+    };
+  }
+
+  const id = `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+  const userName = String(name || cleanEmail.split('@')[0]).trim();
+  const now = new Date().toISOString();
+  const onboarding = createDefaultOnboardingState();
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    try {
+      await pool.query(
+        'INSERT INTO users (id, email, name, avatar, password_hash, salt, email_verified, email_verified_at, onboarding_state, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
+        [id, cleanEmail, userName, avatar || null, '', '', true, now, JSON.stringify(onboarding), now]
+      );
+    } catch (err) {
+      // two first sign-ins at once: the other one made the account (email is UNIQUE) — use it
+      if (err.code === '23505') return signInWithGoogle({ email: cleanEmail, name, avatar });
+      throw err;
+    }
+    return { user: publicUser({ id, email: cleanEmail, name: userName, avatar, emailVerified: true, emailVerifiedAt: now, onboardingState: onboarding, createdAt: now }), outcome: 'created' };
+  }
+
+  // file store: check and write with no await in between, so one process can't make two accounts for one email
+  const users = readJsonFile('users.json', []);
+  const raced = users.find((u) => String(u.email).toLowerCase() === cleanEmail);
+  if (raced) return signInWithGoogle({ email: cleanEmail, name, avatar });
+  const user = { id, email: cleanEmail, name: userName, avatar: avatar || null, passwordHash: '', salt: '', emailVerified: true, emailVerifiedAt: now, onboardingState: onboarding, createdAt: now };
+  users.push(user);
+  writeJsonFile('users.json', users);
+  return { user: publicUser(user), outcome: 'created' };
+}
+
+// Google proved this account's email: mark it verified; optionally remove an unproven password and its sessions
+async function markVerifiedByGoogle(userId, { removePassword = false } = {}) {
+  const now = new Date().toISOString();
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    await pool.query(
+      `UPDATE users SET email_verified = TRUE, email_verified_at = COALESCE(email_verified_at, $2)${removePassword ? ", password_hash = '', salt = ''" : ''} WHERE id = $1`,
+      [userId, now]
+    );
+    if (removePassword) await pool.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
+    return now;
+  }
+  const users = readJsonFile('users.json', []);
+  const idx = users.findIndex((u) => u.id === userId);
+  if (idx < 0) return now;
+  users[idx] = { ...users[idx], emailVerified: true, emailVerifiedAt: users[idx].emailVerifiedAt || now, ...(removePassword ? { passwordHash: '', salt: '' } : {}) };
+  writeJsonFile('users.json', users);
+  if (removePassword) writeJsonFile('sessions.json', readJsonFile('sessions.json', []).filter((s) => s.userId !== userId));
+  return now;
+}
+
+/** Whether this account has a password (accounts made with Google don't, until they set one). */
+async function userHasPassword(userId) {
+  return hasPassword(await findUserById(userId));
 }
 
 async function deleteUser(userId) {
@@ -2046,6 +2149,10 @@ async function changePassword(userId, currentPassword, newPassword, keepSessionT
   const fail = (code, message) => Object.assign(new Error(message), { code });
   const user = await findUserById(userId);
   if (!user) throw fail('USER_NOT_FOUND', 'Account not found.');
+  // an account made with Google has no current password to check: it sets one through the emailed reset link
+  if (!hasPassword(user)) {
+    throw fail('NO_PASSWORD', 'Your account signs in with Google and has no password yet. To add one, log out and choose "Forgot password?" — we\'ll email you a link to set it.');
+  }
   if (!currentPassword || !user.passwordHash || !user.salt
       || !verifyPassword(String(currentPassword), user.passwordHash, user.salt)) {
     throw fail('WRONG_PASSWORD', 'Your current password is incorrect.');
@@ -2086,6 +2193,8 @@ module.exports = {
   findUserById,
   createUser,
   authenticateUser,
+  signInWithGoogle,
+  userHasPassword,
   deleteUser,
   createSession,
   getUserBySessionToken,

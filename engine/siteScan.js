@@ -36,7 +36,8 @@ function describeFetchFailure(err) {
     return { code: 'SITE_UNREACHABLE', reason: 'the connection was dropped before the page arrived' };
   }
   if (/Too many redirects/i.test(msg)) return { code: 'SITE_UNREACHABLE', reason: 'it keeps redirecting and never shows a page' };
-  return { code: 'SITE_UNREACHABLE', reason: `the request failed (${msg || code || 'network error'})` };
+  // Anything else: plain words for the user; the exception itself is kept for the server log
+  return { code: 'SITE_UNREACHABLE', reason: 'the connection failed before the page arrived', detail: msg || code || 'network error' };
 }
 
 const STATUS_TEXT = { 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 410: 'Gone', 429: 'Too Many Requests', 500: 'Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout' };

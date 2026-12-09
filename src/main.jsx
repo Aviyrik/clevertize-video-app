@@ -51,7 +51,7 @@ class GlobalErrorBoundary extends React.Component {
               Creative Workspace Error
             </h2>
             <p style={{ fontSize: 14, color: 'var(--cc-text-2)', lineHeight: 1.5, margin: '0 0 18px' }}>
-              {this.state.error?.message || 'An unexpected error occurred while rendering the workspace.'}
+              {'Something went wrong while showing your workspace. Please reload the page to continue.'}
             </p>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
               <button

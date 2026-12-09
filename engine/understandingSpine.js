@@ -761,8 +761,9 @@ async function generateAiUnderstanding({
   } catch (err) {
     // Point 2: If the actual AI service fails in production, do NOT mask it with mock data
     if (isProduction) {
+      // The full cause is logged here and by the route; the browser gets plain language (engine/publicErrors.js)
       console.error('[understandingSpine] Spine generation failed in production:', err.message);
-      throw new Error(`AI Understanding Spine failed in production: ${err.message}. Downstream generation aborted.`);
+      throw new Error(`AI Understanding Spine failed in production: ${err.message}. Downstream generation aborted.`, { cause: err });
     }
 
     console.warn('[understandingSpine] Spine generation error in dev/test, using clearly-labelled fallback:', err.message);

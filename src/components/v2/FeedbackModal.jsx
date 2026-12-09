@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { userFacingMessage } from '../../utils/brandSafeText.js';
 import {
   X,
   MessageSquare,
@@ -278,7 +279,7 @@ export default function FeedbackModal({
     } catch (err) {
       console.error('[Feedback error]', err);
       // Retain the user's message and attachments on failure so work is never lost!
-      setErrorMessage(err.message || 'Unable to send your feedback right now. Please try again.');
+      setErrorMessage(userFacingMessage(err.message, 'Unable to send your feedback right now. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }

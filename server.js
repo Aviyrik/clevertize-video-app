@@ -20,6 +20,11 @@ const creative = require("./engine/creative");
 const db = require("./engine/db");
 const netguard = require("./engine/netguard"); // called as netguard.safeFetch so tests can point it at a local server
 const siteScan = require("./engine/siteScan"); // the website scan's rules: what is a failure, what came from the page
+const googleAuth = require("./engine/googleAuth"); // Continue with Google (server-side: holds the client secret)
+// Every failure a user can see goes through publicErrors: the full error is logged, the user gets plain language.
+// providerAlerts makes provider outages (credits, quota, rate limits…) loud for the team.
+const publicErrors = require("./engine/publicErrors");
+const providerAlerts = require("./engine/providerAlerts");
 const { isDisallowedUrl } = netguard;
 const feedback = require("./engine/feedback");
 const emailService = require("./engine/email");
@@ -257,6 +262,10 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json({ limit: "25mb" }));
+// Safety net for every JSON response below: error text naming a service, giving billing instructions or carrying
+// internal wording is replaced with plain language before it leaves (and logged in full). Routes should still use
+// publicErrors.sendError in their catch blocks; this catches anything that doesn't.
+app.use(publicErrors.responseGuard());
 // index: false — the page shell is served by the catch-all below, which sets the right status
 // (404 for unknown addresses) and fills in absolute share-image URLs.
 app.use(express.static(path.join(__dirname, "dist"), {
@@ -497,7 +506,7 @@ async function produce(s, stage, change) {
 
 const sendErr = (res, e, tag) => {
   console.error(`[${tag}]`, e.message);
-  res.status(e.status || 500).json({ error: e.message, failures: e.failures });
+  publicErrors.sendError(res, e, { area: "script", extra: e.failures ? { failures: e.failures } : {} });
 };
 
 // ---- Auth Middleware & Helpers (Phase 1 Security) ----
@@ -527,7 +536,7 @@ async function authRequired(req, res, next) {
     req.sessionToken = token;
     next();
   } catch (err) {
-    res.status(500).json({ error: err.message || "Authentication error." });
+    publicErrors.sendError(res, err, { area: "general" });
   }
 }
 
@@ -722,7 +731,7 @@ app.post("/api/research", authRequired, async (req, res) => {
     res.json(result);
   } catch (e) {
     console.error("[api/research]", e.message);
-    res.status(500).json({ error: e.message });
+    publicErrors.sendError(res, e, { area: "script" });
   }
 });
 
@@ -911,7 +920,9 @@ app.post("/api/research/url", authRequired, async (req, res) => {
   // From here on, a failure is reported as one (HTTP 422, a code and the reason) with no fields filled in:
   // nothing is made up from the web address, and "extracted" is only true when the page gave us the details.
   const fail = (problem) => {
-    console.log(`[api/research/url] ${siteScan.hostOf(targetUrl)}: ${problem.code} — ${problem.reason}`);
+    console.log(`[api/research/url] ${siteScan.hostOf(targetUrl)}: ${problem.code} — ${problem.reason}${problem.detail ? ` (${problem.detail})` : ""}`);
+    // Reasons about the user's own website ("it answered HTTP 404 Not Found") are written for them: let them through
+    res.locals.publicErrorChecked = true;
     return res.status(422).json({ status: "failed", extracted: false, code: problem.code, reason: problem.reason, error: siteScan.failureMessage(problem, targetUrl) });
   };
 
@@ -930,7 +941,8 @@ app.post("/api/research/url", authRequired, async (req, res) => {
   } catch (err) {
     // a restricted target (private/metadata address, directly or after a redirect) is refused outright
     if (err.code === "EBLOCKED") {
-      return res.status(400).json({ error: err.redirected ? `Redirect destination rejected: ${err.message}` : err.message });
+      const blocked = Object.assign(new Error(err.redirected ? `Redirect destination rejected: ${err.message}` : err.message), { status: 400, cause: err });
+      return publicErrors.sendError(res, blocked, { area: "script" });
     }
     return fail(siteScan.describeFetchFailure(err, targetUrl));
   }
@@ -1057,7 +1069,7 @@ app.post("/api/script/validate-and-import", authRequired, async (req, res) => {
     });
   } catch (err) {
     console.error("[api/script/validate-and-import]", err.message);
-    res.status(err.status || 500).json({ error: err.message || "Failed to validate script." });
+    publicErrors.sendError(res, err, { area: "script" });
   }
 });
 
@@ -1071,7 +1083,7 @@ app.get("/api/projects/:id/guardrails", authRequired, async (req, res) => {
     const creativeGuardrails = guardrails.normalizeCreativeGuardrails(project.creativeGuardrails);
     res.json({ ok: true, status: "success", creativeGuardrails });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || "Failed to retrieve Creative Guardrails." });
+    publicErrors.sendError(res, err, { area: "script" });
   }
 });
 
@@ -1109,7 +1121,7 @@ app.put("/api/projects/:id/guardrails", authRequired, async (req, res) => {
     });
   } catch (err) {
     console.error("[put/api/projects/:id/guardrails]", err.message);
-    res.status(err.status || 500).json({ error: err.message || "Failed to update Creative Guardrails." });
+    publicErrors.sendError(res, err, { area: "script" });
   }
 });
 
@@ -1242,7 +1254,7 @@ app.post("/api/creative/ai-understanding", authRequired, async (req, res) => {
     });
   } catch (err) {
     console.error("[api/creative/ai-understanding]", err.message);
-    res.status(err.status || 500).json({ error: err.message || "Failed to generate AI Understanding." });
+    publicErrors.sendError(res, err, { area: "script" });
   }
 });
 
@@ -1310,7 +1322,7 @@ app.put("/api/creative/ai-understanding/:projectId", authRequired, async (req, r
     res.json({ ok: true, status: "success", understanding: saved.aiUnderstanding || updated, project: saved });
   } catch (err) {
     console.error("[api/creative/ai-understanding/:projectId]", err.message);
-    res.status(500).json({ error: err.message || "Failed to update AI Understanding." });
+    publicErrors.sendError(res, err, { area: "script" });
   }
 });
 
@@ -1325,7 +1337,7 @@ app.get("/api/creative/ai-understanding/:projectId", authRequired, async (req, r
     res.json({ ok: true, status: "success", understanding });
   } catch (err) {
     console.error("[get/api/creative/ai-understanding/:projectId]", err.message);
-    res.status(500).json({ error: err.message || "Failed to retrieve AI Understanding." });
+    publicErrors.sendError(res, err, { area: "script" });
   }
 });
 
@@ -1418,7 +1430,8 @@ app.post("/api/creative/directions", authRequired, async (req, res) => {
 
     // Point 2: Ensure mock understanding data can never be used in production
     if (process.env.NODE_ENV === "production" && verifiedUnderstanding && verifiedUnderstanding.is_mock) {
-      return res.status(400).json({ error: "Mock understanding data cannot be used in production." });
+      console.error("[api/creative/directions] refused placeholder (mock) understanding data in production");
+      return res.status(400).json({ error: "Please go back to the Understanding step and generate it again before continuing." });
     }
 
     // Creative Spine — Checkpoint 2 (Insight). Reads brief.json only. Regenerate asks the same stage for new ideas,
@@ -1435,7 +1448,7 @@ app.post("/api/creative/directions", authRequired, async (req, res) => {
     res.json(stamp ? cards.map((c) => ({ ...c, id: `${c.id}${stamp}` })) : cards);
   } catch (e) {
     console.error("[api/creative/directions]", e.message);
-    res.status(e.status || 500).json({ error: e.message });
+    publicErrors.sendError(res, e, { area: "script" });
   }
 });
 
@@ -1466,7 +1479,7 @@ app.post("/api/creative/hooks", authRequired, async (req, res) => {
     res.json(creativeSpine.angleCards(angles));
   } catch (e) {
     console.error("[api/creative/hooks]", e.message);
-    res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) });
+    publicErrors.sendError(res, e, { area: "script" });
   }
 });
 
@@ -1493,7 +1506,7 @@ app.post("/api/creative/plots", authRequired, async (req, res) => {
     res.json(creativeSpine.framingCards(framings));
   } catch (e) {
     console.error("[api/creative/plots]", e.message);
-    res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) });
+    publicErrors.sendError(res, e, { area: "script" });
   }
 });
 
@@ -1529,7 +1542,7 @@ app.post("/api/creative/story", authRequired, async (req, res) => {
     res.json(story);
   } catch (e) {
     console.error("[api/creative/story]", e.message);
-    res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) });
+    publicErrors.sendError(res, e, { area: "script" });
   }
 });
 
@@ -1591,7 +1604,7 @@ app.post("/api/creative/synthesize-script", authRequired, async (req, res) => {
     console.error("[api/creative/synthesize-script]", e.message);
     // the user gets plain sentences (e.failures); what the checks actually found stays in the server log
     if (e.details) console.error("[api/creative/synthesize-script] gate failures:", e.details);
-    res.status(e.status || 500).json({ error: e.message, failures: e.failures || [], code: e.code });
+    publicErrors.sendError(res, e, { area: "script", extra: { failures: e.failures || [] } });
   }
 });
 
@@ -1659,7 +1672,7 @@ app.post("/api/creative/rewrite-scene", authRequired, async (req, res) => {
     res.json({ scene: rewritten, guardrailReport });
   } catch (e) {
     console.error("[api/creative/rewrite-scene]", e.message);
-    res.status(e.status || 500).json({ error: e.message });
+    publicErrors.sendError(res, e, { area: "script" });
   }
 });
 
@@ -1751,7 +1764,7 @@ app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
       } catch (err) {
         if (process.env.NODE_ENV === "production") {
           console.error("[simple-packages] AI understanding failed in production:", err.message);
-          return res.status(500).json({ error: `AI Understanding failed: ${err.message}` });
+          return publicErrors.sendError(res, err, { area: "script" });
         }
         console.warn("[simple-packages] Silent AI understanding warning:", err.message);
       }
@@ -1761,7 +1774,8 @@ app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
 
     // Point 2: Ensure mock understanding data can never silently be used in production
     if (process.env.NODE_ENV === "production" && internalUnderstanding && internalUnderstanding.is_mock) {
-      return res.status(500).json({ error: "Mock understanding data cannot be used in production." });
+      console.error("[api/creative/simple-packages] refused placeholder (mock) understanding data in production");
+      return res.status(500).json({ error: "Please go back to the Understanding step and generate it again before continuing." });
     }
 
     // Save internally against the project if projectId provided
@@ -1810,7 +1824,7 @@ app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
     });
   } catch (e) {
     console.error("[api/creative/simple-packages]", e.message);
-    res.status(e.status || 500).json({ error: e.message });
+    publicErrors.sendError(res, e, { area: "script" });
   }
 });
 app.post("/api/run", authRequired, async (req, res) => {
@@ -1973,7 +1987,7 @@ app.post("/api/run", authRequired, async (req, res) => {
     res.json({ runId, shotCount: processedScenes.length, guardrailReport: preRenderGuardrailReport });
   } catch (e) {
     console.error("[run]", e.message);
-    res.status(e.status || 500).json({ error: e.message });
+    publicErrors.sendError(res, e, { area: "video" });
   }
 });
 
@@ -2070,6 +2084,13 @@ app.get("/api/status/:runId", authRequired, async (req, res) => {
     }
 
     const s = await magnific.runStatus(req.params.runId);
+    if (s.failed) {
+      // The provider's own words (and the alert) are in the log; the user gets plain language and the run ends
+      const pub = publicErrors.publicMessage(s.failure, { area: "video" });
+      console.error(`[render] run ${req.params.runId} failed for user ${req.user.id} (${s.status}): ${s.error} -> ${pub.code}`);
+      res.locals.publicErrorChecked = true;
+      return res.json({ status: s.status, failed: true, videoUrl: "", error: pub.error, code: pub.code });
+    }
     if (s.videoUrl) {
       // The render link is recorded as it came (projects keep it untouched as the fallback). Our own copy is made
       // when the finished video is saved to its project (scheduleVideoCopy), under that user's and project's path.
@@ -2077,11 +2098,11 @@ app.get("/api/status/:runId", authRequired, async (req, res) => {
       videoUrls.add(videoUrl);
       videoOwnership.set(videoUrl, { userId: runRecord.userId, runId: req.params.runId, createdAt: Date.now() });
       await db.updateVideoRun(req.params.runId, { videoUrl, status: s.status });
-      return res.json({ ...s, videoUrl, sourceVideoUrl: s.videoUrl, archived: false });
+      return res.json({ status: s.status, failed: false, videoUrl, sourceVideoUrl: s.videoUrl, archived: false });
     }
-    res.json(s);
+    res.json({ status: s.status, failed: false, videoUrl: s.videoUrl || "" });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    publicErrors.sendError(res, e, { area: "video" });
   }
 });
 
@@ -2231,9 +2252,17 @@ app.get("/api/download", async (req, res) => {
     if (r.headers.get("content-length")) res.setHeader("Content-Length", r.headers.get("content-length"));
     Readable.fromWeb(r.body).pipe(res);
   } catch (e) {
-    const statusCode = e.status || 500;
-    res.status(statusCode).json({ error: e.message });
+    publicErrors.sendError(res, e, { area: "video" });
   }
+});
+
+// ---- health for uptime monitors: 503 while a provider is out (credits, quota, rate limit, refused key…) ----
+// Public, so it says only "ok" / "unavailable" per service; the reason is in the log and the alert email.
+app.get("/api/health", (req, res) => {
+  const providers = providerAlerts.getProviderHealth();
+  const degraded = Object.values(providers).some((state) => state !== "ok");
+  res.set("Cache-Control", "no-store");
+  res.status(degraded ? 503 : 200).json({ status: degraded ? "degraded" : "ok", services: { script: providers.script, video: providers.video } });
 });
 
 // ---- small config probe for the UI ----
@@ -2289,9 +2318,9 @@ app.post("/api/auth/signup", async (req, res) => {
       } catch (cleanupErr) {
         console.error("[signup-cleanup-error]", cleanupErr.message);
       }
+      console.error("[email] verification email failed:", emailResult.error, emailResult.statusCode || ""); // the provider's words stay in the log
       return res.status(502).json({
         error: "We could not send your verification email. Please check your email address and try again.",
-        details: emailResult.error,
       });
     }
 
@@ -2310,7 +2339,7 @@ app.post("/api/auth/signup", async (req, res) => {
         console.error("[signup-cleanup-error]", cleanupErr.message);
       }
     }
-    res.status(400).json({ error: err.message || "Failed to create account." });
+    publicErrors.sendError(res, err, { area: "general", defaultStatus: 400 });
   }
 });
 
@@ -2453,11 +2482,11 @@ app.post("/api/auth/resend-verification", async (req, res) => {
     });
 
     if (!emailResult.success) {
+      console.error("[email] verification email failed:", emailResult.error, emailResult.statusCode || ""); // the provider's words stay in the log
       return res.status(502).json({
         success: false,
         code: "DELIVERY_FAILED",
         error: "Failed to send verification email. Please try again shortly.",
-        details: emailResult.error,
       });
     }
 
@@ -2491,7 +2520,9 @@ app.post("/api/auth/forgot-password", async (req, res) => {
       if (!recent) {
         const tokenRecord = await db.createPasswordResetToken(user.id);
         const resetUrl = `${emailService.getAppBaseUrl(req)}/reset-password?token=${encodeURIComponent(tokenRecord.rawToken)}`;
-        const result = await emailService.sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl });
+        // an account made with Google has no password: the same link sets one (the email says so)
+        const setPassword = !(user.passwordHash && user.salt);
+        const result = await emailService.sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl, setPassword });
         if (!result.success) console.error("[forgot-password] email delivery failed:", result.error);
       }
     }
@@ -2598,8 +2629,79 @@ app.post("/api/auth/login", async (req, res) => {
       projects,
     });
   } catch (err) {
-    res.status(401).json({ error: err.message || "Login failed." });
+    publicErrors.sendError(res, err, { area: "general", defaultStatus: 401 });
   }
+});
+
+// ---- Continue with Google (engine/googleAuth.js) ----
+// 1) Start: send the browser to Google with a fresh state (also in an HttpOnly cookie) and a PKCE challenge.
+// 2) Callback (exactly /api/auth/google/callback — registered in Google Cloud): check the state against the cookie,
+//    exchange the code server-side, find or make the account (db.signInWithGoogle), and create an ordinary session.
+// 3) The studio collects that session with a one-time ticket (/api/auth/google/exchange): no token in any URL.
+// Anything that doesn't finish — cancelled at Google, denied, expired, misconfigured — goes back to the sign-in page
+// with ?google_error=<reason>, which the page turns into a plain message.
+const googleRedirectUri = (req) => `${emailService.getAppBaseUrl(req)}${googleAuth.CALLBACK_PATH}`;
+const isHttps = (req) => req.secure || req.headers["x-forwarded-proto"] === "https";
+
+app.get("/api/auth/google", (req, res) => {
+  if (!googleAuth.isConfigured()) {
+    console.warn("[google-auth] GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set");
+    return res.redirect(302, "/?google_error=unavailable");
+  }
+  const { url, state } = googleAuth.startSignIn(googleRedirectUri(req));
+  res.setHeader("Set-Cookie", googleAuth.stateCookie(state, isHttps(req)));
+  res.setHeader("Cache-Control", "no-store");
+  res.redirect(302, url);
+});
+
+app.get(googleAuth.CALLBACK_PATH, async (req, res) => {
+  const secure = isHttps(req);
+  res.setHeader("Set-Cookie", googleAuth.clearStateCookie(secure));
+  res.setHeader("Cache-Control", "no-store");
+  const back = (reason) => res.redirect(302, `/?google_error=${encodeURIComponent(reason)}`);
+  const q = req.query || {};
+
+  // The user closed or denied Google's screen (Google sends error=access_denied, or similar)
+  if (q.error) {
+    console.log(`[google-auth] not completed at Google: ${String(q.error).slice(0, 60)}`);
+    return back(q.error === "access_denied" ? "cancelled" : "failed");
+  }
+  const state = typeof q.state === "string" ? q.state : "";
+  const code = typeof q.code === "string" ? q.code : "";
+  if (!code) return back("expired");
+  const cookieState = googleAuth.readCookie(req, googleAuth.STATE_COOKIE);
+  // the state must be the one this browser was given (cookie) and one this server issued (single use)
+  const pending = state && cookieState && state === cookieState ? googleAuth.takeState(state) : null;
+  if (!pending) return back("expired");
+  if (!googleAuth.isConfigured()) return back("unavailable");
+
+  try {
+    const profile = await googleAuth.exchangeCode({ code, redirectUri: googleRedirectUri(req), verifier: pending.verifier });
+    const { user, outcome } = await db.signInWithGoogle({ email: profile.email, name: profile.name, avatar: profile.picture });
+    const sessionToken = await db.createSession(user.id); // the same sessions as email and password sign-in
+    console.log(`[google-auth] ${user.id}: ${outcome}`);
+    return res.redirect(302, `/?google_ticket=${encodeURIComponent(googleAuth.issueTicket(sessionToken))}`);
+  } catch (err) {
+    console.error("[google-auth] sign-in failed:", err.code || "", err.message);
+    return back(err.code === "EMAIL_NOT_VERIFIED" ? "unverified" : "failed");
+  }
+});
+
+// The studio trades its one-time ticket for the session, the same reply as email and password sign-in
+app.post("/api/auth/google/exchange", async (req, res) => {
+  const ticket = String((req.body && req.body.ticket) || "").trim();
+  const token = googleAuth.redeemTicket(ticket);
+  const user = token ? await db.getUserBySessionToken(token) : null;
+  if (!user) {
+    return res.status(400).json({ code: "TICKET_INVALID", error: googleAuth.ERROR_MESSAGES.expired });
+  }
+  res.json({
+    status: "success",
+    user,
+    token,
+    businesses: await db.getBusinessesForUser(user.id),
+    projects: await db.getProjectsForUser(user.id),
+  });
 });
 
 app.post("/api/auth/logout", authRequired, async (req, res) => {
@@ -2607,7 +2709,7 @@ app.post("/api/auth/logout", authRequired, async (req, res) => {
     await db.deleteSession(req.sessionToken);
     res.json({ status: "success", message: "Logged out successfully." });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Logout failed." });
+    publicErrors.sendError(res, err, { area: "general" });
   }
 });
 
@@ -2622,7 +2724,7 @@ app.get("/api/auth/me", authRequired, async (req, res) => {
       projects,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    publicErrors.sendError(res, err, { area: "general" });
   }
 });
 
@@ -2633,7 +2735,7 @@ app.patch("/api/auth/profile", authRequired, async (req, res) => {
     res.json({ status: "success", user: updated });
   } catch (err) {
     console.error("[auth] Update profile error:", err);
-    res.status(400).json({ error: err.message || "Failed to update profile." });
+    publicErrors.sendError(res, err, { area: "general", defaultStatus: 400 });
   }
 });
 
@@ -2644,7 +2746,7 @@ app.put("/api/auth/profile", authRequired, async (req, res) => {
     res.json({ status: "success", user: updated });
   } catch (err) {
     console.error("[auth] Update profile error:", err);
-    res.status(400).json({ error: err.message || "Failed to update profile." });
+    publicErrors.sendError(res, err, { area: "general", defaultStatus: 400 });
   }
 });
 
@@ -2657,7 +2759,7 @@ app.patch("/api/auth/onboarding", authRequired, async (req, res) => {
     res.json({ status: "success", onboardingState });
   } catch (err) {
     console.error("[auth] Update onboarding state error:", err);
-    res.status(400).json({ error: err.message || "Failed to update onboarding preferences." });
+    publicErrors.sendError(res, err, { area: "general", defaultStatus: 400 });
   }
 });
 
@@ -2674,7 +2776,7 @@ app.delete("/api/auth/account", authRequired, async (req, res) => {
     });
   } catch (err) {
     console.error("[auth] Delete account error:", err);
-    res.status(500).json({ error: err.message || "Failed to delete account." });
+    publicErrors.sendError(res, err, { area: "general" });
   }
 });
 
@@ -2685,7 +2787,7 @@ app.get("/api/businesses", authRequired, async (req, res) => {
     const businesses = await db.getBusinessesForUser(req.user.id);
     res.json({ status: "success", businesses });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    publicErrors.sendError(res, err, { area: "general" });
   }
 });
 
@@ -2694,8 +2796,7 @@ app.post("/api/businesses", authRequired, async (req, res) => {
     const saved = await db.saveBusiness(req.body, req.user.id);
     res.json({ success: true, status: "success", business: saved });
   } catch (err) {
-    const statusCode = err.status || 400;
-    res.status(statusCode).json({ error: err.message || "Failed to save business profile." });
+    publicErrors.sendError(res, err, { area: "general", defaultStatus: 400 });
   }
 });
 
@@ -2705,7 +2806,7 @@ app.get("/api/businesses/:id", authRequired, async (req, res) => {
     if (!b) return res.status(404).json({ error: "Business profile not found." });
     res.json({ success: true, status: "success", business: b });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    publicErrors.sendError(res, err, { area: "general" });
   }
 });
 
@@ -2716,7 +2817,7 @@ app.get("/api/projects", authRequired, async (req, res) => {
     const projects = await db.getProjectsForUser(req.user.id);
     res.json({ success: true, status: "success", projects: projects.map(publicProject) });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    publicErrors.sendError(res, err, { area: "general" });
   }
 });
 
@@ -2726,8 +2827,7 @@ app.post("/api/projects", authRequired, async (req, res) => {
     scheduleVideoCopy(saved, req.user.id); // in the background: the save answers now
     res.json({ success: true, status: "success", project: publicProject(saved) });
   } catch (err) {
-    const statusCode = err.status || 400;
-    res.status(statusCode).json({ error: err.message || "Failed to save project." });
+    publicErrors.sendError(res, err, { area: "general", defaultStatus: 400 });
   }
 });
 
@@ -2737,7 +2837,7 @@ app.get("/api/projects/:id", authRequired, async (req, res) => {
     if (!p) return res.status(404).json({ error: "Project not found." });
     res.json({ status: "success", project: publicProject(p) });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    publicErrors.sendError(res, err, { area: "general" });
   }
 });
 
@@ -2774,7 +2874,7 @@ app.delete("/api/projects/:id", authRequired, async (req, res) => {
     }
     res.json({ status: "success", message: "Project deleted." });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    publicErrors.sendError(res, err, { area: "general" });
   }
 });
 
@@ -2824,7 +2924,7 @@ app.post("/api/projects/bulk-delete", authRequired, async (req, res) => {
         : `Deleted ${deletedIds.length} ${deletedIds.length === 1 ? "project" : "projects"}.`,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    publicErrors.sendError(res, err, { area: "general" });
   }
 });
 
@@ -2874,7 +2974,9 @@ app.post("/api/feedback", authRequired, async (req, res) => {
 
 // ---- Development-Only Test Email Endpoint ----
 app.post("/api/dev/test-email", authRequired, async (req, res) => {
-  // Available ONLY when NODE_ENV !== 'production'
+  // Available ONLY when NODE_ENV !== 'production'. A developer diagnostic that no screen calls: it reports the real
+  // sending error (API keys stripped) so the team can fix delivery, so the user-facing filter is skipped here.
+  res.locals.publicErrorChecked = true;
   if (process.env.NODE_ENV === "production") {
     return res.status(404).json({ error: "Endpoint not available in production environment." });
   }
@@ -2896,9 +2998,10 @@ app.post("/api/dev/test-email", authRequired, async (req, res) => {
     });
 
     if (!result.success) {
+      console.error("[api/dev/test-email] send failed:", result.error, result.statusCode || "");
       return res.status(502).json({
         success: false,
-        error: result.error,
+        error: emailService.sanitizeErrorMessage(result.error),
       });
     }
 
@@ -2925,7 +3028,7 @@ app.use((err, req, res, next) => {
   if (err.type === "entity.too.large" || err.status === 413) {
     return res.status(413).json({ error: "Uploaded payload is too large. Please use a smaller product photo (under 5MB)." });
   }
-  res.status(err.status || 500).json({ error: err.message || "Internal server error" });
+  publicErrors.sendError(res, err, { area: "general" });
 });
 
 // The page shell with absolute share-image URLs: link previews (WhatsApp, LinkedIn, Slack…)

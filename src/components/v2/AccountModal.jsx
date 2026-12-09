@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { userFacingMessage } from '../../utils/brandSafeText.js';
 import {
   X,
   User,
@@ -175,7 +176,7 @@ export default function AccountModal({
       setSuccessMsg('Password updated. Other devices have been signed out.');
       setTimeout(() => setSuccessMsg(''), 4000);
     } catch (err) {
-      setPasswordError(err.message || 'Unable to change your password right now.');
+      setPasswordError(userFacingMessage(err.message, 'Unable to change your password right now.'));
       if (err.code === 'WRONG_PASSWORD') {
         setTimeout(() => { try { currentPasswordRef.current?.select(); } catch {} }, 10);
       }
@@ -208,7 +209,7 @@ export default function AccountModal({
       await onDeleteAccount();
       handleClose();
     } catch (err) {
-      setErrorMsg(err.message || 'Failed to delete account. Please try again.');
+      setErrorMsg(userFacingMessage(err.message, 'Failed to delete account. Please try again.'));
       setIsDeleting(false);
     }
   };

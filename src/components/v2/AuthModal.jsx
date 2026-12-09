@@ -10,8 +10,10 @@ import {
   Mail,
   Clock,
 } from 'lucide-react';
+import { startGoogleSignIn } from '../../utils/googleSignIn.js';
 import AuthVideoShowcase from './AuthVideoShowcase.jsx';
 import LegalDocumentModal from './LegalDocumentModal.jsx';
+import { userFacingMessage } from '../../utils/brandSafeText.js';
 
 export default function AuthModal({
   isOpen,
@@ -28,7 +30,6 @@ export default function AuthModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [noticeMsg, setNoticeMsg] = useState('');
-  const [googleNotice, setGoogleNotice] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState('terms');
 
@@ -66,11 +67,11 @@ export default function AuthModal({
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         setResendStatus('sent');
-        setResendMessage(data.message || 'A new verification link has been sent to your email.');
+        setResendMessage(userFacingMessage(data.message, 'A new verification link has been sent to your email.'));
         setResendCooldown(60);
       } else {
         setResendStatus('error');
-        setResendMessage(data.error || data.message || 'Failed to resend verification email.');
+        setResendMessage(userFacingMessage(data.error || data.message, 'Failed to resend verification email.'));
         if (data.retryAfter) {
           setResendCooldown(Number(data.retryAfter) || 60);
         }
@@ -86,7 +87,6 @@ export default function AuthModal({
       setMode(initialMode === 'signup' ? 'signup' : 'signin');
       setErrorMsg('');
       setNoticeMsg('');
-      setGoogleNotice(false);
       try {
         const savedEmail = localStorage.getItem('clevertize_remember_email');
         if (savedEmail) {
@@ -105,7 +105,6 @@ export default function AuthModal({
     e.preventDefault();
     setErrorMsg('');
     setNoticeMsg('');
-    setGoogleNotice(false);
 
     if (mode === 'signup' && !name.trim()) {
       setErrorMsg('Please enter your full name.');
@@ -139,7 +138,7 @@ export default function AuthModal({
       const data = await res.json();
       // Right password, unverified email: show the verification-pending view (a link was just sent)
       if (res.status === 403 && data.code === 'EMAIL_NOT_VERIFIED') {
-        setNoticeMsg(data.error || 'Please verify your email address to log in.');
+        setNoticeMsg(userFacingMessage(data.error, 'Please verify your email address to log in.'));
         setPendingVerificationEmail(data.email || email.trim());
         setResendCooldown(data.verificationSent ? 60 : 0);
         setResendStatus('');
@@ -153,7 +152,7 @@ export default function AuthModal({
       // Handle unverified signup response (requires email verification before session creation)
       // Handle unverified signup response (replaces registration form with verification-pending screen)
       if (data.status === 'pending_verification') {
-        setNoticeMsg(data.message || "We've sent a verification link to your email address. Verify your email to continue.");
+        setNoticeMsg(userFacingMessage(data.message, "We've sent a verification link to your email address. Verify your email to continue."));
         setPendingVerificationEmail(email.trim());
         setResendCooldown(60);
         setResendStatus('');
@@ -184,7 +183,7 @@ export default function AuthModal({
       }
       onClose();
     } catch (err) {
-      setErrorMsg(err.message || 'Network error occurred. Please try again.');
+      setErrorMsg(userFacingMessage(err.message, 'Network error occurred. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -194,15 +193,14 @@ export default function AuthModal({
     setMode(newMode);
     setErrorMsg('');
     setNoticeMsg('');
-    setGoogleNotice(false);
     setPendingVerificationEmail('');
     setResendMessage('');
     setResendStatus('');
   };
 
+  // Continue with Google: the server sends the browser to Google and back (see src/utils/googleSignIn.js)
   const handleGoogleClick = () => {
-    setGoogleNotice(true);
-    setTimeout(() => setGoogleNotice(false), 4500);
+    startGoogleSignIn();
   };
 
   // Emails a single-use reset link; the answer is the same whether or not the account exists
@@ -221,9 +219,9 @@ export default function AuthModal({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not send a reset link. Please try again.');
-      setNoticeMsg(data.message);
+      setNoticeMsg(userFacingMessage(data.message, ''));
     } catch (err) {
-      setErrorMsg(err.message || 'Could not send a reset link. Please try again.');
+      setErrorMsg(userFacingMessage(err.message, 'Could not send a reset link. Please try again.'));
     }
   };
 
@@ -557,23 +555,6 @@ export default function AuthModal({
               <span>{mode === 'signup' ? 'Sign up with Google' : 'Continue with Google'}</span>
             </button>
 
-            {googleNotice && (
-              <div
-                style={{
-                  backgroundColor: 'rgba(244, 244, 236, 0.05)',
-                  border: '1px solid rgba(244, 244, 236, 0.225)',
-                  borderRadius: 10,
-                  padding: '8px 12px',
-                  marginTop: 10,
-                  color: 'var(--cc-text-1)',
-                  fontSize: 12,
-                  lineHeight: 1.4,
-                  textAlign: 'center',
-                }}
-              >
-                Google sign-in is coming soon! Please use email below.
-              </div>
-            )}
 
             {/* Divider */}
             <div

@@ -29,7 +29,7 @@ import {
   transferSimpleToDirector,
   transferDirectorToSimple,
 } from './utils/modeTransfer.js';
-import { brandSafeMessage } from './utils/brandSafeText.js';
+import { brandSafeMessage, userFacingMessage } from './utils/brandSafeText.js';
 import { TOUR_STEPS } from './data/tourSteps.js';
 import {
   StudioStateContext,
@@ -126,6 +126,7 @@ import {
   Screen08Video,
 } from './components/GuidedStudio';
 import { AuthSessionLoader } from './components/v2/WorkflowLoadingScreen.jsx';
+import { readGoogleReturn, googleSignInErrorMessage } from './utils/googleSignIn.js';
 
 class WorkspaceErrorBoundary extends React.Component {
   constructor(props) {
@@ -143,7 +144,7 @@ class WorkspaceErrorBoundary extends React.Component {
       return (
         <div style={{ padding: 24, backgroundColor: 'var(--bg-surface)', border: '1px solid var(--cc-danger)', borderRadius: 10, color: 'var(--text-primary)', textAlign: 'center' }}>
           <h3 style={{ color: 'var(--cc-danger)', margin: '0 0 8px' }}>Error Loading Creative Options</h3>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16 }}>{this.state.error?.message || 'Unexpected render error'}</p>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16 }}>{'Something went wrong while showing these options. Please try again.'}</p>
           <button
             type="button"
             onClick={() => this.setState({ hasError: false, error: null })}
@@ -241,6 +242,8 @@ const CREATIVE_STYLE_PRESETS = CREATIVE_STYLE_OPTIONS;
 
 // Set in this browser once someone has logged in; picks Log in over Sign up on the auth screen
 const RETURNING_USER_KEY = 'clevertize_returning_user';
+// What Google sign-in sent back (read once, before the first render, and taken out of the address bar)
+const GOOGLE_RETURN = readGoogleReturn();
 
 // Fast Generation Pipeline Stages (Script & Storyboard preparation)
 const FAST_PIPELINE_STAGES = [
@@ -956,8 +959,8 @@ export default function App() {
       setErrorMessageRaw('The video production service returned an unexpected HTML response. The server may be restarting or temporarily busy. Please retry in a moment.');
       return;
     }
-    // Never show the rendering provider's name: raw provider errors become a CleverCut message
-    setErrorMessageRaw(brandSafeMessage(str));
+    // Plain language only: service names, billing text, internal wording and exception text become a CleverCut message
+    setErrorMessageRaw(userFacingMessage(str));
   };
   const errorMessage = errorMessageRaw;
   const [validationError, setValidationError] = useState('');
@@ -1306,6 +1309,7 @@ export default function App() {
   );
   // Returning visitors (this browser has been logged in before) land on Log in; new visitors on Sign up
   const [authInitialMode, setAuthInitialMode] = useState(() => {
+    if (GOOGLE_RETURN.error) return 'signin';
     try {
       return localStorage.getItem(RETURNING_USER_KEY) || localStorage.getItem('clevertize_remember_email')
         ? 'signin'
@@ -1333,6 +1337,7 @@ export default function App() {
     }
   });
   const [isAuthChecking, setIsAuthChecking] = useState(() => {
+    if (GOOGLE_RETURN.ticket) return true; // collecting the session Google sign-in just made
     try {
       return Boolean(localStorage.getItem('clevertize_token'));
     } catch {
@@ -1660,43 +1665,73 @@ export default function App() {
       localStorage.removeItem('clevertize_user_context');
     } catch {}
 
-    const token = localStorage.getItem('clevertize_token');
-    if (token) {
+    // Back from Google with a finished sign-in: trade the one-time ticket for the session (same reply as Log in).
+    // The session already in this browser is replaced only if the trade works: a stale or forged ticket link leaves
+    // it signed in (or, signed out, shows why on the log-in screen).
+    if (GOOGLE_RETURN.ticket) {
+      // a ticket works once: React's StrictMode (development builds) runs this effect twice, so only the first run trades it
+      if (GOOGLE_RETURN.claimed) return;
+      GOOGLE_RETURN.claimed = true;
       setIsAuthChecking(true);
-      fetch('/api/auth/me', {
-        headers: { Authorization: `Bearer ${token}` },
+      fetch('/api/auth/google/exchange', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticket: GOOGLE_RETURN.ticket }),
       })
-        .then((res) => {
-          if (!res.ok) throw new Error('Session invalid');
-          return res.json();
-        })
-        .then((data) => {
-          if (data.user) {
-            setCurrentUser(data.user);
-            const hydratedOnboarding = mergeOnboardingState(
-              loadLocalOnboardingState(data.user.id),
-              data.user.onboardingState
-            );
-            setOnboardingState(hydratedOnboarding);
-            saveLocalOnboardingState(data.user.id, hydratedOnboarding);
-            setAuthToken(token);
-            fetchUserData(token, true);
-          } else {
-            throw new Error('No user data');
-          }
-        })
-        .catch(() => {
-          localStorage.removeItem('clevertize_token');
-          setAuthToken(null);
-          setCurrentUser(null);
-          setUserBusinesses([]);
-          setUserContext(createEmptyUserContext());
-        })
-        .finally(() => {
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.token || !data.user) throw new Error(data.error || googleSignInErrorMessage('failed'));
+          handleAuthSuccess(data);
           setIsAuthChecking(false);
+        })
+        .catch((err) => {
+          setSessionNotice(userFacingMessage(err.message, googleSignInErrorMessage('failed')));
+          setAuthInitialMode('signin');
+          restoreStoredSession();
         });
-    } else {
-      setIsAuthChecking(false);
+      return;
+    }
+    restoreStoredSession();
+
+    function restoreStoredSession() {
+      const token = localStorage.getItem('clevertize_token');
+      if (token) {
+        setIsAuthChecking(true);
+        fetch('/api/auth/me', {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+          .then((res) => {
+            if (!res.ok) throw new Error('Session invalid');
+            return res.json();
+          })
+          .then((data) => {
+            if (data.user) {
+              setCurrentUser(data.user);
+              const hydratedOnboarding = mergeOnboardingState(
+                loadLocalOnboardingState(data.user.id),
+                data.user.onboardingState
+              );
+              setOnboardingState(hydratedOnboarding);
+              saveLocalOnboardingState(data.user.id, hydratedOnboarding);
+              setAuthToken(token);
+              fetchUserData(token, true);
+            } else {
+              throw new Error('No user data');
+            }
+          })
+          .catch(() => {
+            localStorage.removeItem('clevertize_token');
+            setAuthToken(null);
+            setCurrentUser(null);
+            setUserBusinesses([]);
+            setUserContext(createEmptyUserContext());
+          })
+          .finally(() => {
+            setIsAuthChecking(false);
+          });
+      } else {
+        setIsAuthChecking(false);
+      }
     }
   }, []);
 
@@ -1838,7 +1873,7 @@ export default function App() {
   // ---- Expired sessions ---------------------------------------------------------------------
   // Sessions last 30 days but were only checked on page load. Any signed-in API call answered
   // with 401 now signs the user out cleanly and the log-in screen explains why.
-  const [sessionNotice, setSessionNotice] = useState('');
+  const [sessionNotice, setSessionNotice] = useState(() => (GOOGLE_RETURN.error ? googleSignInErrorMessage(GOOGLE_RETURN.error) : ''));
   const handleLogoutRef = useRef(null);
   const sessionExpiryInFlightRef = useRef(false);
 
@@ -2187,7 +2222,7 @@ export default function App() {
         setToastMessage('Script and project saved to your library!');
         setTimeout(() => setToastMessage(''), 4000);
       } else {
-        const msg = `Failed to save: ${data?.error || 'Server error'}`;
+        const msg = `Failed to save: ${userFacingMessage(data?.error, 'please try again in a moment.')}`;
         setScriptSaveError(msg);
         setToastMessage(msg);
         setTimeout(() => setToastMessage(''), 4000);
@@ -2437,7 +2472,7 @@ export default function App() {
           return {
             deletedIds: Array.isArray(data.deletedIds) ? data.deletedIds : [],
             notDeletedIds: Array.isArray(data.notDeletedIds) ? data.notDeletedIds : cleanIds,
-            error: data.error || 'Could not delete selected projects.',
+            error: userFacingMessage(data.error, 'Could not delete selected projects.'),
           };
         }
         deletedIds = Array.isArray(data.deletedIds) ? data.deletedIds : cleanIds;
@@ -3088,7 +3123,7 @@ export default function App() {
       setUnderstandingError(
         timedOut
           ? 'AI Understanding timed out after 65s while reviewing your brief. Your brief and settings are intact — click Retry or go back.'
-          : (err.message || 'Failed to analyze brief. You can try again or edit manually.')
+          : userFacingMessage(err.message, 'Failed to analyze brief. You can try again or edit manually.')
       );
     } finally {
       clearTimeout(timeoutId);
@@ -3144,8 +3179,8 @@ export default function App() {
         if (!res || !res.ok) {
           setUnderstandingNotice(
             res && res.status === 409 && data?.code === 'UNDERSTANDING_OUTDATED'
-              ? { kind: 'outdated', message: data.detail || describeOutdatedReasons(data.reasons) }
-              : { kind: 'not_saved', message: (data && data.error) || 'Could not reach the server.' }
+              ? { kind: 'outdated', message: userFacingMessage(data.detail, '') || describeOutdatedReasons(data.reasons) }
+              : { kind: 'not_saved', message: userFacingMessage(data && data.error, 'Could not reach the server.') }
           );
           window.scrollTo({ top: 0, behavior: 'smooth' });
           return;
@@ -3310,7 +3345,7 @@ export default function App() {
       return { ok: true, steer, count: data.length };
     } catch (e) {
       console.warn('[directions] regenerate error:', e);
-      setRegenerateIdeasError(`Couldn’t get new ideas just now${e && e.message && e.message !== 'Failed to fetch' ? ` (${e.message})` : ''}. Your current ideas are still here — try again.`);
+      setRegenerateIdeasError(`Couldn’t get new ideas just now. ${userFacingMessage(e && e.message, 'Please try again in a moment.')} Your current ideas are still here.`);
       return { ok: false };
     } finally {
       setIsRegeneratingIdeas(false);
@@ -3381,7 +3416,7 @@ export default function App() {
     setStoryWorldData(null);
     if (data.code === 'IDEA_CARD_REQUIRED') setSelectedDirection(null);
     setCompletedStages((prev) => prev.filter((s) => !['idea', 'opening', 'story', 'script', 'video'].includes(s)));
-    setIdeaStepNotice(data.error || 'Pick one of the idea cards to continue.');
+    setIdeaStepNotice(userFacingMessage(data.error, 'Pick one of the idea cards to continue.'));
     setStudioStage('idea');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return true;
@@ -3779,7 +3814,7 @@ export default function App() {
         setIsSceneRewriteOpen(false);
       }
     } catch (err) {
-      alert(err.message || 'Scene rewrite error.');
+      alert(userFacingMessage(err.message, 'Scene rewrite error.'));
     } finally {
       setIsRewritingScene(false);
     }
@@ -4158,22 +4193,21 @@ export default function App() {
         throw new Error('Uploaded files are too large. Please use a smaller product photo or logo image (under 5MB).');
       }
       if (res.status === 502 || res.status === 504) {
-        throw new Error(`Video production service is busy or timed out (HTTP ${res.status}). Please retry in a few moments.`);
+        throw new Error('Video production is busy right now. Your script is saved. Please try again in a few moments.');
       }
       if (res.status === 404) {
-        throw new Error(`API endpoint not found (HTTP 404). Please ensure the backend server is running.`);
+        throw new Error(defaultErrorMsg);
       }
-      if (rawText && !rawText.includes('<html') && rawText.length < 240) {
-        throw new Error(rawText);
-      }
-      throw new Error(`${defaultErrorMsg} (HTTP ${res.status})`);
+      // The status and any raw body are for the console, not the screen
+      console.warn(`[api] ${res.status} with no error message:`, rawText ? rawText.slice(0, 240) : '(empty body)');
+      throw new Error(defaultErrorMsg);
     }
 
     if (!data) {
       if (rawText && rawText.includes('<html')) {
-        throw new Error('Received an unexpected HTML page from server instead of JSON. The service may be starting up or restarting.');
+        throw new Error('CleverCut is restarting. Please try again in a minute.');
       }
-      throw new Error(`${defaultErrorMsg} (Malformed response)`);
+      throw new Error(defaultErrorMsg);
     }
 
     return data;
@@ -4691,7 +4725,8 @@ export default function App() {
           lastStatus = data;
           lastStatusAt = new Date();
         }
-        if (!data || data.error) continue;
+        // A request that failed (busy, timed out…) keeps polling; a run that failed is handled below
+        if (!data || (data.error && !data.failed)) continue;
 
         if (isLive() && activeRunIdRef.current !== runId) {
           return;
@@ -4979,7 +5014,7 @@ export default function App() {
       if (pendingBusinessSwitch) handleExecuteNewProject(false, { business: pendingBusinessSwitch });
       else handleExecuteNewProject(false, { destination: newFilmAction === 'restart' ? 'restart' : 'hub' });
     } catch (err) {
-      setNewFilmSaveError(err?.message || 'Your project could not be saved. Please try again.');
+      setNewFilmSaveError(userFacingMessage(err?.message, 'Your project could not be saved. Please try again.'));
     } finally {
       setIsSavingNewFilm(false);
     }
