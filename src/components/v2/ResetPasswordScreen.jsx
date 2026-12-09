@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CheckCircle2, Clock, ShieldAlert, Loader2, Film, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { userFacingMessage } from '../../utils/brandSafeText.js';
 
 /**
  * ResetPasswordScreen
@@ -89,7 +90,7 @@ export default function ResetPasswordScreen({ onResetSuccess, onReturnToLogin })
       else if (data.code === 'TOKEN_INVALID') setStatus('invalid');
       else {
         setStatus('form');
-        setFormError(data.error || 'Unable to reset your password right now. Please try again.');
+        setFormError(userFacingMessage(data.error, 'Unable to reset your password right now. Please try again.'));
       }
     } catch {
       setStatus('form');
@@ -113,7 +114,7 @@ export default function ResetPasswordScreen({ onResetSuccess, onReturnToLogin })
         body: JSON.stringify({ email: email.trim() }),
       });
       const data = await res.json().catch(() => ({}));
-      setNewLinkMessage(data.message || data.error || 'Please try again.');
+      setNewLinkMessage(userFacingMessage(data.message || data.error, 'Please try again.'));
     } catch {
       setNewLinkMessage('Network error. Please check your connection and try again.');
     } finally {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { userFacingMessage } from '../../utils/brandSafeText.js';
 import {
   CheckCircle2,
   AlertCircle,
@@ -88,13 +89,13 @@ export default function EmailVerificationScreen({ onReturnToLogin, onVerificatio
         const code = data.code || '';
         if (code === 'TOKEN_EXPIRED') {
           setStatus('expired');
-          setErrorMessage(data.error || 'This verification link has expired. Please request a new one.');
+          setErrorMessage(userFacingMessage(data.error, 'This verification link has expired. Please request a new one.'));
         } else if (code === 'TOKEN_ALREADY_USED' || code === 'TOKEN_INVALID' || code === 'TOKEN_REQUIRED') {
           setStatus('invalid');
-          setErrorMessage(data.error || 'This verification link is invalid or has already been used.');
+          setErrorMessage(userFacingMessage(data.error, 'This verification link is invalid or has already been used.'));
         } else {
           setStatus('error');
-          setErrorMessage(data.error || 'Unable to verify email at this moment. Please try again.');
+          setErrorMessage(userFacingMessage(data.error, 'Unable to verify email at this moment. Please try again.'));
         }
       }
     } catch {
@@ -128,13 +129,13 @@ export default function EmailVerificationScreen({ onReturnToLogin, onVerificatio
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         setNewLinkStatus('sent');
-        setNewLinkMessage(data.message || 'A new verification link has been sent to your email address.');
+        setNewLinkMessage(userFacingMessage(data.message, 'A new verification link has been sent to your email address.'));
       } else if (data.code === 'ALREADY_VERIFIED') {
         setNewLinkStatus('sent');
-        setNewLinkMessage(data.message || 'This email address is already verified. You can log in directly.');
+        setNewLinkMessage(userFacingMessage(data.message, 'This email address is already verified. You can log in directly.'));
       } else {
         setNewLinkStatus('error');
-        setNewLinkMessage(data.error || data.message || 'Could not send a new link. Please sign in to request one.');
+        setNewLinkMessage(userFacingMessage(data.error || data.message, 'Could not send a new link. Please sign in to request one.'));
       }
     } catch {
       setNewLinkStatus('error');

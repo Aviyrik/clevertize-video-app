@@ -77,6 +77,7 @@ import OccasionEventSection from './v2/OccasionEventSection.jsx';
 import ProductPhotoSection from './v2/ProductPhotoSection.jsx';
 import TargetAudienceSection from './v2/TargetAudienceSection.jsx';
 import { CREATIVE_STYLE_OPTIONS, normalizeCreativeStyle, creativeStyleShortLabel } from '../utils/creativeStyle.js';
+import { userFacingMessage } from '../utils/brandSafeText.js';
 
 /**
  * 6 STREAMLINED STAGES FOR GUIDED CREATIVE STUDIO
@@ -5168,7 +5169,7 @@ export function Screen08Video({
                   try {
                     await downloadVideoWithTicket(videoUrl, `${userContext.businessName || 'clevertize'}-video.mp4`, { projectId, stored: Boolean(videoStored) });
                   } catch (err) {
-                    alert(err.message || 'Download failed');
+                    alert(userFacingMessage(err.message, 'Download failed'));
                   }
                 }}
                 disabled={videoUnavailable}

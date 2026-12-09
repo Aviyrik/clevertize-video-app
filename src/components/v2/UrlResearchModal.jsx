@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { UrlScannerLoader } from './WorkflowLoadingScreen.jsx';
+import { userFacingMessage } from '../../utils/brandSafeText.js';
 import {
   X,
   Globe,
@@ -95,7 +96,10 @@ export default function UrlResearchModal({
       // Only a scan that read real details off the page counts: an unreachable site, a parked or empty page, or
       // anything else is a plain error — no result card, no fields filled in, no way on to the studio.
       if (!res.ok || !data || data.extracted !== true) {
-        throw new Error(data && data.error ? data.error : 'We couldn’t read that website. Check the address and try again.');
+        // A failed scan (422 with a code) says what is wrong with the user's own site ("it answered HTTP 404 Not
+        // Found…"): the server wrote it for them, so it is shown as is. Anything else goes through the filter.
+        const siteProblem = res.status === 422 && Boolean(data && data.code && data.error);
+        throw Object.assign(new Error(data && data.error ? data.error : 'We couldn’t read that website. Check the address and try again.'), { siteProblem });
       }
 
       setScanResult(data);
@@ -108,7 +112,7 @@ export default function UrlResearchModal({
     } catch (err) {
       console.warn('[research/url] error:', err.message);
       setScanResult(null);
-      setErrorMsg(err.message === 'Failed to fetch' ? 'We couldn’t reach CleverCut to scan the site. Check your connection and try again.' : err.message);
+      setErrorMsg(err.siteProblem ? err.message : userFacingMessage(err.message === 'Failed to fetch' ? 'We couldn’t reach CleverCut to scan the site. Check your connection and try again.' : err.message));
     } finally {
       setIsScanning(false);
     }

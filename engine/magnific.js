@@ -1,5 +1,51 @@
 // Magnific Flows API: flow routing, input discovery, input mapping, run, status.
+// Failures become ProviderErrors (engine/publicErrors.js) saying what went wrong — credits, quota, rate limit,
+// timeout, unreadable answer… — and each is reported to engine/providerAlerts.js (full log + team alert).
+// Error messages here are for the server log; users get plain language from publicErrors.
+const { providerError, classifyProviderFailure } = require("./publicErrors");
+const alerts = require("./providerAlerts");
+
 const BASE = "https://api.magnific.com/v1/ai/flows";
+
+function failVideo(operation, fields) {
+  alerts.reportProviderIssue({ provider: "video", operation, ...fields });
+  const detail = [fields.httpStatus && `HTTP ${fields.httpStatus}`, fields.type, fields.message].filter(Boolean).join(" ");
+  return providerError(`Magnific ${operation} ${fields.kind}: ${detail}`, {
+    provider: "video",
+    kind: fields.kind,
+    httpStatus: fields.httpStatus || null,
+    type: fields.type || null,
+    providerMessage: fields.message || "",
+    requestId: fields.requestId || null,
+    operation,
+    cause: fields.cause,
+  });
+}
+
+// One request to the provider: network failures, timeouts, HTTP errors and unreadable answers become ProviderErrors
+async function videoRequest(operation, url, init) {
+  let r;
+  try {
+    r = await fetch(url, init);
+  } catch (e) {
+    const timedOut = e && (e.name === "TimeoutError" || e.name === "AbortError");
+    throw failVideo(operation, { kind: timedOut ? "timeout" : "network", message: `${e && e.name}: ${e && e.message}${e && e.cause && e.cause.code ? ` (${e.cause.code})` : ""}`, cause: e });
+  }
+  const requestId = r.headers.get("x-request-id") || r.headers.get("request-id") || null;
+  const raw = await r.text().catch(() => "");
+  let data;
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch {
+    throw failVideo(operation, { kind: r.ok ? "malformed" : classifyProviderFailure({ httpStatus: r.status, message: raw }), httpStatus: r.status, requestId, message: `non-JSON response: ${raw.slice(0, 300)}`, raw });
+  }
+  if (!r.ok) {
+    const message = (data && (data.error?.message || data.message || data.detail || (typeof data.error === "string" && data.error))) || JSON.stringify(data).slice(0, 400);
+    const type = data && (data.error?.type || data.error?.code || data.code || null);
+    throw failVideo(operation, { kind: classifyProviderFailure({ httpStatus: r.status, type, message }), httpStatus: r.status, type, requestId, message, raw: data });
+  }
+  return { data, requestId, status: r.status };
+}
 const SPEC_TTL_MS = 5 * 60 * 1000; // flow keys change when the flow is edited — don't cache forever
 
 const key = () => process.env.MAGNIFIC_API_KEY;
@@ -29,7 +75,7 @@ function selectFlow({ aspectRatio = "9:16", hasProduct, hasLogo }) {
   const id = String(process.env[flow.env] || "").trim() || flow.id;
   // never fall back to another combination's flow — a wrong flow wastes a render
   if (!FLOW_ID_RE.test(id)) {
-    throw new Error(`Magnific flow for ${aspectRatio}, product=${hasProduct ? "yes" : "no"}, logo=${hasLogo ? "yes" : "no"} is not configured — set ${flow.env} in .env`);
+    throw failVideo("select-flow", { kind: "config", message: `Magnific flow for ${aspectRatio}, product=${hasProduct ? "yes" : "no"}, logo=${hasLogo ? "yes" : "no"} is not configured — set ${flow.env} in .env` });
   }
   return id;
 }
@@ -42,17 +88,13 @@ async function getFlowInputs(id, force = false) {
   const cached = specCache.get(id);
   if (!force && cached && Date.now() - cached.at < SPEC_TTL_MS) return cached.inputs;
 
-  const r = await fetch(`${BASE}/${id}`, {
+  const { data } = await videoRequest("flow-spec", `${BASE}/${id}`, {
     headers: { "x-magnific-api-key": key() },
     signal: AbortSignal.timeout(20000),
   });
-  const raw = await r.text();
-  let data;
-  try { data = JSON.parse(raw); } catch { throw new Error(`Could not read flow spec (HTTP ${r.status}): ${raw.slice(0, 200)}`); }
-  if (!r.ok || data.error) throw new Error(data.error?.message || `Flow spec HTTP ${r.status}`);
 
   const inputs = data.inputs || data.data?.inputs || [];
-  if (!inputs.length) throw new Error("Flow spec returned no inputs");
+  if (!inputs.length) throw failVideo("flow-spec", { kind: "malformed", message: `Flow spec for ${id} returned no inputs`, raw: data });
   specCache.set(id, { inputs, at: Date.now() });
   console.log(`[flow ${id}] inputs: ${inputs.map((i) => `${i.id || i.name} [${i.label || "-"}]${i.required ? "*" : ""}`).join(", ")}`);
   return inputs;
@@ -200,6 +242,7 @@ async function startRun(values) {
   if (!key()) {
     // Log the operator detail; show users a plain message (never config/env names).
     console.error("[config] MAGNIFIC_API_KEY is missing in .env");
+    alerts.reportProviderIssue({ provider: "video", kind: "config", operation: "run", message: "MAGNIFIC_API_KEY is not set on the server" });
     const err = new Error("Video rendering isn't available right now. Your script is saved. Please try again in a few minutes.");
     err.configMissing = "MAGNIFIC_API_KEY";
     throw err;
@@ -221,12 +264,17 @@ async function startRun(values) {
   try {
     const mapped = mapInputs(await getFlowInputs(flowId), routed);
     const unplaced = [hasProduct && !mapped.placed.product && "product image", hasLogo && !mapped.placed.logo && "logo image"].filter(Boolean);
-    if (unplaced.length) throw Object.assign(new Error(`Magnific flow ${flowId} has no input for the ${unplaced.join(" or ")}`), { mapping: true });
-    if (mapped.missing.length) throw Object.assign(new Error(`Magnific flow ${flowId} needs inputs we could not fill: ${mapped.missing.join(", ")}`), { mapping: true });
+    // our flow no longer matches what we send: video rendering is broken for this combination until someone fixes it
+    if (unplaced.length) throw Object.assign(failVideo("map-inputs", { kind: "config", message: `Magnific flow ${flowId} has no input for the ${unplaced.join(" or ")}` }), { mapping: true });
+    if (mapped.missing.length) throw Object.assign(failVideo("map-inputs", { kind: "config", message: `Magnific flow ${flowId} needs inputs we could not fill: ${mapped.missing.join(", ")}` }), { mapping: true });
     inputs = mapped.inputs;
   } catch (e) {
     if (e.mapping) throw e;
-    if (!KNOWN_KEYS[flowId]) throw new Error(`Could not read the input list for Magnific flow ${flowId}: ${e.message}`);
+    // out of credits, over quota, refused key, rate-limited: the run would fail the same way — don't try it
+    if (e.isProviderError && ["credits", "quota", "auth", "rate_limit", "overloaded"].includes(e.kind)) throw e;
+    if (!KNOWN_KEYS[flowId]) {
+      throw providerError(`Could not read the input list for Magnific flow ${flowId}: ${e.message}`, { provider: "video", kind: e.kind || "malformed", operation: "flow-spec", cause: e });
+    }
     console.warn(`[run] flow spec unavailable (${e.message}) — using last-known input names for ${flowId}`);
     inputs = keyedInputs(KNOWN_KEYS[flowId], routed);
   }
@@ -235,20 +283,21 @@ async function startRun(values) {
   console.log(`[run] sending keys: ${Object.keys(inputs).join(", ")}`);
   console.log(`[run] sanitized payload:\n${JSON.stringify(sanitizePayloadForLogging(inputs), null, 2)}`);
 
-  const r = await fetch(`${BASE}/${flowId}/run`, {
-    method: "POST",
-    headers: { "x-magnific-api-key": key(), "content-type": "application/json" },
-    body: JSON.stringify({ inputs }),
-    signal: AbortSignal.timeout(60000),
-  });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    specCache.delete(flowId); // keys may have changed — re-read this flow's spec next time
-    console.error(`[run] Magnific HTTP ${r.status} error response:`, JSON.stringify(data));
-    throw new Error(`Magnific HTTP ${r.status}: ${JSON.stringify(data).slice(0, 400)}`);
+  let data;
+  try {
+    ({ data } = await videoRequest("run", `${BASE}/${flowId}/run`, {
+      method: "POST",
+      headers: { "x-magnific-api-key": key(), "content-type": "application/json" },
+      body: JSON.stringify({ inputs }),
+      signal: AbortSignal.timeout(60000),
+    }));
+  } catch (e) {
+    if (e.httpStatus) specCache.delete(flowId); // keys may have changed — re-read this flow's spec next time
+    throw e;
   }
   const runId = data.workflow_run_identifier || data.id || data.run_id || data.runId || data.data?.id;
-  if (!runId) throw new Error("No run id in Magnific response: " + JSON.stringify(data).slice(0, 400));
+  if (!runId) throw failVideo("run", { kind: "malformed", message: "No run id in the response", raw: data });
+  alerts.markProviderHealthy("video");
   return runId;
 }
 
@@ -270,31 +319,45 @@ function findVideoUrl(obj, status) {
   return strong || weak;
 }
 
+/**
+ * A run's state. { status, videoUrl, failed, error, failure }: for a failed run, `error` is the provider's own
+ * words (for the log) and `failure` the ProviderError describing it — never send either to the browser as is.
+ * A status request that itself fails (timeout, rate limit, unreadable answer…) throws a ProviderError.
+ */
 async function runStatus(runId) {
-  const r = await fetch(`${BASE}/runs/${encodeURIComponent(runId)}`, {
+  const { data } = await videoRequest("status", `${BASE}/runs/${encodeURIComponent(runId)}`, {
     headers: { "x-magnific-api-key": key() },
     signal: AbortSignal.timeout(20000),
   });
-  const data = await r.json().catch(() => ({}));
   const status = data.status || data.state || data.data?.status || "unknown";
   const failed = /fail|error|cancel/i.test(String(status));
   const videoUrl = findVideoUrl(data, status);
 
   let error = null;
+  let failure = null;
   if (failed) {
     if (typeof data.error === 'string') error = data.error;
     else if (data.error?.message) error = data.error.message;
     else if (data.message) error = data.message;
     else if (data.details) error = typeof data.details === 'string' ? data.details : JSON.stringify(data.details);
     else if (status === 'completed_with_errors') {
-      error = 'Magnific workflow finished with node execution errors (e.g. model timeout, input dimension issues, or depleted rendering credits).';
+      error = 'Workflow finished with node execution errors (no detail returned; e.g. a model timeout or an input the model refused).';
     } else {
       error = `Run failed with status: ${status}`;
     }
     console.warn(`[magnific status] Run ${runId} failed (${status}): ${error}`);
+    // Out of credits, over quota, rate-limited… mid-run is an outage; anything else is a failed render
+    const kind = classifyProviderFailure({ message: error });
+    failure = failVideo("render", {
+      kind: ["credits", "quota", "rate_limit", "overloaded", "auth"].includes(kind) ? kind : "render_failed",
+      message: `run ${runId} (${status}): ${error}`,
+      raw: data,
+    });
+  } else {
+    alerts.markProviderHealthy("video");
   }
 
-  return { status, videoUrl, failed, error };
+  return { status, videoUrl, failed, error, failure };
 }
 
 module.exports = {

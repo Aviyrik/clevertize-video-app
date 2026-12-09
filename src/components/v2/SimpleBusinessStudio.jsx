@@ -15,6 +15,7 @@ import { CREATIVE_STYLE_OPTIONS, normalizeCreativeStyle, creativeStyleShortLabel
 import ContextualTipBanner from './ContextualTipBanner.jsx';
 import { HELP_TOOLTIPS, CONTEXTUAL_TIPS } from '../../data/tourSteps.js';
 import { shouldShowContextualTip } from '../../utils/onboarding.js';
+import { userFacingMessage } from '../../utils/brandSafeText.js';
 import {
   Sparkles,
   Zap,
@@ -285,7 +286,7 @@ export default function SimpleBusinessStudio({
       }
     } catch (err) {
       console.error('[SimpleStudio] generation error:', err.message);
-      setLoadError(err.message || 'Error creating ad scripts. Please try again.');
+      setLoadError(userFacingMessage(err.message, 'Error creating ad scripts. Please try again.'));
     } finally {
       setIsLoadingPackages(false);
     }
@@ -1472,7 +1473,7 @@ export default function SimpleBusinessStudio({
                           try {
                             await downloadVideoWithTicket(producedVideoUrl, `${(businessName || 'ad').replace(/\s+/g, '_')}_commercial.mp4`);
                           } catch (err) {
-                            alert(err.message || 'Download failed');
+                            alert(userFacingMessage(err.message, 'Download failed'));
                           }
                         }}
                         style={{

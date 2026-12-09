@@ -13,6 +13,7 @@ import {
 import { startGoogleSignIn } from '../../utils/googleSignIn.js';
 import AuthVideoShowcase from './AuthVideoShowcase.jsx';
 import LegalDocumentModal from './LegalDocumentModal.jsx';
+import { userFacingMessage } from '../../utils/brandSafeText.js';
 
 export default function AuthModal({
   isOpen,
@@ -66,11 +67,11 @@ export default function AuthModal({
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         setResendStatus('sent');
-        setResendMessage(data.message || 'A new verification link has been sent to your email.');
+        setResendMessage(userFacingMessage(data.message, 'A new verification link has been sent to your email.'));
         setResendCooldown(60);
       } else {
         setResendStatus('error');
-        setResendMessage(data.error || data.message || 'Failed to resend verification email.');
+        setResendMessage(userFacingMessage(data.error || data.message, 'Failed to resend verification email.'));
         if (data.retryAfter) {
           setResendCooldown(Number(data.retryAfter) || 60);
         }
@@ -137,7 +138,7 @@ export default function AuthModal({
       const data = await res.json();
       // Right password, unverified email: show the verification-pending view (a link was just sent)
       if (res.status === 403 && data.code === 'EMAIL_NOT_VERIFIED') {
-        setNoticeMsg(data.error || 'Please verify your email address to log in.');
+        setNoticeMsg(userFacingMessage(data.error, 'Please verify your email address to log in.'));
         setPendingVerificationEmail(data.email || email.trim());
         setResendCooldown(data.verificationSent ? 60 : 0);
         setResendStatus('');
@@ -151,7 +152,7 @@ export default function AuthModal({
       // Handle unverified signup response (requires email verification before session creation)
       // Handle unverified signup response (replaces registration form with verification-pending screen)
       if (data.status === 'pending_verification') {
-        setNoticeMsg(data.message || "We've sent a verification link to your email address. Verify your email to continue.");
+        setNoticeMsg(userFacingMessage(data.message, "We've sent a verification link to your email address. Verify your email to continue."));
         setPendingVerificationEmail(email.trim());
         setResendCooldown(60);
         setResendStatus('');
@@ -182,7 +183,7 @@ export default function AuthModal({
       }
       onClose();
     } catch (err) {
-      setErrorMsg(err.message || 'Network error occurred. Please try again.');
+      setErrorMsg(userFacingMessage(err.message, 'Network error occurred. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -218,9 +219,9 @@ export default function AuthModal({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not send a reset link. Please try again.');
-      setNoticeMsg(data.message);
+      setNoticeMsg(userFacingMessage(data.message, ''));
     } catch (err) {
-      setErrorMsg(err.message || 'Could not send a reset link. Please try again.');
+      setErrorMsg(userFacingMessage(err.message, 'Could not send a reset link. Please try again.'));
     }
   };
 

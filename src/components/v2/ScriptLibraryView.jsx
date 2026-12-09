@@ -31,6 +31,7 @@ import {
   groupProjectsByBusiness,
 } from '../../utils/projectLibrary.js';
 import { ProjectRatingBar } from './VideoRatingControls.jsx';
+import { userFacingMessage } from '../../utils/brandSafeText.js';
 import {
   FileText,
   Clock,
@@ -247,7 +248,7 @@ export default function ScriptLibraryView({
 
       const deletedIds = Array.isArray(result?.deletedIds) ? result.deletedIds : [];
       const notDeletedIds = Array.isArray(result?.notDeletedIds) ? result.notDeletedIds : [];
-      const errMsg = result?.error || '';
+      const errMsg = result?.error ? userFacingMessage(result.error, 'Could not delete selected projects.') : '';
 
       setShowBulkConfirm(false);
       if (errMsg && deletedIds.length === 0) {
@@ -1173,7 +1174,7 @@ export default function ScriptLibraryView({
                               { projectId: proj.id, stored: Boolean(proj.videoStored) }
                             );
                           } catch (err) {
-                            alert(err.message || 'Download failed');
+                            alert(userFacingMessage(err.message, 'Download failed'));
                           }
                         }}
                         aria-label={`Download generated video for ${proj.title || 'project'}`}
