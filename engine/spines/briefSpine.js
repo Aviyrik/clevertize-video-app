@@ -14,6 +14,7 @@ const { callClaude } = require('../claude');
 const { parseJSONBlock } = require('../parse');
 const { loadSpine } = require('./index');
 const contracts = require('./contracts');
+const briefInputsUtil = require('../briefInputs');
 
 const clean = (v) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim());
 
@@ -49,8 +50,9 @@ function lengthOf(duration) {
 }
 
 /**
- * Section 1: map what the app already collects onto the spine's fields, and tag each prefilled / unknown.
- * No new form fields: anything the form doesn't collect is left for the spine to infer (B-M6, Section 5b).
+ * Section 1: map what the Brief and Settings screens collect onto the spine's fields, and tag each one prefilled
+ * (the user gave it), inferred (worked out from what they gave, or a documented default) or unknown (left blank and
+ * nothing found). Live research is off, so a field only research would fill stays unknown and empty: never invented.
  */
 function buildBriefInputs({ form = {}, understanding = null, creativeGuardrails = null, guardrailAnalysis = null, eventContext = null, festivals = null, research = null, previousCampaigns = [] } = {}) {
   const f = form || {};
@@ -59,6 +61,14 @@ function buildBriefInputs({ form = {}, understanding = null, creativeGuardrails 
   const aspect = clean(f.aspectRatio || f.dimension) || (/16:9/.test(f.platform || '') ? '16:9' : /1:1/.test(f.platform || '') ? '1:1' : '9:16');
   const hasLogo = Boolean(f.hasLogo || (f.logo && (f.logo.data || typeof f.logo === 'string')) || f.videoLogo || f.brandLogo);
   const hasProductPhoto = Boolean(f.hasProductPhoto || (f.productPhoto && f.productPhoto.data));
+  // Brief Spine v2 fields; a project saved before them has none, which reads as "not given"
+  const bi = briefInputsUtil.pickBriefInputs(f);
+  const videoAudience = clean(f.targetAudience);
+  const competitorNames = briefInputsUtil.listOf(bi.competitors);
+  // Checkpoint 1 mapped "What should this video do for you?" to a funnel stage and its primary KPI (Section 5)
+  const u = understanding || {};
+  const stage = briefInputsUtil.stageOf(u.objective_stage);
+  const primaryKpi = stage ? briefInputsUtil.primaryKpiFor(stage, u.primary_kpi) : '';
   const fields = {
     BRAND_NAME: clean(f.businessName),
     CATEGORY: clean(f.businessType),
@@ -67,15 +77,30 @@ function buildBriefInputs({ form = {}, understanding = null, creativeGuardrails 
     URL: clean(f.websiteUrl),
     LOGO: hasLogo ? 'provided' : '',
     BRAND_TONE: clean(f.brandTone),
-    AUDIENCE: clean(f.targetAudience),
+    // 1a "Who is it for?" (the brand) and 1b "Who should watch it?" (this video: the brand audience when left blank)
+    BRAND_AUDIENCE: bi.brandAudience,
+    AUDIENCE: videoAudience || bi.brandAudience,
+    VALUE_PROP: bi.valueProp,
     PRODUCT: clean(f.productName || f.product || f.specialty),
     OFFER: clean(f.offer),
     PRODUCT_IMAGES: hasProductPhoto ? 'product photo attached' : '',
-    BUSINESS_PROBLEM: '',
-    OBJECTIVE: '',
+    VIDEO_SUBJECT: clean(f.brief),
+    // 1b "What should this video do for you?" is both: the user's words are the business problem, and they map to
+    // the objective's funnel stage and primary KPI
+    BUSINESS_PROBLEM: bi.videoObjective,
+    OBJECTIVE: bi.videoObjective,
+    OBJECTIVE_STAGE: stage,
+    PRIMARY_KPI: primaryKpi,
+    COMPETITORS: competitorNames.join(', '),
     PLATFORMS: clean(f.platform),
     FORMATS: `${aspect}, ${lengthOf(f.targetDuration || f.duration)}s`,
     LANGUAGE: clean(f.language) || 'English',
+    AUDIENCE_REGION: bi.audienceRegion,
+    FORMAT_STYLE: format,
+    NOTES: bi.notes,
+    EMOTION: bi.emotion,
+    USER_IDEA: bi.userIdea,
+    BRAND_STYLE: [bi.brandColours.length ? `colours: ${bi.brandColours.join(', ')}` : '', bi.brandFonts.length ? `fonts: ${bi.brandFonts.join(', ')}` : ''].filter(Boolean).join('; '),
     OCCASION: clean(f.occasion) || (eventContext && (eventContext.name || eventContext.category)) || '',
     PREVIOUS_CAMPAIGNS: previousCampaigns && previousCampaigns.length ? `${previousCampaigns.length} previous script record(s)` : '',
   };
@@ -84,6 +109,13 @@ function buildBriefInputs({ form = {}, understanding = null, creativeGuardrails 
   // 1c defaults that the spine fills itself
   if (!fields.PLATFORMS) field_status.PLATFORMS = 'inferred';
   if (!fields.LANGUAGE) field_status.LANGUAGE = 'inferred';
+  // "Who should watch it?" left blank: the brand audience (1b default)
+  if (!videoAudience && bi.brandAudience) field_status.AUDIENCE = 'inferred';
+  // the stage and KPI are the engine's reading of the user's words, confirmed at Checkpoint 1
+  if (stage) field_status.OBJECTIVE_STAGE = 'inferred';
+  if (primaryKpi) field_status.PRIMARY_KPI = 'inferred';
+  // a project from before the objective question: the spine infers the objective from the brief (Section 5b)
+  if (!bi.videoObjective) { field_status.OBJECTIVE = 'inferred'; field_status.BUSINESS_PROBLEM = 'inferred'; }
 
   // 1d: the user's Do's and Don'ts (already interpreted by guardrailsSpine) + the Creative Style as a binding "must"
   const userDos = [];
@@ -97,8 +129,21 @@ function buildBriefInputs({ form = {}, understanding = null, creativeGuardrails 
       brand: fields.BRAND_NAME, category: fields.CATEGORY, city: fields.CITY, url: fields.URL,
       contact: fields.CONTACT, logo: fields.LOGO, tone: fields.BRAND_TONE, offer: fields.OFFER,
       ...(fields.PRODUCT ? { product: fields.PRODUCT } : {}),
+      value_prop: bi.valueProp,
       product_images: hasProductPhoto ? ['product_photo'] : [],
+      brand_style: { colours: bi.brandColours, fonts: bi.brandFonts },
     },
+    audience_region: bi.audienceRegion,
+    format_style: format,
+    notes: bi.notes,
+    emotion: bi.emotion,
+    // 1d: the user's own idea, exactly as given ('' when none) — it goes to the Creative Spine's idea expansion
+    user_idea: bi.userIdea,
+    business_problem: bi.videoObjective,
+    objective_stage: stage,
+    primary_kpi: primaryKpi,
+    // competitors the user named; research (Section 3) adds to them when it runs
+    competitors: competitorNames.map((name) => ({ name, source: 'user (brief)' })),
     platforms: platformsOf(f.platform),
     formats: { aspect_ratios: [aspect], lengths_s: [lengthOf(f.targetDuration || f.duration)] },
     language: languageOf(f.language, f.scriptMode),
@@ -121,6 +166,7 @@ function buildBriefInputs({ form = {}, understanding = null, creativeGuardrails 
     field_status,
     forced,
     user_brief_text: clean(f.brief),
+    user_objective_text: bi.videoObjective,
     polished_brief_from_checkpoint: understanding || null,
     guardrail_analysis: guardrailAnalysis || null,
     event_context: eventContext || null,
@@ -136,7 +182,9 @@ function buildBriefInputs({ form = {}, understanding = null, creativeGuardrails 
 // made of (~53 tokens/s); the full contract written out by the model took 80–115 s.
 const RUN_BRIEF = `=== RUN NOW (CleverCut app) ===
 You are running the Brief Spine above for one film inside the CleverCut app, at Section 7 (after Checkpoint 1).
-- The app has already collected Section 1 (FIELDS, tagged in FIELD_STATUS). The app writes these parts of brief.json itself from its own data, so do not write them: company, platforms, formats, language, mandatories (logo, product images, offer, CTA), the DOS_DONTS list below, the user's chosen event, field_status, KPI benchmarks and competitors.
+- The app has already collected Section 1 (FIELDS, tagged in FIELD_STATUS). The app writes these parts of brief.json itself from its own data, so do not write them: company (including value_prop and brand_style), platforms, formats, language, audience_region, format_style, notes, emotion, user_idea, mandatories (logo, product images, offer, CTA), the DOS_DONTS list below, the user's chosen event, field_status, KPI benchmarks and competitors.
+- Objective (Section 5): FIELDS.OBJECTIVE is the user's own answer to "What should this video do for you?". When FIELDS.OBJECTIVE_STAGE is set, the user confirmed that stage at Checkpoint 1: use it, and make FIELDS.PRIMARY_KPI the primary KPI. Otherwise map the objective (or, when it is blank, the brief) to one stage and take the primary KPI from that stage's row of the Section 5 table. business_problem restates the user's answer in business terms.
+- Region (B-M21): when FIELDS.AUDIENCE_REGION is set, the consumer, settings and moments follow that region; the FESTIVAL_CALENDAR is India's and applies only when the audience is in India. When it is blank, don't guess one.
 - POLISHED_BRIEF_FROM_CHECKPOINT is the polished brief the user approves at Checkpoint 1 (Section 5b). Keep everything you write consistent with it; where it and the raw inputs disagree, it wins.
 - This run has no live web access, so Sections 2–3 (company and competitor scans) and the Section 5 benchmark lookup are not run here. Use only RESEARCH if it is given. Never invent statistics, ratings, ad counts or benchmarks.
 - Do not ask questions: infer what is unknown and list it in polished_brief.assumptions.
@@ -155,7 +203,6 @@ Return only this JSON between @@JSON@@ and @@END@@, and nothing else. Write it e
 "extra_dos_donts": [{"rule": "", "type": "", "strength": "must|prefer", "source": "brand|category", "applies_to": []}],
 "disclaimers": [],
 "occasion": {"event": "", "date": "", "score": 0, "fit": "", "dos": [], "donts": []},
-"user_idea": "",
 "polished_brief": {"problem": "", "human_problem": "", "think_feel_do": [], "assumptions": []},
 "compliance_flags": []
 }
@@ -187,8 +234,47 @@ function applyForced(brief, inputs, today) {
   b.mandatories = { ...b.mandatories, ...fc.mandatories, disclaimers: b.mandatories.disclaimers };
   b.dos_donts = contracts.normalizeBrief({ dos_donts: mergeDosDonts(fc.dos_donts, b.dos_donts) }).dos_donts;
   if (fc.occasion) b.occasion = { ...b.occasion, event: fc.occasion.event, date: fc.occasion.date || b.occasion.date, fit: [fc.occasion.fit, b.occasion.fit].filter(Boolean).join(' ') };
+  // Brief Spine v2 fields, as the user gave them (empty stays empty: nothing is invented for a blank field)
+  if (fc.audience_region !== undefined) {
+    b.audience_region = fc.audience_region;
+    b.format_style = fc.format_style;
+    b.notes = fc.notes;
+    b.emotion = fc.emotion;
+    b.user_idea = fc.user_idea;
+    if (!clean(b.business_problem) && fc.business_problem) b.business_problem = fc.business_problem;
+    if (fc.objective_stage) b.objective.stage = fc.objective_stage;
+    b.kpis = primaryKpiFirst(b.kpis, b.objective.stage, fc.primary_kpi);
+    b.four_c.competitors = mergeCompetitors(fc.competitors || [], b.four_c.competitors);
+  }
   b.field_status = { ...b.field_status, ...inputs.field_status };
   return contracts.normalizeBrief(b);
+}
+
+/** Section 5: the primary KPI is one of the stage's own options (the confirmed one when given), listed first. */
+function primaryKpiFirst(kpis, stage, confirmed) {
+  const list = (Array.isArray(kpis) ? kpis : []).map((k) => ({ ...k }));
+  if (!briefInputsUtil.stageOf(stage)) return list;
+  const current = list.find((k) => k.primary) || list[0];
+  const name = briefInputsUtil.primaryKpiFor(stage, confirmed || (current && current.name));
+  const noBenchmark = { range: 'no benchmark found', source: '', date: '', confidence: 'Low' };
+  const primary = current && briefInputsUtil.primaryKpiFor(stage, current.name) === name && current.name
+    ? { ...current, name, primary: true }
+    : { name, target: (current && current.target) || '', primary: true, benchmark: (current && current.benchmark && current.benchmark.range ? current.benchmark : noBenchmark) };
+  const rest = list.filter((k) => k !== current && String(k.name || '').toLowerCase() !== name.toLowerCase()).map((k) => ({ ...k, primary: false }));
+  return [primary, ...rest].slice(0, 3);
+}
+
+/** The competitors the user named come first; research adds any others (Section 3). One entry per name. */
+function mergeCompetitors(named, found) {
+  const out = [];
+  const seen = new Set();
+  for (const c of [...named, ...(Array.isArray(found) ? found : [])]) {
+    const name = clean(c && c.name);
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push(c);
+  }
+  return out.slice(0, 7);
 }
 
 /**
@@ -232,7 +318,6 @@ function assembleBrief(core, inputs, today) {
     mandatories: { disclaimers: c.disclaimers || (c.mandatories && c.mandatories.disclaimers) || [] },
     dos_donts: c.extra_dos_donts || c.dos_donts || [],
     occasion: c.occasion,
-    user_idea: c.user_idea,
     polished_brief: c.polished_brief,
     compliance_flags: c.compliance_flags,
   }, inputs, today);
@@ -283,7 +368,7 @@ function fallbackBrief(inputs, { today } = {}) {
   const date = today || new Date().toISOString().slice(0, 10);
   const pb = inputs.polished_brief_from_checkpoint || {};
   return applyForced({
-    business_problem: inputs.user_brief_text,
+    business_problem: inputs.user_objective_text || inputs.user_brief_text,
     objective: { stage: 'Conversion', statement: pb.campaign_objective || '' },
     kpis: [{ name: 'CTR', target: '', primary: true, benchmark: { range: 'no benchmark found', source: '', date: '', confidence: 'Low' } }],
     four_c: { consumer: { persona: { description: inputs.fields.AUDIENCE || pb.target_audience || '' } }, gap: pb.creative_opportunity || '' },
@@ -343,8 +428,9 @@ function withFilmFormat(brief, creativeStyle) {
   const b = contracts.normalizeBrief(brief);
   if (!creativeStyle) return b;
   const format = contracts.filmFormatOf(creativeStyle);
-  if (contracts.filmFormatFromBrief(b) === format && b.dos_donts.some((d) => contracts.FILM_FORMAT_RULE_RE.test(d.rule))) return b;
+  if (contracts.filmFormatFromBrief(b) === format && b.format_style === format && b.dos_donts.some((d) => contracts.FILM_FORMAT_RULE_RE.test(d.rule))) return b;
   b.dos_donts = [contracts.filmFormatRule(format), ...b.dos_donts.filter((d) => !contracts.FILM_FORMAT_RULE_RE.test(d.rule))];
+  b.format_style = format;
   return b;
 }
 

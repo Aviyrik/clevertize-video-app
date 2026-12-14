@@ -137,6 +137,137 @@ function insightCards(result) {
   }));
 }
 
+// ---------- Section 5b – Existing idea expansion (the idea the user gave on the Brief step) ----------
+// The Brief step's "Your own idea" reaches this spine only inside brief.json (Section 1d), never as an input of its
+// own and never from what is typed on the Ideas step (that stays steering for Regenerate). A brief.json built before
+// the Brief step asked for it has a model-written idea or none; only one the user gave (field_status "prefilled")
+// switches the Ideas step to the three versions.
+const EXPANSION_VERSIONS = ['Polished', 'Sharper', 'Bolder'];
+function briefIdea(brief) {
+  const b = contracts.briefForCreative(brief);
+  return b.field_status && b.field_status.USER_IDEA === 'prefilled' ? String(b.user_idea || '').trim() : '';
+}
+
+async function runIdeaExpansion(input = {}, { call = callClaude } = {}) {
+  contracts.assertHandoff('Creative Spine (idea expansion)', input, ALLOWED);
+  const { brief, correction = null } = input;
+  const steer = String(input.steer || '').trim();
+  const previous = (Array.isArray(input.previous) ? input.previous : []).filter(hasText);
+  const b = contracts.briefForCreative(brief);
+  if (!briefIdea(b)) throw new Error('This brief has no idea of the user\'s to expand.');
+  const format = contracts.filmFormatFromBrief(b);
+  const regenerate = steer || previous.length
+    ? `\nCHANGE REQUESTED (Section 11, regenerate with feedback): write the 3 versions again, different from PREVIOUS VERSIONS.${steer ? ' USER NOTE is a constraint for this pass (e.g. "funnier", "different setting"): apply it to all three, keeping the core of the user\'s idea.' : ''}`
+    : '';
+  const ask = (twoCharacterCorrection) => runStage({
+    stage: 'Section 5b – Existing idea expansion',
+    call,
+    maxTokens: 6000,
+    instruction: `BRIEF.user_idea is the user's own idea from the Brief step (Section 1d). Run Section 5b on it for BRIEF: understand it, keep its core (its central idea, characters and any line the user wrote stay unless they break a Do or Don't or a safety rule), diagnose it with Section 8's criteria, then improve it into exactly 3 versions in this order: Polished (the same idea, only the weak parts fixed), Sharper (a stronger hook and payoff, same story), Bolder (the same insight pushed further: change the route; the film format never changes, it is the user's style, Section 6).
+Each version is a complete angle (Section 5) resting on one insight (Section 1): name the lens, the tension and the human truth the idea plays on. Hooks come from the HOOK LIBRARY (Section 3), in brief.language and its script.
+${formatBlock(format)}
+${TWO_CHARACTERS_BLOCK} If the user's idea has more people, keep its two central people and drop the rest.${regenerate}
+Run Prompt B, C-M11 safety and C-M14 Do's and Don'ts on every version. Return only JSON between @@JSON@@ and @@END@@:
+{"understood": "one line: the hook, the story and the payoff", "weak": ["", ""],
+ "versions": [{"version": "Polished", "what_changed": "one line: what changed and why it should move the primary KPI",
+   "insight": {"lens": "#, name", "tension": "", "human_truth": "", "fear": "", "desire": ""},
+   "angle": {"id": "u1", "name": "", "route": "", "cast": ["", ""], "plot": "one line that opens with a hook pattern and closes on its payoff",
+     "hooks": [{"pattern": "", "library": "", "pulled": "YYYY-MM-DD", "line": "", "visual": "", "super": "", "payoff": ""}, {"pattern": "", "library": "", "pulled": "", "line": "", "visual": "", "super": "", "payoff": ""}],
+     "format": "${format}", "mood": "", "rationale": "", "confidence": "High|Med|Low"}}]}
+"versions" holds Polished, Sharper and Bolder, in that order. Never show raw scores.`,
+    input: withCorrection({
+      BRIEF: b, 'HOOK LIBRARY': hookLibraryText(),
+      ...(previous.length ? { 'PREVIOUS VERSIONS (shown to the user; write different ones)': previous } : {}),
+      ...(steer ? { 'USER NOTE': steer } : {}),
+      ...(twoCharacterCorrection ? { 'TWO-CHARACTER CORRECTION (these versions broke the rule; answer again with each built around two people)': twoCharacterCorrection } : {}),
+    }, correction),
+    isUsable: (p) => Boolean(p && Array.isArray(p.versions) && p.versions.some((v) => v && v.angle && v.angle.name && v.insight && hasText(v.insight.lens) && hasText(v.insight.tension))),
+  });
+  const keep = (parsed) => {
+    const list = (parsed && Array.isArray(parsed.versions) ? parsed.versions : [])
+      .filter((v) => v && v.angle && v.angle.name && v.insight && hasText(v.insight.lens) && hasText(v.insight.tension)).slice(0, 3);
+    const problems = [];
+    const ok = list.filter((v) => { const p = twoCharacterProblems(`Version "${v.version || v.angle.name}"`, castOf(v.angle), angleTexts(v.angle)); problems.push(...p); return !p.length; });
+    return { parsed, ok, problems };
+  };
+  let { parsed, version } = await ask(null);
+  let got = keep(parsed);
+  if (got.problems.length && got.ok.length < 3) {
+    console.log('[creative spine] idea versions asked again for the two-character rule:', got.problems);
+    const again = keep((await ask(got.problems)).parsed);
+    if (again.ok.length > got.ok.length) got = again;
+  }
+  // nothing usable came back at all (the model failed or answered off-shape): the same error as the other stages
+  if (!got.ok.length && !got.problems.length) throw new Error('The Creative Spine returned no versions of your idea.');
+  if (!got.ok.length) throw Object.assign(new Error('Your idea couldn\'t be kept to two characters. Edit "Your own idea" on the Brief step so it plays out between two people.'), { status: 422, code: 'TWO_CHARACTERS' });
+  const p = got.parsed || {};
+  return {
+    spineVersion: version,
+    format,
+    understood: String(p.understood || ''),
+    weak: (Array.isArray(p.weak) ? p.weak : []).filter(hasText).slice(0, 3).map(String),
+    versions: got.ok.map((v, i) => {
+      const label = EXPANSION_VERSIONS.find((x) => x.toLowerCase() === String(v.version || '').trim().toLowerCase()) || EXPANSION_VERSIONS[i] || `Version ${i + 1}`;
+      return {
+        version: label,
+        what_changed: String(v.what_changed || ''),
+        insight: contracts.conform(contracts.CONCEPT_TEMPLATE.insight, { ...v.insight, locked: false }),
+        angle: {
+          ...contracts.conform(contracts.CONCEPT_TEMPLATE.angles[0], { ...v.angle, id: `u${i + 1}` }),
+          format,
+          cast: castOf(v.angle),
+          mood: String(v.angle.mood || ''),
+          rationale: String(v.angle.rationale || v.what_changed || ''),
+        },
+      };
+    }),
+  };
+}
+
+/** The Ideas screen's cards for the user's own idea: its three versions, each carrying its insight and its angle. */
+function ideaExpansionCards(result) {
+  return result.versions.map((v, i) => ({
+    id: `idea_${v.version.toLowerCase()}`,
+    title: `${v.version}: ${v.angle.name}`,
+    description: [v.angle.plot, v.what_changed && `What changed: ${v.what_changed}`].filter(Boolean).join(' — '),
+    angle: v.insight.lens,
+    recommended: i === 0,
+    confidence: v.angle.confidence,
+    lens: v.insight.lens,
+    insight: v.insight,
+    version: v.version,
+    whatChanged: v.what_changed,
+    ideaAngle: v.angle,
+    userIdea: true,
+    spine: 'creative', section: '5b',
+  }));
+}
+
+/** The Opening screen for one version of the user's idea: its two hooks, the chosen one first (Section 5b skips angle generation). */
+function ideaVersionOpeningCards(card, insight, format) {
+  const a = contracts.conform(contracts.CONCEPT_TEMPLATE.angles[0], card && card.ideaAngle);
+  if (!a.name || !a.hooks.length) return [];
+  const extra = { format, cast: castOf(card.ideaAngle), mood: String((card.ideaAngle && card.ideaAngle.mood) || ''), rationale: String((card.ideaAngle && card.ideaAngle.rationale) || '') };
+  return a.hooks.slice(0, 2).map((h, i) => {
+    const angle = { ...a, ...extra, hooks: [h, ...a.hooks.filter((x) => x !== h)] };
+    return {
+      id: `${a.id || 'u'}_h${i + 1}`,
+      archetype: `${a.name}${h.pattern ? ` · ${h.pattern}` : ''}`,
+      type: a.route,
+      hookLine: h.line || a.plot,
+      text: h.line || a.plot,
+      visualAction: [h.visual, h.payoff && `Ending: ${h.payoff}`].filter(Boolean).join(' — '),
+      recommended: i === 0,
+      confidence: a.confidence,
+      angle,
+      insight,
+      format,
+      userIdea: true,
+      spine: 'creative', section: '5b',
+    };
+  });
+}
+
 // ---------- Section 4 – Framing ----------
 
 async function runFraming(input = {}, { call = callClaude } = {}) {
@@ -335,4 +466,4 @@ function storyResponse(result, creativeStyle) {
   };
 }
 
-module.exports = { runInsight, insightCards, runFraming, framingCards, runAngles, angleCards, runConcept, storyResponse, hookLibraryText, HOOK_LIBRARIES };
+module.exports = { runInsight, insightCards, runIdeaExpansion, ideaExpansionCards, ideaVersionOpeningCards, briefIdea, EXPANSION_VERSIONS, runFraming, framingCards, runAngles, angleCards, runConcept, storyResponse, hookLibraryText, HOOK_LIBRARIES };

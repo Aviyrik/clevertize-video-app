@@ -1,8 +1,8 @@
 ---
 spine: brief
-version: 1.0.0
+version: 2.0.0
 title: "CleverCut — Brief Spine"
-source: "CleverCut — Brief Spine.docx"
+source: "CleverCut — Brief Spine v2.pdf"
 owns: ["/api/research", "/api/research/url", "/api/creative/ai-understanding", "/api/projects/:id/guardrails", "festival and event context"]
 reads: ["dashboard form", "business profile", "URL research", "Do's and Don'ts", "festival calendar", "previous campaigns"]
 output: brief.json
@@ -13,7 +13,7 @@ output: brief.json
 The Brief Spine is spine 1 of 4 (Brief → Creative → Script & Storyboard → Production). It collects everything about the company, researches the company and its competitors, runs the 4C analysis (Client, Competitors, Consumer, Category), and sets the objective, KPIs and benchmarks. Its output, brief.json, is the only input the Creative Spine receives.
 ## How it runs
 - Collect the company information from the business profile and the URL scraper (Section 1). Tag every field prefilled, inferred or unknown.
-- Ask only for required fields still marked unknown: at most 5 questions, all in one round.
+- Ask only for required fields still marked unknown: at most 2 short questions, all in one round (B-M22).
 - Research the company (Section 2).
 - Research the competitors (Section 3).
 - Run the 4C analysis: Client, Competitors, Consumer, Category (Section 4).
@@ -28,7 +28,7 @@ A. Identity, audience and tone
 - B-M2 – User. The user is a marketer at a startup or D2C brand who understands both business and creative work. Don't oversimplify for them.
 - B-M3 – Audience. The film speaks to the brand's target consumers as defined in [AUDIENCE] and the Consumer analysis (Section 4). That can be pan-India, metro, Tier 2–3 or one persona.
 - B-M4 – Tone. Take the tone from [BRAND_TONE]. If none is set, offer: Aspirational-premium · Bold & disruptive · Witty & irreverent · Warm & human · Clinical & credible · Energetic youth.
-- B-M5 – Language. [LANGUAGE] defaults to English. Hinglish, Hindi and regional languages are options. Record the script choice: native script for Hindi or regional VO, or Roman Hinglish if that is the brand's voice.
+- B-M5 – Language. [LANGUAGE] is English or Hindi only; English is the default. Hindi dialogue and VO are written in Devanagari.
 B. Process rules
 - B-M6 – Pre-fill before asking. Use the business profile, URL scraper and past campaigns first. Never ask for something they already answer.
 - B-M7 – Allowed research sources. The brand's website, marketplace and app store listings, social handles, competitor ad libraries (Meta Ad Library, YouTube), review pages (Amazon, Google, app stores), news and press, and festival and commerce calendars. Every external fact carries {source, date, confidence}. Never invent statistics. Cache pulls for 7 days.
@@ -47,46 +47,48 @@ D. Do's and Don'ts, polished brief and occasions
 - B-M13 – Do's and Don'ts are binding. Every mandatory instruction and restriction from the user, the brand guidelines or the category rules is captured in Section 1d, tagged by type, and passed downstream unchanged. Later spines may not drop or soften them.
 - B-M14 – Polish before ideas. No idea generation starts from the raw brief. The engine always interprets and structures it into the polished brief (Section 5b) and the user confirms it at Checkpoint 1.
 - B-M15 – Occasions are researched, not assumed. Festivals, occasions and events are found and scored in Section 4.5, and passed on with how they should and shouldn't be used.
+### Hard stops (Brief)
+| Trigger | What happens |
+| Off-limits brief: illegal or banned products, tobacco or alcohol surrogates, betting, adult content, political messaging, stereotyping (B-M12) | The whole process stops. Tell the user politely why. |
+| Two Do's and Don'ts rules contradict each other | The brief can't be approved until the user settles it at Checkpoint 1. |
+| The brand can't be identified (several matches or none) | Ask "Which one is yours?" or for the website link before research starts. |
+| Checkpoint 1 not approved | Nothing is passed to the Creative Spine. |
+
+E. Quality rules
+- B-M16 – Confirm the business first. Before anything else, state in one line each: what the business sells, who it's for, and why it's different. The user confirms or corrects it.
+- B-M17 – CTA. If the user picked or typed a CTA, use it as given. If not, the engine picks the most relevant one for the business (e.g. Buy now · Shop now · Explore now · Download · Book now · Get a quote · Visit). It is passed downstream as a mandatory.
+- B-M18 – Proof is found, never asked for. The user is never asked for proof of anything. Reasons to believe come only from what the user gave or what research verified. No made-up reviews, ratings or results. If nothing is found, leave proof out.
+- B-M19 – "Must avoid" is never a selling point. Cross-check every RTB and the SMP against the Don'ts list.
+- B-M20 – Offers as given. Offers the user gives (e.g. a Diwali offer, a sale discount) are used exactly as stated. The engine never invents an offer.
+- B-M21 – Region drives the world. Record the audience's countries and culture. Casting, names, settings and events follow that region, not India by default. The event calendar search (Section 4.4) runs for the audience's countries; the Indian calendar seed and India-specific category examples are used only when the audience is in India.
+- B-M22 – Thin input. When the business is unclear or key answers are very thin, ask at most 2 short, targeted questions about the business or the video.
+- B-M23 – Plain words. Every user-facing question and summary uses simple language ("Who should watch this?", not "Target Audience"). Placeholders and examples come from the user's own category, never another brand's.
 ## Section 1 – Company information
-The app collects this in two places: the business profile (set up once at onboarding, editable under My Businesses) and the URL research step (website or Amazon/app store link). The brief re-uses both and asks only for what is missing.
-1a. Business profile (onboarding)
-| Field | Required? | What the user gives | Default if blank |
-| [BRAND_NAME] | Yes | Brand or business name | — |
-| [CATEGORY] | Yes | One category from Section 4 (Category) | — |
-| [CITY] | Yes | City / HQ | — |
-| [CONTACT] | No | Phone / WhatsApp for the CTA | URL from the website |
-| [URL] | No | Website or social handle | Asked if blank |
-| [LOGO] | No | Logo file (png, jpg, webp) | No logo on the end card |
-| [BRAND_TONE] | No | One of the tone presets (B-M4) | Inferred from the website |
-| [AUDIENCE] | No | Target audience description | Pre-filled from the category profile |
+The user describes their brand and the video in their own words. Every question is a plain free-text box, so they can type as much or as little as they like. Only the first three are required; anything left blank is found by research (Section 2) or set by default.
+1a. About your brand
+| Question shown to the user | Field | Required? |
+| What's your brand called? | [BRAND_NAME] | Yes |
+| What do you sell? | [PRODUCT] | No — found from the website |
+| Who is it for? | [AUDIENCE] | No — inferred from research |
+| What makes you different? | [VALUE_PROP] | No — found from the website and reviews |
+| How does your brand sound? (e.g. fun, premium, caring) | [BRAND_TONE] | No — inferred from the brand's site and ads |
+| Your website or social page, if you have one | [URL] | No — searched by brand name |
 
-1b. URL research (scraper)
-The scraper reads the website or the Amazon / app store page and extracts:
-| Field | What it pulls |
-| [PRODUCT] | Product or service name, range, SKUs |
-| [PRICE] | Price points, pack sizes (marketplace pages) |
-| [VALUE_PROP] | Core value proposition |
-| [FEATURES] | Key features and benefits (marketplace bullet points) |
-| [PERSONA] | Target audience persona |
-| [BRAND_STYLE] | Brand tone and recommended colours |
-| [PRODUCT_IMAGES] | Product images |
-| [PROOF] | Ratings, review counts, certifications, awards, press mentions |
-| [OFFER] | Current offer or discount |
+1b. About this video
+| Question shown to the user | Field | Required? |
+| What do you need a video of? | [VIDEO_SUBJECT] | Yes |
+| What should this video do for you? | [OBJECTIVE] + [BUSINESS_PROBLEM] | Yes |
+| Who should watch it? | [AUDIENCE] (for this video) | No — same as the brand audience |
+| Is there an offer, launch or event to tie it to? | [OFFER] / [OCCASION] | No — engine checks events in the next 45 days |
+| Who are your main competitors? | [COMPETITORS] | No — found in Section 3 |
+| Where will it run, how long, and in what language (English or Hindi)? Aspect ratio: 9:16, 1:1 or 16:9 | [PLATFORMS] / [FORMATS] / [LANGUAGE] | No — Meta Reels + YouTube Shorts, 9:16, 20s, English |
+| Anything else we should know? | [NOTES] | No |
+| Which country or region are your customers in? | [AUDIENCE_REGION] | No — free-text box; inferred from research if blank |
+| Which video style do you want? (UGC / creator, Voiceover-led, Storytelling) | [FORMAT_STYLE] | Yes — the user picks; the engine never overrides it |
 
-If the site is blocked (CAPTCHA, Cloudflare, invalid URL), say so and let the user paste the product details instead.
-1c. Campaign inputs
-| Field | Required? | Default if blank |
-| [BUSINESS_PROBLEM] | Yes — what's not working, in one or two lines | Always asked |
-| [OBJECTIVE] | No | Inferred from the problem; confirmed at Checkpoint 1 |
-| [KPI_TARGET] | No | Suggested from benchmarks |
-| [COMPETITORS] | No | Found in Section 3 |
-| [PLATFORMS] | No | Meta Reels + YouTube Shorts |
-| [FORMATS] | No | 9:16, 20s |
-| [LANGUAGE] | No | English |
-| [OCCASION] | No | Engine decides via Section 4 (Category moments) |
-| [BUDGET_TIER] | No | Plan default |
-| [PREVIOUS_CAMPAIGNS] | Passed by the product | Treated as the first campaign |
-
+1c. Brand files (optional uploads)
+Logo, product photos, brand fonts and colours, brand guidelines and app or website screenshots. If none are uploaded, the engine takes them from the website and marketplace listings. Anything still missing that the film needs (app screens, phone UI, website pages, product renders, packaging shots) can be generated by AI later, styled to the brand.
+The engine reads the free text and maps it to the fields above. Where the answer is unclear, it's marked inferred and shown at Checkpoint 1 for the user to confirm.
 1d. Do's and Don'ts and the user's own idea (optional)
 The user can add mandatory instructions and restrictions in free text or as chips. The engine also pulls them from brand guidelines, past feedback in brand_memory and the category rules (B-M11).
 | Type | Examples | Where it bites |
@@ -99,6 +101,10 @@ The user can add mandatory instructions and restrictions in free text or as chip
 
 Each item is stored as {rule, type, strength: must|prefer, source: user|brand|category, applies_to: [idea, script, video]}. If two rules conflict, flag it at Checkpoint 1; never pick one silently.
 [USER_IDEA] (optional): if the user already has an idea, a script line or a reference ad, capture it here. It goes to the Creative Spine's existing idea expansion.
+1e. Optional creative steers
+| Question shown to the user | Field | Default |
+| How should viewers feel? | [EMOTION] | Engine chooses; maps to mood |
+
 ## Section 2 – Company research
 Prompt R1 – Company scan. "For [BRAND_NAME] ([URL]), read the website, the marketplace and app store listings, the social handles, the brand's own ads in Meta Ad Library and YouTube, recent press, and the top 50 reviews. Return, each with its source:"
 - Positioning in one line, and what the brand says about itself
@@ -151,7 +157,7 @@ For a category not listed, build a row in the same shape.
 - Platform trends: formats and hooks working now
 - Regulation that applies (B-M11)
 - Cultural and commerce moments in the next 45 days (below)
-Calendar prompt. "Today is [DATE]. Search for Indian festivals, cultural moments and commerce events in the next 45 days. Confirm each date with two sources that agree (prefer a Drik Panchang-based calendar plus a news source). For each, give: name, date(s), where it is celebrated, whether the brand's audience celebrates it (yes / partly / no), and what people buy or do in the week before. Include sale events (Big Billion Days, Great Indian Festival, EOSS), IPL and cricket, wedding season, exams and results, salary or bonus cycles, tax-saving season, monsoon and New Year." If no source can be reached, use Annex 1.
+Calendar prompt. "Today is [DATE]. Search for festivals, cultural moments and commerce events in the next 45 days in [AUDIENCE_REGION]. Confirm each date with two sources that agree (prefer a Drik Panchang-based calendar plus a news source). For each, give: name, date(s), where it is celebrated, whether the brand's audience celebrates it (yes / partly / no), and what people buy or do in the week before. Include sale events (Big Billion Days, Great Indian Festival, EOSS), IPL and cricket, wedding season, exams and results, salary or bonus cycles, tax-saving season, monsoon and New Year." If no source can be reached, use Annex 1.
 Moment-led or not. Recommend a moment-led film when the best moment scores 6 or more out of 8; otherwise everyday.
 | Criterion | Score |
 | Celebrated by the brand's audience | 0 = no, 1 = partly, 2 = yes |
@@ -183,6 +189,7 @@ End the 4C with one line: "The gap we can own: …"
 | Score | Moment-led score (above) + clutter penalty |
 
 Pass the top event (or "everyday") and its do's and don'ts to the Creative Spine. Research for the brief (Sections 2–4) also pulls occasion-specific reviews, searches and competitor ads when an event scores 6 or more.
+The event is passed as a layer, not a creative route: the Creative Spine can add it on top of any route, so several angles can use the same event. The CTA is passed the same way whether or not the video has an end card (the end card is optional).
 ## Section 5 – Objective, KPIs and benchmarks
 - One primary objective per film, by funnel stage: Awareness · Consideration · Conversion · Retention / Re-engagement · Launch. Write it as one sentence: "Get [AUDIENCE] to [ACTION] because [REASON]."
 - KPIs follow the objective. One primary and up to two secondary, each with a target.
@@ -221,6 +228,7 @@ Score the polished brief 1–3 on clarity, consistency with the research, and co
 "Here's your brief. Company: [positioning + hero product]. Objective: [one line] · Primary KPI: [KPI + target] (benchmark: [range]). Competitors: [3 bullets: who says what]. Consumer: [persona + top fear and desire]. Category: [norm + moment, if any]. The gap we can own: [line]. Fields I inferred, please confirm: [list]. Is this the right brief, or should I change it?"
 Options: approve · edit a field · add a competitor · re-run research.
 The checkpoint shows the polished brief (Section 5b) as the main view, with the Do's and Don'ts list and any rule conflicts listed for the user to confirm.
+Format. Show the checkpoint as short bullets and tags, never paragraphs. Open with the business line from B-M16, then the CTA, region, objective and KPI as tags.
 ## Section 7 – Output contract
 After Checkpoint 1 is approved, return exactly this brief.json, and nothing else:
 {
@@ -241,7 +249,8 @@ After Checkpoint 1 is approved, return exactly this brief.json, and nothing else
   },
   "smp": "", "rtbs": [{"claim": "", "proof": ""}],
   "platforms": [], "platform_constraints": {}, "formats": {"aspect_ratios": ["9:16"], "lengths_s": [20]},
-  "language": {"name": "English", "script": "Latin|Devanagari|..."},
+  "language": {"name": "English", "script": "Latin|Devanagari"},
+  "audience_region": "", "format_style": "UGC|VO-led|Storytelling",
   "mandatories": {"logo": true, "product_images": [], "offer": "", "cta": "", "disclaimers": []},
   "dos_donts": [{"rule": "", "type": "", "strength": "must|prefer", "source": "user|brand|category", "applies_to": ["idea", "script", "video"]}],
   "occasion": {"event": "", "date": "", "score": 0, "fit": "", "dos": [], "donts": []},

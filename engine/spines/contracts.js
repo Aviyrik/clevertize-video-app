@@ -14,6 +14,9 @@ const crypto = require('crypto');
 
 const ANY = Symbol('any'); // a value whose shape the contract leaves open ("persona": {}, characters: [])
 
+// The film formats: the user's three Creative Styles (Creative Spine Section 6). The engine never adds or picks one.
+const FILM_FORMATS = ['UGC', 'VO-led', 'Storytelling'];
+
 // ---------- templates (shapes copied from the documents) ----------
 
 const BRIEF_TEMPLATE = {
@@ -39,6 +42,10 @@ const BRIEF_TEMPLATE = {
   platform_constraints: {},
   formats: { aspect_ratios: [''], lengths_s: [0] },
   language: { name: '', script: '' },
+  audience_region: '', format_style: '',
+  // Not in the document's Section 7 contract: the Brief screen asks "Anything else we should know?" (NOTES) and
+  // "How should viewers feel?" (EMOTION, Section 1e), and these carry the answers to the Creative Spine.
+  notes: '', emotion: '',
   mandatories: { logo: true, product_images: [''], offer: '', cta: '', disclaimers: [''] },
   dos_donts: [{ rule: '', type: '', strength: '', source: '', applies_to: [''] }],
   occasion: { event: '', date: '', score: 0, fit: '', dos: [''], donts: [''] },
@@ -178,6 +185,7 @@ const DISCLAIMER_GUIDANCE_TYPE = 'Legal / category';
 function normalizeBrief(raw) {
   const b = conform(BRIEF_TEMPLATE, raw);
   b.objective.stage = oneOf(b.objective.stage, ['Awareness', 'Consideration', 'Conversion', 'Retention', 'Launch'], '');
+  b.format_style = oneOf(b.format_style, FILM_FORMATS, '');
   for (const k of b.kpis) k.benchmark.confidence = oneOf(k.benchmark.confidence, ['High', 'Med', 'Low'], '');
   // only words to show stay in mandatories.disclaimers; guidance becomes a category rule (Brief Spine Section 1d)
   const { disclaimers, guidance } = splitDisclaimers(b.mandatories.disclaimers);
@@ -199,7 +207,8 @@ function normalizeBrief(raw) {
 function normalizeConcept(raw) {
   const c = conform(CONCEPT_TEMPLATE, raw);
   c.idea_source = oneOf(c.idea_source, ['engine', 'user_selected', 'user_submitted'], 'engine');
-  c.concept.format = oneOf(c.concept.format, ['UGC', 'VO-led', 'Storytelling', 'Demo', 'Founder'], c.concept.format);
+  // Creative Spine v2 Section 12: the user's three styles only (Product demo and Founder-led were removed)
+  c.concept.format = oneOf(c.concept.format, FILM_FORMATS, c.concept.format);
   for (const a of c.angles) a.confidence = oneOf(a.confidence, ['High', 'Med', 'Low'], '');
   for (const d of c.dos_donts_check) d.status = oneOf(d.status, ['met', 'broken', 'n/a'], 'n/a');
   return c;
@@ -221,9 +230,9 @@ function briefForCreative(brief) {
 // Script & Storyboard Spine: concept.json plus the brief.json fields its rules name — language (S-M2),
 // lengths (S-M3), platform and aspect ratios (header), rtbs/offer/mandatories/disclaimers (S-M10),
 // dos_donts (S-M13), occasion (Do's and don'ts and occasion), objective + KPI and brand/category/product
-// (script header), compliance flags (B-M11: attached for downstream spines). Never four_c, smp, polished
-// brief, user_idea or the raw user text.
-const SCRIPT_BRIEF_FIELDS = ['company', 'objective', 'kpis', 'platforms', 'platform_constraints', 'formats', 'language', 'mandatories', 'rtbs', 'dos_donts', 'occasion', 'compliance_flags'];
+// (script header), compliance flags (B-M11: attached for downstream spines), audience region (S-M18: casting,
+// names, settings and accents follow it). Never four_c, smp, polished brief, user_idea or the raw user text.
+const SCRIPT_BRIEF_FIELDS = ['company', 'objective', 'kpis', 'platforms', 'platform_constraints', 'formats', 'language', 'audience_region', 'mandatories', 'rtbs', 'dos_donts', 'occasion', 'compliance_flags'];
 const SCRIPT_COMPANY_FIELDS = ['brand', 'category', 'product', 'offer'];
 function briefForScript(brief) {
   const b = normalizeBrief(brief);
@@ -304,6 +313,9 @@ function filmFormatRule(format) {
   };
 }
 function filmFormatFromBrief(brief) {
+  // brief.json v2 carries the user's style itself (format_style); a brief built before it has only the rule
+  const own = brief && FILM_FORMATS.find((f) => f.toLowerCase() === String(brief.format_style || '').toLowerCase());
+  if (own) return own;
   const hit = ((brief && brief.dos_donts) || []).find((d) => d && FILM_FORMAT_RULE_RE.test(d.rule || ''));
   if (!hit) return 'UGC';
   const f = hit.rule.match(FILM_FORMAT_RULE_RE)[1];
@@ -393,7 +405,7 @@ module.exports = {
   conform, normalizeBrief, normalizeConcept, normalizeScript, normalizeStoryboard, normalizeScriptRecord, contractId,
   splitDisclaimers, isDisclaimerGuidance, disclaimerWordsIn, DISCLAIMER_GUIDANCE_TYPE,
   briefForCreative, briefForScript, assertHandoff, SCRIPT_BRIEF_FIELDS,
-  CREATIVE_STYLES, normalizeCreativeStyle, filmFormatOf, FORMAT_RULES, filmFormatRule, filmFormatFromBrief, FILM_FORMAT_RULE_RE,
+  CREATIVE_STYLES, FILM_FORMATS, normalizeCreativeStyle, filmFormatOf, FORMAT_RULES, filmFormatRule, filmFormatFromBrief, FILM_FORMAT_RULE_RE,
   scenePlan, voWordRange, SCENE_SECONDS,
   TWO_CHARACTERS_RULE, extraPeople, castTerms,
 };

@@ -1131,7 +1131,7 @@ export default function BusinessOnboardingModal({
 
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8 }}>
-                Brand Tone
+                How does your brand sound?
               </label>
               <div role="group" aria-label="Brand Tone" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))', gap: 10 }}>
                 {BRAND_TONES.map((t) => {

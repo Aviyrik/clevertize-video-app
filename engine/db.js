@@ -12,6 +12,7 @@ const {
   reconcileApproval,
   normalizeUnderstandingSettings,
 } = require('./understandingSpine');
+const briefInputsUtil = require('./briefInputs');
 const {
   normalizeEventContext,
   hasActiveEventContext,
@@ -1004,12 +1005,20 @@ async function projectExists(projectId) {
 // Keep the stored approval honest on every save: an approval made from different inputs than the project now holds
 // becomes "outdated", and one marked outdated whose inputs match again (a revert, or a save that misread them)
 // is approved again. Only what the user edits is compared (see explainUnderstandingOutdated).
-function invalidateStaleUnderstanding(aiUnder, normalizedGuardrails, currentBrief = null, currentSettings = null, currentEventContext = undefined) {
+function invalidateStaleUnderstanding(aiUnder, normalizedGuardrails, currentBrief = null, currentSettings = null, currentEventContext = undefined, currentInputs = undefined) {
   if (!aiUnder || typeof aiUnder !== 'object') return aiUnder;
   if (!['approved', 'auto_approved', 'outdated'].includes(aiUnder.approval_status)) return aiUnder;
   // a save without a brief (some drafts keep it under specialty/offer) says nothing about the brief
   const brief = currentBrief && String(currentBrief).trim() ? String(currentBrief).trim() : (aiUnder.source_brief || '');
-  return reconcileApproval(aiUnder, brief, normalizedGuardrails, currentSettings, currentEventContext);
+  return reconcileApproval(aiUnder, brief, normalizedGuardrails, currentSettings, currentEventContext, currentInputs);
+}
+
+// The Brief Spine v2 fields a draft was saved with. A draft from before they existed doesn't carry them, and says
+// nothing about them (undefined), rather than "all blank".
+function draftBriefInputs(cDNA) {
+  const ctx = cDNA && cDNA.draft && cDNA.draft.guided && cDNA.draft.guided.context;
+  if (!ctx || typeof ctx !== 'object' || !Object.prototype.hasOwnProperty.call(ctx, 'videoObjective')) return undefined;
+  return briefInputsUtil.pickBriefInputs(ctx);
 }
 
 function extractProjectSettingsForSave(projectData, cDNA, existingSettings = null) {
@@ -1170,7 +1179,8 @@ async function saveProject(projectData, userId) {
       resolvedGuardrails,
       brief ? String(brief).trim() : null,
       resolvedPgSettings,
-      activePgEvent
+      activePgEvent,
+      draftBriefInputs(cDNA)
     );
     if (aiUnder) {
       cDNA.aiUnderstanding = aiUnder;
@@ -1284,7 +1294,8 @@ async function saveProject(projectData, userId) {
     resolvedGuardrails,
     brief ? String(brief).trim() : null,
     resolvedFileSettings,
-    activeFileEvent
+    activeFileEvent,
+    draftBriefInputs(cDNA)
   );
   if (aiUnder) {
     cDNA.aiUnderstanding = aiUnder;

@@ -53,6 +53,8 @@ import {
   MessageCircle,
   Zap,
   House,
+  Palette,
+  Type,
 } from 'lucide-react';
 import { getSuggestedAudiences } from './v2/BusinessOnboardingModal.jsx';
 import { videoLogoOf, profileLogoOf, toImageFile } from '../utils/videoLogo.js';
@@ -78,6 +80,7 @@ import ProductPhotoSection from './v2/ProductPhotoSection.jsx';
 import TargetAudienceSection from './v2/TargetAudienceSection.jsx';
 import { CREATIVE_STYLE_OPTIONS, normalizeCreativeStyle, creativeStyleShortLabel } from '../utils/creativeStyle.js';
 import { userFacingMessage } from '../utils/brandSafeText.js';
+import { listOf } from '../utils/briefInputs.js';
 
 /**
  * 6 STREAMLINED STAGES FOR GUIDED CREATIVE STUDIO
@@ -702,6 +705,37 @@ export function Screen01Business({
 /**
  * 4. SCREEN 02 — BRIEF
  */
+// One Brief Spine question (engine/spines/brief.md Section 1): the question in the user's words, then the field.
+function BriefQuestion({ id, question, hint = '', value = '', onChange, multiline = false, rows = 3, placeholder = '', required = false }) {
+  const fieldStyle = {
+    width: '100%',
+    boxSizing: 'border-box',
+    padding: '10px 12px',
+    fontSize: 13,
+    lineHeight: 1.5,
+    fontFamily: 'inherit',
+    borderRadius: 'var(--cc-radius-sm)',
+    border: '1px solid var(--cc-line-2)',
+    backgroundColor: 'var(--cc-raised)',
+    color: 'var(--cc-text-1)',
+    outline: 'none',
+    ...(multiline ? { resize: 'vertical' } : {}),
+  };
+  const handle = (e) => onChange && onChange(e.target.value);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <label htmlFor={id} style={{ fontSize: 13, fontWeight: 500, color: 'var(--cc-text-2)' }}>
+        {question}
+        {required && <span style={{ fontWeight: 400, color: 'var(--cc-text-3)' }}> · Required</span>}
+      </label>
+      {hint && <span style={{ fontSize: 12, color: 'var(--cc-text-3)' }}>{hint}</span>}
+      {multiline
+        ? <textarea id={id} rows={rows} value={value || ''} onChange={handle} placeholder={placeholder} style={fieldStyle} />
+        : <input id={id} type="text" value={value || ''} onChange={handle} placeholder={placeholder} style={fieldStyle} />}
+    </div>
+  );
+}
+
 export function Screen02Brief({
   userContext = {},
   updateUserContext,
@@ -720,6 +754,9 @@ export function Screen02Brief({
   onGuardrailDraftChange = null,
   optionalExpanded = null,
   onOptionalExpandedChange = null,
+  // "What should this video do for you?" is required, except for a project whose AI Understanding was made before
+  // the question existed (it carries on as it was)
+  requireObjective = true,
 }) {
   const [errorMsg, setErrorMsg] = useState('');
   const [localOptionalExpanded, setLocalOptionalExpanded] = useState({
@@ -754,7 +791,11 @@ export function Screen02Brief({
 
   const handleNext = () => {
     if (!userContext.brief?.trim()) {
-      setErrorMsg('Please tell us what you want this video to say.');
+      setErrorMsg('Please tell us what you need a video of.');
+      return;
+    }
+    if (requireObjective && !String(userContext.videoObjective || '').trim()) {
+      setErrorMsg('Please tell us what this video should do for you.');
       return;
     }
     setErrorMsg('');
@@ -862,7 +903,7 @@ export function Screen02Brief({
             />
           </h1>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
-            Describe what you want to promote or show in your own words.
+            Answer in your own words. Only the first two questions are required.
           </p>
         </div>
 
@@ -937,8 +978,14 @@ export function Screen02Brief({
           </div>
         )}
 
+        <label htmlFor="director-brief-subject" style={{ fontSize: 15, fontWeight: 600, color: 'var(--cc-text-1)' }}>
+          What do you need a video of?
+          <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--cc-text-3)' }}> · Required</span>
+        </label>
+
         <div style={{ position: 'relative' }}>
           <textarea
+            id="director-brief-subject"
             className="brief-textarea"
             rows={5}
             value={userContext.brief || ''}
@@ -1084,22 +1131,156 @@ export function Screen02Brief({
         </div>
       </div>
 
+      {/* What should this video do for you? (OBJECTIVE + BUSINESS_PROBLEM): mapped to a funnel stage and KPI at Understanding */}
+      <div style={{
+        backgroundColor: 'var(--cc-surface)',
+        border: '1px solid var(--cc-line-2)',
+        borderRadius: 'var(--cc-radius-md)',
+        padding: 20,
+      }}>
+        <BriefQuestion
+          id="director-brief-objective"
+          question="What should this video do for you?"
+          hint="For example: more orders, more visits, more sign-ups, or getting known in a new area."
+          value={userContext.videoObjective || ''}
+          onChange={(v) => {
+            updateUserContext('videoObjective', v);
+            if (errorMsg) setErrorMsg('');
+          }}
+          multiline
+          rows={3}
+          placeholder="e.g. Get more people to order online this month"
+          required={requireObjective}
+        />
+      </div>
+
       {/* Optional Details Grouping (Collapsed by default) */}
       <div data-testid="brief-optional-details" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.005em', color: 'var(--text-tertiary)', padding: '2px 2px 0' }}>
           Optional Details
         </span>
 
-        {/* Target Audience (Optional · Collapsed by default) */}
+        {/* Who should watch it? (this video's AUDIENCE; blank = the brand audience) */}
         <TargetAudienceSection
           id="director-target-audience"
           testId="target-audience-section"
+          title="This video's audience"
+          label="Who should watch it?"
           targetAudience={userContext.targetAudience || ''}
           businessType={userContext.businessType}
           onChange={(val) => updateUserContext('targetAudience', val)}
           expanded={Boolean(optExpanded.audience)}
           onToggleExpand={(next) => setOptSectionExpanded('audience', next)}
         />
+
+        {/* About your brand (Brief Spine 1a) */}
+        <OptionalFieldDisclosure
+          id="director-brief-brand"
+          testId="brief-brand-section"
+          icon={Store}
+          title="About your brand"
+          isPopulated={Boolean(String(userContext.brandAudience || '').trim() || String(userContext.valueProp || '').trim())}
+          populatedLabel="Added"
+          expanded={Boolean(optExpanded.brand)}
+          onToggleExpand={(next) => setOptSectionExpanded('brand', next)}
+        >
+          <BriefQuestion
+            id="director-brief-brand-audience"
+            question="Who is it for?"
+            value={userContext.brandAudience || ''}
+            onChange={(v) => updateUserContext('brandAudience', v)}
+            placeholder="The people your brand serves"
+          />
+          <BriefQuestion
+            id="director-brief-value-prop"
+            question="What makes you different?"
+            value={userContext.valueProp || ''}
+            onChange={(v) => updateUserContext('valueProp', v)}
+            multiline
+            rows={2}
+            placeholder="What you do that others in your category don't"
+          />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--cc-text-2)' }}>How does your brand sound?</span>
+              <span style={{ fontSize: 13, color: 'var(--cc-text-1)' }}>
+                {String(userContext.brandTone || '').trim() || 'Not set'}
+                <span style={{ fontSize: 12, color: 'var(--cc-text-3)' }}> · from your brand profile</span>
+              </span>
+            </div>
+            {onEditBrand && (
+              <button type="button" onClick={onEditBrand} className="cc-btn cc-btn--ghost cc-btn--sm">
+                <Edit3 size={13} aria-hidden="true" />
+                <span>Edit brand</span>
+              </button>
+            )}
+          </div>
+        </OptionalFieldDisclosure>
+
+        {/* More about this video (Brief Spine 1b and 1e) */}
+        <OptionalFieldDisclosure
+          id="director-brief-video"
+          testId="brief-video-section"
+          icon={Film}
+          title="More about this video"
+          isPopulated={['audienceRegion', 'competitors', 'emotion', 'notes'].some((k) => String(userContext[k] || '').trim())}
+          populatedLabel="Added"
+          expanded={Boolean(optExpanded.video)}
+          onToggleExpand={(next) => setOptSectionExpanded('video', next)}
+        >
+          <BriefQuestion
+            id="director-brief-region"
+            question="Which country or region are your customers in?"
+            hint="Casting, names, settings and which festivals apply follow this."
+            value={userContext.audienceRegion || ''}
+            onChange={(v) => updateUserContext('audienceRegion', v)}
+            placeholder="e.g. Maharashtra, India"
+          />
+          <BriefQuestion
+            id="director-brief-competitors"
+            question="Who are your main competitors?"
+            value={userContext.competitors || ''}
+            onChange={(v) => updateUserContext('competitors', v)}
+            placeholder="Separate names with commas"
+          />
+          <BriefQuestion
+            id="director-brief-emotion"
+            question="How should viewers feel?"
+            value={userContext.emotion || ''}
+            onChange={(v) => updateUserContext('emotion', v)}
+            placeholder="e.g. Reassured, excited, nostalgic"
+          />
+          <BriefQuestion
+            id="director-brief-notes"
+            question="Anything else we should know?"
+            value={userContext.notes || ''}
+            onChange={(v) => updateUserContext('notes', v)}
+            multiline
+            rows={2}
+          />
+        </OptionalFieldDisclosure>
+
+        {/* The user's own idea (Brief Spine 1d → Creative Spine 5b: three versions at the Ideas step) */}
+        <OptionalFieldDisclosure
+          id="director-brief-user-idea"
+          testId="brief-user-idea-section"
+          icon={Lightbulb}
+          title="Your own idea"
+          isPopulated={Boolean(String(userContext.userIdea || '').trim())}
+          populatedLabel="Added"
+          expanded={Boolean(optExpanded.userIdea)}
+          onToggleExpand={(next) => setOptSectionExpanded('userIdea', next)}
+        >
+          <BriefQuestion
+            id="director-brief-user-idea-input"
+            question="Your own idea"
+            hint="If you already have an idea, a script line or a reference ad, add it here. The Ideas step will show three versions of it to choose from."
+            value={userContext.userIdea || ''}
+            onChange={(v) => updateUserContext('userIdea', v)}
+            multiline
+            rows={3}
+          />
+        </OptionalFieldDisclosure>
 
             {/* Creative Instructions (Optional · Collapsed by default) */}
             <CreativeInstructionsSection
@@ -1228,6 +1409,64 @@ export function Screen02Brief({
           <ArrowRight size={16} />
         </button>
       </div>
+    </div>
+  );
+}
+
+// Brand colours or fonts (Brief Spine 1c, beside the logo and product photo): typed as a list, kept as one.
+// The text is the user's own while they type ("navy, " keeps its comma); the list is what the brief receives.
+function BrandListField({ id, testId, icon: Icon, label, values = [], onChange, placeholder = '', colourPicker = false }) {
+  const list = Array.isArray(values) ? values : [];
+  const [text, setText] = useState(() => list.join(', '));
+  const key = list.join('|');
+  useEffect(() => {
+    // replaced from outside (another project opened): show that list
+    if (listOf(text).join('|') !== key) setText(list.join(', '));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const set = (v) => {
+    setText(v);
+    if (onChange) onChange(listOf(v));
+  };
+  const isColour = (v) => typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('color', v);
+  const fieldStyle = {
+    flex: 1,
+    minWidth: 0,
+    boxSizing: 'border-box',
+    padding: '8px 10px',
+    fontSize: 12,
+    fontFamily: 'inherit',
+    borderRadius: 'var(--cc-radius-xs)',
+    border: '1px solid var(--cc-line-2)',
+    backgroundColor: 'var(--cc-raised)',
+    color: 'var(--cc-text-1)',
+    outline: 'none',
+  };
+  return (
+    <div data-testid={testId} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <label htmlFor={id} style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+        <Icon size={12} aria-hidden="true" />
+        <span>{label}</span>
+      </label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <input id={id} type="text" value={text} onChange={(e) => set(e.target.value)} placeholder={placeholder} style={fieldStyle} />
+        {colourPicker && (
+          <input
+            type="color"
+            aria-label="Pick a colour to add"
+            title="Pick a colour to add"
+            onChange={(e) => set(text.trim() ? `${text.replace(/[,\s]+$/, '')}, ${e.target.value}` : e.target.value)}
+            style={{ width: 32, height: 32, padding: 2, borderRadius: 'var(--cc-radius-xs)', border: '1px solid var(--cc-line-2)', backgroundColor: 'var(--cc-raised)', cursor: 'pointer', flexShrink: 0 }}
+          />
+        )}
+      </div>
+      {colourPicker && list.some(isColour) && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} aria-hidden="true">
+          {list.filter(isColour).map((c) => (
+            <span key={c} title={c} style={{ width: 18, height: 18, borderRadius: 'var(--cc-radius-pill)', border: '1px solid var(--cc-line-3)', backgroundColor: c }} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -1528,7 +1767,7 @@ export function Screen03Settings({
           </div>
         </div>
 
-        {/* 5. Compact Two-Column Optional Assets: Product Photo & Logo Image */}
+        {/* 5. Compact Optional Assets: Product Photo, Logo Image, Brand colours and Brand fonts */}
         <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 14 }}>
           <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.005em', color: 'var(--text-tertiary)', marginBottom: 10 }}>
             Optional Assets
@@ -1712,6 +1951,27 @@ export function Screen03Settings({
                 </div>
               );
             })()}
+
+            {/* Brand fonts and colours (Brief Spine 1c), carried into brief.json company.brand_style */}
+            <BrandListField
+              id="director-settings-brand-colours-input"
+              testId="director-settings-brand-colours"
+              icon={Palette}
+              label="Brand colours"
+              values={userContext.brandColours}
+              onChange={(v) => updateUserContext('brandColours', v)}
+              placeholder="e.g. Deep green, cream"
+              colourPicker
+            />
+            <BrandListField
+              id="director-settings-brand-fonts-input"
+              testId="director-settings-brand-fonts"
+              icon={Type}
+              label="Brand fonts"
+              values={userContext.brandFonts}
+              onChange={(v) => updateUserContext('brandFonts', v)}
+              placeholder="Font names, separated by commas"
+            />
           </div>
         </div>
       </div>

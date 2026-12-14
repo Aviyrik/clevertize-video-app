@@ -11,6 +11,8 @@ function businessContextOf(biz, prev = {}) {
     area: biz.area || '',
     websiteUrl: biz.websiteUrl || '',
     targetAudience: biz.targetAudience || '',
+    // "Who is it for?" (Brief Spine v2, brand level); targetAudience above is this film's "Who should watch it?"
+    brandAudience: biz.targetAudience || '',
     brandTone: biz.brandTone || prev.brandTone,
     brandLogo: logo,
     logo,

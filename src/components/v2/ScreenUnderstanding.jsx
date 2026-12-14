@@ -29,6 +29,7 @@ import ContextualTipBanner from './ContextualTipBanner.jsx';
 import { AiUnderstandingLoader } from './WorkflowLoadingScreen.jsx';
 import { HELP_TOOLTIPS, CONTEXTUAL_TIPS } from '../../data/tourSteps.js';
 import { shouldShowContextualTip } from '../../utils/onboarding.js';
+import { OBJECTIVE_STAGES, STAGE_PRIMARY_KPIS } from '../../utils/briefInputs.js';
 
 export default function ScreenUnderstanding({
   understanding,
@@ -198,6 +199,28 @@ export default function ScreenUnderstanding({
     };
     setDraftData(updated);
     setEditingSection(null);
+    if (onUpdateUnderstanding) onUpdateUnderstanding(updated);
+  };
+
+  // A field the engine filled in (Brief Spine field_status "inferred"): the funnel stage and KPI can be corrected here
+  const handleSaveObjective = (stage, kpi) => {
+    const fields = Array.isArray(draftData.inferred_fields) ? draftData.inferred_fields : [];
+    const stageChanged = stage !== draftData.objective_stage;
+    const kpiChanged = kpi !== draftData.primary_kpi;
+    const updated = {
+      ...draftData,
+      objective_stage: stage,
+      primary_kpi: kpi,
+      // only what the user changed is theirs; a KPI picked because the stage changed comes from that stage
+      inferred_fields: fields.map((x) => (
+        x && x.field === 'OBJECTIVE_STAGE' && stageChanged ? { ...x, value: stage, from: 'you' }
+          : x && x.field === 'PRIMARY_KPI' && kpiChanged ? { ...x, value: kpi, from: stageChanged ? `the ${stage} stage` : 'you' }
+          : x
+      )),
+      approval_status: 'pending',
+      approved_at: null,
+    };
+    setDraftData(updated);
     if (onUpdateUnderstanding) onUpdateUnderstanding(updated);
   };
 
@@ -659,6 +682,16 @@ export default function ScreenUnderstanding({
           onCancelEdit={() => setEditingSection(null)}
           onSave={(val) => handleSaveSection('creative_opportunity', val)}
         />
+
+        {/* G2. Fields the engine filled in from your answers: confirmed by approving */}
+        {Array.isArray(draftData.inferred_fields) && draftData.inferred_fields.length > 0 && (
+          <InferredFieldsCard
+            fields={draftData.inferred_fields}
+            stage={draftData.objective_stage || ''}
+            kpi={draftData.primary_kpi || ''}
+            onSaveObjective={handleSaveObjective}
+          />
+        )}
 
         {/* H. Assumptions & Missing Information */}
         <AssumptionsCard
@@ -1436,6 +1469,85 @@ function GuardrailsCard({ guardrails, userGuardrails = null, guardrailAnalysis =
  * H. Assumptions & Missing Information Card
  * Visually distinguishes unconfirmed inferences from facts.
  */
+/**
+ * What the engine filled in for this film (brief.json field_status "inferred"), for the user to check before approving.
+ * The funnel stage and primary KPI are chosen here; the others are changed where they are asked.
+ */
+function InferredFieldsCard({ fields = [], stage = '', kpi = '', onSaveObjective }) {
+  const selectStyle = {
+    padding: '6px 10px',
+    fontSize: 13,
+    fontFamily: 'inherit',
+    borderRadius: 'var(--cc-radius-xs)',
+    border: '1px solid var(--cc-line-2)',
+    backgroundColor: 'var(--cc-raised)',
+    color: 'var(--cc-text-1)',
+  };
+  const kpiOptions = STAGE_PRIMARY_KPIS[stage] || [];
+  return (
+    <div
+      data-testid="understanding-inferred-fields"
+      style={{
+        backgroundColor: 'var(--cc-surface)',
+        border: '1px solid var(--cc-line-2)',
+        borderRadius: 'var(--cc-radius-md)',
+        padding: '16px 20px',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+        <Target size={16} style={{ color: 'var(--cc-text-3)' }} aria-hidden="true" />
+        <h3 style={{ fontSize: 15, fontWeight: 600, margin: 0, color: 'var(--cc-text-1)' }}>We filled these in. Please check them</h3>
+      </div>
+      <p style={{ fontSize: 12, color: 'var(--cc-text-3)', margin: '0 0 12px' }}>
+        Approving confirms them. Everything after this step is judged against the funnel stage and KPI.
+      </p>
+      <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'minmax(140px, max-content) 1fr', gap: '10px 16px', alignItems: 'center' }}>
+        {fields.map((f) => {
+          if (!f || !f.field) return null;
+          let value = <span style={{ fontSize: 13, color: 'var(--cc-text-1)' }}>{f.value}</span>;
+          if (f.field === 'OBJECTIVE_STAGE' && onSaveObjective) {
+            value = (
+              <select
+                aria-label="Funnel stage"
+                value={OBJECTIVE_STAGES.includes(stage) ? stage : ''}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  const opts = STAGE_PRIMARY_KPIS[next] || [];
+                  onSaveObjective(next, opts.includes(kpi) ? kpi : (opts[0] || ''));
+                }}
+                style={selectStyle}
+              >
+                {!OBJECTIVE_STAGES.includes(stage) && <option value="">Choose a stage</option>}
+                {OBJECTIVE_STAGES.map((st) => <option key={st} value={st}>{st}</option>)}
+              </select>
+            );
+          } else if (f.field === 'PRIMARY_KPI' && onSaveObjective && kpiOptions.length > 1) {
+            value = (
+              <select
+                aria-label="Primary KPI"
+                value={kpiOptions.includes(kpi) ? kpi : kpiOptions[0]}
+                onChange={(e) => onSaveObjective(stage, e.target.value)}
+                style={selectStyle}
+              >
+                {kpiOptions.map((k) => <option key={k} value={k}>{k}</option>)}
+              </select>
+            );
+          }
+          return (
+            <React.Fragment key={f.field}>
+              <dt style={{ fontSize: 13, fontWeight: 500, color: 'var(--cc-text-2)' }}>{f.question || f.field}</dt>
+              <dd style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {value}
+                {f.from && <span style={{ fontSize: 12, color: 'var(--cc-text-3)' }}>from {f.from}</span>}
+              </dd>
+            </React.Fragment>
+          );
+        })}
+      </dl>
+    </div>
+  );
+}
+
 function AssumptionsCard({ verifiedFacts = [], assumptions = [], missing = [], isEditing, onStartEdit, onCancelEdit, onSave }) {
   const [assumpText, setAssumpText] = useState(assumptions.join('\n'));
   const [missingText, setMissingText] = useState(missing.join('\n'));

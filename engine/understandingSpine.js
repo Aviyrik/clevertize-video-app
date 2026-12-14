@@ -21,6 +21,7 @@ const {
   guardrailsContentSignature,
 } = require('./guardrails');
 const { normalizeCreativeStyle } = require('./spines/contracts');
+const briefInputsUtil = require('./briefInputs');
 const {
   normalizeEventContext,
   hasActiveEventContext,
@@ -137,10 +138,12 @@ function explainUnderstandingOutdated(
   currentBrief,
   currentGuardrails = null,
   currentSettings = null,
-  currentEventContext = undefined
+  currentEventContext = undefined,
+  currentInputs = undefined
 ) {
   // Only what the user edits counts: brief text, Do's and Don'ts content, the Settings screen's choices, an uploaded
-  // logo, the occasion they typed. Never a counter, a date, a version number or the stored status label.
+  // logo, the occasion they typed, the Brief Spine v2 fields (objective, region, competitors…). Never a counter, a
+  // date, a version number or the stored status label.
   const reasons = [];
   if (!understanding) return reasons;
   const recordedHash = understanding.source_brief_hash;
@@ -177,6 +180,19 @@ function explainUnderstandingOutdated(
     }
   }
 
+  // The Brief Spine v2 fields. An understanding made before they existed has no record of them and reads as made from
+  // none: an old project left as it is keeps its approval and runs as it did, and one where the user has since filled
+  // a new field in is outdated, so the answer isn't silently ignored. The brand audience is prefilled from the
+  // business profile rather than typed for this film, so on its own it doesn't outdate an old approval.
+  if (currentInputs !== undefined && currentInputs !== null) {
+    const changed = understanding.source_inputs_hash
+      ? understanding.source_inputs_hash !== briefInputsUtil.hashBriefInputs(currentInputs)
+      : briefInputsUtil.hasAnyBriefInput({ ...briefInputsUtil.pickBriefInputs(currentInputs), brandAudience: '', videoAudience: '', targetAudience: '' });
+    if (changed) {
+      reasons.push({ part: 'inputs', stored: understanding.source_inputs || null, current: briefInputsUtil.pickBriefInputs(currentInputs) });
+    }
+  }
+
   return reasons;
 }
 
@@ -189,6 +205,7 @@ function describeOutdatedReasons(reasons = []) {
     if (r.part === 'brief') bits.push('your brief');
     else if (r.part === 'guardrails') bits.push("your Do's and Don'ts");
     else if (r.part === 'event') bits.push('the occasion');
+    else if (r.part === 'inputs') bits.push('your brief details');
     else if (r.part === 'settings.hasLogo') bits.push(r.current ? 'a logo was added' : 'the logo was removed');
     else if (r.part.startsWith('settings.')) bits.push(`${SETTING_NAMES[r.part.slice(9)]} (${r.stored} → ${r.current})`);
     else if (r.part === 'settings') bits.push('your settings');
@@ -201,10 +218,10 @@ function describeOutdatedReasons(reasons = []) {
  * Check if an existing interpretation is outdated compared to the current brief,
  * Creative Guardrails content, and/or Production Settings.
  */
-function isUnderstandingOutdated(understanding, currentBrief, currentGuardrails = null, currentSettings = null, currentEventContext = undefined) {
+function isUnderstandingOutdated(understanding, currentBrief, currentGuardrails = null, currentSettings = null, currentEventContext = undefined, currentInputs = undefined) {
   if (!understanding) return false;
   if (understanding.approval_status === 'outdated') return true;
-  return explainUnderstandingOutdated(understanding, currentBrief, currentGuardrails, currentSettings, currentEventContext).length > 0;
+  return explainUnderstandingOutdated(understanding, currentBrief, currentGuardrails, currentSettings, currentEventContext, currentInputs).length > 0;
 }
 
 /**
@@ -212,10 +229,10 @@ function isUnderstandingOutdated(understanding, currentBrief, currentGuardrails 
  * one made from different inputs is outdated. A stored "outdated" is checked again rather than trusted, so an
  * approval that a save marked outdated by mistake (or whose inputs were changed back) counts as approved again.
  */
-function reconcileApproval(understanding, currentBrief, currentGuardrails = null, currentSettings = null, currentEventContext = undefined) {
+function reconcileApproval(understanding, currentBrief, currentGuardrails = null, currentSettings = null, currentEventContext = undefined, currentInputs = undefined) {
   if (!understanding || typeof understanding !== 'object') return understanding;
   const status = understanding.approval_status;
-  const reasons = explainUnderstandingOutdated(understanding, currentBrief, currentGuardrails, currentSettings, currentEventContext);
+  const reasons = explainUnderstandingOutdated(understanding, currentBrief, currentGuardrails, currentSettings, currentEventContext, currentInputs);
   if (reasons.length) {
     return status === 'approved' || status === 'auto_approved' ? { ...understanding, approval_status: 'outdated' } : understanding;
   }
@@ -232,10 +249,13 @@ function buildVerifiedFacts({
   eventContext = null,
   brief = '',
   settings = {},
+  briefInputs = null,
+  targetAudience = '',
 }) {
   const s = normalizeUnderstandingSettings(settings);
   const ec = normalizeEventContext(eventContext);
   const hasEvent = hasActiveEventContext(ec);
+  const bi = briefInputsUtil.pickBriefInputs(briefInputs);
   const facts = [];
   if (businessName) {
     facts.push(`Business: ${String(businessName).trim()}${businessType ? ` (${String(businessType).trim()})` : ''}${town ? ` in ${String(town).trim()}` : ''}`);
@@ -261,7 +281,69 @@ function buildVerifiedFacts({
   if (brief && String(brief).trim()) {
     facts.push('Campaign Brief: Provided by user');
   }
+  // Brief Spine v2 fields the user filled in (brief.md Section 1), in the words of the question they answered
+  const q = briefInputsUtil.FIELD_QUESTIONS;
+  if (bi.videoObjective) facts.push(`${q.OBJECTIVE} ${bi.videoObjective}`);
+  if (bi.brandAudience) facts.push(`${q.BRAND_AUDIENCE} ${bi.brandAudience}`);
+  if (targetAudience && String(targetAudience).trim()) facts.push(`${q.AUDIENCE} ${String(targetAudience).trim()}`);
+  if (bi.valueProp) facts.push(`${q.VALUE_PROP} ${bi.valueProp}`);
+  if (bi.audienceRegion) facts.push(`${q.AUDIENCE_REGION} ${bi.audienceRegion}`);
+  if (bi.competitors) facts.push(`${q.COMPETITORS} ${bi.competitors}`);
+  if (bi.emotion) facts.push(`${q.EMOTION} ${bi.emotion}`);
+  if (bi.userIdea) facts.push(`${q.USER_IDEA}: provided`);
+  if (bi.notes) facts.push(`${q.NOTES} ${bi.notes}`);
+  if (bi.brandColours.length || bi.brandFonts.length) {
+    facts.push(`Brand style: ${[bi.brandColours.length ? `colours ${bi.brandColours.join(', ')}` : '', bi.brandFonts.length ? `fonts ${bi.brandFonts.join(', ')}` : ''].filter(Boolean).join('; ')}`);
+  }
   return facts;
+}
+
+// Brief Spine Section 5 for the app's Checkpoint 1: the user's own words for "What should this video do for you?"
+// map to one funnel stage, and the stage sets the primary KPI. Without a live model (tests, local runs with no key)
+// the stage comes from the words alone.
+function mockObjectiveStage(text = '') {
+  const t = String(text || '').toLowerCase();
+  if (/\blaunch|\bnew (product|range|store|app|outlet|menu)|\bintroduc|\bopening\b/.test(t)) return 'Launch';
+  if (/\brepeat|\bcome back|\bloyal|\bretain|\bagain\b|\bexisting customers|\bre-?engage/.test(t)) return 'Retention';
+  if (/\baware|\b(get|be|become|getting) known\b|\bknow (about )?us|\bheard of|\breach\b|\brecogni|\bvisib/.test(t)) return 'Awareness';
+  if (/\bconsider|\bcompare|\bvisit (our|the) (site|website|page)|\blearn more|\bexplore|\btrust\b/.test(t)) return 'Consideration';
+  return 'Conversion';
+}
+
+/** objective_stage + primary_kpi as the app stores them: one of the five stages, and a KPI from that stage's row. */
+function objectiveFields(stage, kpi) {
+  const st = briefInputsUtil.stageOf(stage);
+  return { objective_stage: st, primary_kpi: st ? briefInputsUtil.primaryKpiFor(st, kpi) : '' };
+}
+
+/**
+ * The fields the engine filled in itself (brief.md Section 1: "marked inferred and shown at Checkpoint 1 for the
+ * user to confirm"). Only what is worked out from the user's own inputs or a documented default: live research is
+ * off, so anything research would find (region, competitors, value proposition…) stays unknown and is not listed.
+ */
+function inferredFieldsFor({ objective_stage = '', primary_kpi = '', briefInputs = null, targetAudience = '', settings = {} } = {}) {
+  const bi = briefInputsUtil.pickBriefInputs(briefInputs);
+  const q = briefInputsUtil.FIELD_QUESTIONS;
+  const out = [];
+  if (objective_stage) {
+    out.push({ field: 'OBJECTIVE_STAGE', question: q.OBJECTIVE_STAGE, value: objective_stage, from: bi.videoObjective ? 'your answer to "What should this video do for you?"' : 'your brief' });
+  }
+  if (primary_kpi) out.push({ field: 'PRIMARY_KPI', question: q.PRIMARY_KPI, value: primary_kpi, from: `the ${objective_stage || 'objective'} stage` });
+  if (!String(targetAudience || '').trim() && bi.brandAudience) {
+    out.push({ field: 'AUDIENCE', question: q.AUDIENCE, value: bi.brandAudience, from: 'your brand audience' });
+  }
+  const s = normalizeUnderstandingSettings(settings);
+  if (!String(s.platform || '').trim()) out.push({ field: 'PLATFORMS', question: q.PLATFORMS, value: 'Meta Reels + YouTube Shorts', from: 'the default' });
+  return out;
+}
+
+/** What an understanding was made from, for the Brief Spine v2 fields (compared by explainUnderstandingOutdated). */
+// Only a studio that asks the Brief Spine v2 questions (Director Mode) sends them. An understanding made without them
+// (Simple Studio, an older client) records nothing and is read like one made before they existed.
+function inputsRecord(briefInputs) {
+  if (!briefInputs || typeof briefInputs !== 'object') return {};
+  const source_inputs = briefInputsUtil.pickBriefInputs(briefInputs);
+  return { source_inputs, source_inputs_hash: briefInputsUtil.hashBriefInputs(source_inputs) };
 }
 
 /**
@@ -351,6 +433,8 @@ function generateLabelledMockUnderstanding({
   guardrailAnalysis = null,
   settings = null,
   eventContext = null,
+  briefInputs = null,
+  targetAudience = '',
 }) {
   const brandLabel = (businessName || 'Your Business').trim();
   const locationLabel = town ? ` in ${town}` : '';
@@ -391,6 +475,7 @@ function generateLabelledMockUnderstanding({
   } else if (effectiveOccasionLabel) {
     occasionSummary = `Tied to ${effectiveOccasionLabel}, aligning pacing and mood for seasonal relevance.`;
   }
+  const mockObjective = objectiveFields(mockObjectiveStage(briefInputsUtil.pickBriefInputs(briefInputs).videoObjective || cleanBrief), '');
 
   return {
     business_understanding: `${brandLabel} operates as a ${businessType.toLowerCase() || 'business'}${locationLabel}, delivering trusted products and services in a ${normSettings.creativeStyle} presentation tailored for ${normSettings.language} viewers.`,
@@ -432,7 +517,12 @@ function generateLabelledMockUnderstanding({
       eventContext: hasEvent ? normEvent : null,
       brief: cleanBrief,
       settings: normSettings,
+      briefInputs,
+      targetAudience,
     }),
+    ...mockObjective,
+    inferred_fields: inferredFieldsFor({ ...mockObjective, briefInputs, targetAudience, settings: normSettings }),
+    ...inputsRecord(briefInputs),
     assumptions: [
       `Inferred that ${brandLabel} serves standard retail/consumer needs in its category (not explicitly detailed in brief).`,
       `Inferred that visual scenes can follow standard ${normSettings.creativeStyle} tropes in ${normSettings.language}.`,
@@ -478,11 +568,15 @@ Strict Guidelines:
 5. Whenever an entry is listed in "missing_information", explain WHY it matters for making an accurate ad rather than listing a bare label. If the Brief, Settings, and Profile give enough context to generate strong ideas, return an empty array [] for "missing_information".
 6. Preserve original instructions, tone restrictions, and brand guardrails verbatim.
 7. Return ONLY a valid JSON object matching the required schema below. No markdown fences, no conversational preambles.
+8. Objective (Brief Spine Section 5): map the user's answer to "What should this video do for you?" (when it is missing, the brief) to exactly one funnel stage — Awareness, Consideration, Conversion, Retention or Launch — and pick the primary KPI from that stage's options only: Awareness: Reach, 3s hold rate, ThruPlay / VTR. Consideration: CTR, Landing page views. Conversion: CPA, ROAS, CVR. Retention: Repeat purchase rate, CRM CTR. Launch: Reach + CTR.
+9. Live research is off. Never fill in the customers' country or region, the competitors or what makes the brand different when the user didn't give them, and never invent them in any field.
 
 Required JSON Structure:
 {
   "business_understanding": "string",
   "campaign_objective": "string",
+  "objective_stage": "Awareness|Consideration|Conversion|Retention|Launch",
+  "primary_kpi": "string",
   "target_audience": "string",
   "core_communication": "string",
   "occasion_context": "string",
@@ -510,9 +604,25 @@ function buildTemporarySpineUserPrompt({
   guardrailAnalysis,
   settings,
   eventContext,
+  briefInputs = null,
+  targetAudience = '',
 }) {
   const norm = normalizeCreativeGuardrails(creativeGuardrails);
   const s = normalizeUnderstandingSettings(settings || { language });
+  const bi = briefInputsUtil.pickBriefInputs(briefInputs);
+  const q = briefInputsUtil.FIELD_QUESTIONS;
+  const given = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : '') : v) || 'Not given';
+  const videoBlock = `\n\n=== ABOUT THIS VIDEO AND BRAND (the user's own words; "Not given" = left blank) ===
+${q.OBJECTIVE} ${given(bi.videoObjective)}
+${q.BRAND_AUDIENCE} ${given(bi.brandAudience)}
+${q.AUDIENCE} ${given(String(targetAudience || '').trim())}
+${q.VALUE_PROP} ${given(bi.valueProp)}
+${q.AUDIENCE_REGION} ${given(bi.audienceRegion)}
+${q.COMPETITORS} ${given(bi.competitors)}
+${q.EMOTION} ${given(bi.emotion)}
+${q.NOTES} ${given(bi.notes)}
+${q.USER_IDEA}: ${given(bi.userIdea)}
+Brand colours: ${given(bi.brandColours)} · Brand fonts: ${given(bi.brandFonts)}`;
   const ec = normalizeEventContext(eventContext);
   const hasEvent = hasActiveEventContext(ec);
   const eventBlock = hasEvent ? `\n\n${formatEventPromptBlock(ec)}` : '';
@@ -541,10 +651,10 @@ Creative Style / Format: ${s.creativeStyle}
 Brand Logo Availability: ${s.hasLogo ? 'Brand logo provided' : 'No custom logo selected (use brand name typography)'}
 Product Visual Reference: ${s.hasProductPhoto ? 'Product reference image provided' : 'None uploaded (optional)'}
 
-=== ORIGINAL CREATIVE BRIEF ===
+=== ${q.VIDEO_SUBJECT.toUpperCase()} (THE BRIEF) ===
 """
 ${cleanBrief}
-"""${eventBlock}${gText}${conflictText}
+"""${videoBlock}${eventBlock}${gText}${conflictText}
 ${userCorrections ? `User corrections / refinement notes for this regeneration:\n"""\n${userCorrections}\n"""` : ''}
 ${previousUnderstanding ? `Previous interpretation was:\n${JSON.stringify(previousUnderstanding, null, 2)}` : ''}
 
@@ -584,6 +694,8 @@ async function generateAiUnderstanding({
   userCorrections = '',
   previousUnderstanding = null,
   creativeGuardrails = null,
+  targetAudience = '',
+  briefInputs = null,
 }) {
   const cleanBrief = String(brief || '').trim();
   if (!cleanBrief) {
@@ -641,6 +753,8 @@ async function generateAiUnderstanding({
       guardrailAnalysis,
       settings: normSettings,
       eventContext: hasEvent ? normEvent : null,
+      briefInputs,
+      targetAudience,
     });
     if (userCorrections && previousUnderstanding) {
       mock.version = (previousUnderstanding.version || 1) + 1;
@@ -664,6 +778,8 @@ async function generateAiUnderstanding({
       guardrailAnalysis,
       settings: normSettings,
       eventContext: hasEvent ? normEvent : null,
+      briefInputs,
+      targetAudience,
     });
     // numbered like the live spine's versions, so a regenerate reads as a new version in test mode too
     if (previousUnderstanding) mock.version = (previousUnderstanding.version || 1) + 1;
@@ -687,6 +803,8 @@ async function generateAiUnderstanding({
     guardrailAnalysis,
     settings: normSettings,
     eventContext: hasEvent ? normEvent : null,
+    briefInputs,
+    targetAudience,
   });
 
   try {
@@ -706,6 +824,11 @@ async function generateAiUnderstanding({
     }
 
     const version = previousUnderstanding ? (previousUnderstanding.version || 1) + 1 : 1;
+    // one of the five stages, and a KPI from that stage's row; a stage the model didn't give is taken from the words
+    const objective = objectiveFields(
+      briefInputsUtil.stageOf(parsed.objective_stage) || mockObjectiveStage(briefInputsUtil.pickBriefInputs(briefInputs).videoObjective || cleanBrief),
+      parsed.primary_kpi
+    );
 
     // Preserve any user-authored guardrails cleanly without losing them if model omitted one
     const aiDos = Array.isArray(parsed.creative_guardrails?.dos) ? parsed.creative_guardrails.dos : [];
@@ -733,9 +856,14 @@ async function generateAiUnderstanding({
         websiteUrl,
         occasion,
         eventContext: hasEvent ? normEvent : null,
+        briefInputs,
+        targetAudience,
         brief: cleanBrief,
         settings: normSettings,
       }),
+      ...objective,
+      inferred_fields: inferredFieldsFor({ ...objective, briefInputs, targetAudience, settings: normSettings }),
+      ...inputsRecord(briefInputs),
       assumptions: Array.isArray(parsed.assumptions) ? parsed.assumptions : [],
       missing_information: sanitizeMissingInformation(
         Array.isArray(parsed.missing_information) ? parsed.missing_information : [],
@@ -778,6 +906,8 @@ async function generateAiUnderstanding({
       guardrailAnalysis,
       settings: normSettings,
       eventContext: hasEvent ? normEvent : null,
+      briefInputs,
+      targetAudience,
     });
     fallback.error_fallback = err.message;
     return fallback;
@@ -801,4 +931,8 @@ module.exports = {
   buildVerifiedFacts,
   VALID_APPROVAL_STATUSES,
   TEMPORARY_SPINE_SYSTEM_PROMPT,
+  buildTemporarySpineUserPrompt,
+  mockObjectiveStage,
+  objectiveFields,
+  inferredFieldsFor,
 };

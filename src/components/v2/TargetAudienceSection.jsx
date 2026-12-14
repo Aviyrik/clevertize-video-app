@@ -17,6 +17,9 @@ export default function TargetAudienceSection({
   defaultExpanded = false,
   expanded,
   onToggleExpand = null,
+  // Director Mode's Brief asks the Brief Spine's question ("Who should watch it?"); Simple Studio keeps its own
+  title = 'Target Audience',
+  label = 'Who is this video for? (Target Audience)',
 }) {
   const cleanAudience = String(targetAudience || '').trim();
   const currentItems = cleanAudience
@@ -29,7 +32,7 @@ export default function TargetAudienceSection({
       id={id}
       testId={testId}
       icon={Users}
-      title="Target Audience"
+      title={title}
       isPopulated={Boolean(cleanAudience)}
       populatedLabel={cleanAudience ? cleanAudience.slice(0, 28) : 'Added'}
       defaultExpanded={defaultExpanded}
@@ -41,7 +44,7 @@ export default function TargetAudienceSection({
           htmlFor={`${id}-input`}
           style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)' }}
         >
-          Who is this video for? (Target Audience)
+          {label}
         </label>
         <HelpTooltip
           title={HELP_TOOLTIPS.brief_audience.title}
