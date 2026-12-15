@@ -33,6 +33,17 @@ const hook = (n) => ({ pattern: 'Everyday crisis', library: 'TrueFan AI', pulled
 // every angle and concept names its two people (the app's two-character rule)
 const CAST = ['Asha, 34, home cook (woman)', 'Ravi, 22, shop delivery boy (man)'];
 const angles = { angles: [1, 2, 3, 4, 5].map((i) => ({ id: `a${i}`, name: `Mid-tadka rescue ${i}`, route: 'Problem → solution', plot: 'Oil runs out mid-tadka; one WhatsApp, the bottle arrives; the tadka sizzles.', hooks: [hook(1), hook(2)], format: 'X', mood: 'Light humour', rationale: 'Shows the 30-minute delivery that drives orders', score: 4.1, confidence: 'High', cast: CAST })) };
+// Section 5b: three versions of the user's own idea (Brief step), each a full angle resting on one insight
+const expansion = {
+  understood: 'A neighbour borrows oil mid-tadka; the shop delivers first',
+  weak: ['The payoff comes late'],
+  versions: ['Polished', 'Sharper', 'Bolder'].map((version, i) => ({
+    version,
+    what_changed: `${version} pass on the user's idea`,
+    insight: { lens: insight.lens, tension: insight.tensions[0].tension, human_truth: insight.tensions[0].human_truth, fear: 'Dinner ruined', desire: 'Keep cooking' },
+    angle: { ...angles.angles[i], name: `${version} borrowed-oil rescue` },
+  })),
+};
 const concept = {
   concept: {
     core_idea: 'A home cook runs out of oil mid-tadka; the kirana delivers before the pan cools.',
@@ -121,6 +132,7 @@ function answer({ system = '' }) {
   if (/— Checkpoint 2 – Insight ===/.test(sys)) return J(insight);
   if (/— Section 4 – Framing ===/.test(sys)) return J({ framings: [{ framing: 'When the pan is hot and the bottle is empty', why: 'real' }, { framing: 'The 30-minute rescue', why: 'proof' }] });
   if (/— Checkpoint 3 – Angles ===/.test(sys)) return J(angles);
+  if (/— Section 5b – Existing idea expansion ===/.test(sys)) return J(expansion);
   if (/— Checkpoint 4 – Story & format ===/.test(sys)) return J(concept);
   if (/revise scene \d+ only/.test(sys)) {
     const full = JSON.parse(scriptAnswer(sys).replace(/^@@JSON@@\n|\n@@END@@$/g, ''));
@@ -133,4 +145,4 @@ function answer({ system = '' }) {
 }
 // A script.json answer for a format / scene count / script, as the Script & Storyboard Spine would return it
 const scriptFor = ({ format = 'Storytelling', count = 4, script = 'Devanagari' } = {}) => scriptAnswer(`FILM FORMAT: ${format} exactly ${count} scenes script ${script}`);
-module.exports = { answer, J, brief, insight, angles, concept, scriptFor };
+module.exports = { answer, J, brief, insight, angles, expansion, concept, scriptFor };

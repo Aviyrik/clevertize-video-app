@@ -103,8 +103,10 @@ test("the Creative Spine has no stage that reads typed text, and refuses to be h
   await assert.rejects(creativeSpine.runAngles({ brief, insight: ins.tensions[0].insight, user_idea: TYPED }, { call }), { code: "HANDOFF_VIOLATION" });
   const an = await creativeSpine.runAngles({ brief, insight: ins.tensions[0].insight }, { call });
   await assert.rejects(creativeSpine.runConcept({ brief, insight: ins.tensions[0].insight, angle: an.angles[0], user_idea: TYPED }, { call }), { code: "HANDOFF_VIOLATION" });
-  const src = fs.readFileSync(path.join(__dirname, "../engine/spines/creativeSpine.js"), "utf8");
-  assert.ok(!/USER_IDEA|user_idea|userIdea/.test(src), "no typed-idea input anywhere in the Creative Spine");
+  // the user's own idea reaches the Creative Spine only inside brief.json (Brief step, Section 1d), never as a stage
+  // input and never from the Ideas step's typed text
+  await assert.rejects(creativeSpine.runIdeaExpansion({ brief, user_idea: TYPED }, { call }), { code: "HANDOFF_VIOLATION" });
+  assert.equal(creativeSpine.briefIdea({ ...brief, user_idea: TYPED }), "", "a model-written user_idea is not the user's");
 });
 
 test("an opening built on a different idea isn't turned into a story (a saved draft's opening built on typed text)", async () => {

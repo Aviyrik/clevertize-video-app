@@ -56,20 +56,20 @@ async function chain(style, form = {}) {
 const shape = (o) => (Array.isArray(o) ? (o.length && typeof o[0] === "object" ? [shape(o[0])] : []) : o && typeof o === "object" ? Object.fromEntries(Object.keys(o).map((k) => [k, shape(o[k])])) : typeof o);
 
 test("each spine is its own versioned prompt file holding the document, and edits apply without a code change", () => {
-  for (const [name, title, owns, version] of [["brief", "CleverCut — Brief Spine", "/api/creative/ai-understanding", "1.0.0"], ["creative", "CleverCut — Creative Spine", "/api/creative/directions", "1.0.0"], ["script", "CleverCut — Script & Storyboard Spine", "/api/creative/synthesize-script", "2.1.0"]]) {
+  for (const [name, title, owns, version] of [["brief", "CleverCut — Brief Spine", "/api/creative/ai-understanding", "2.0.0"], ["creative", "CleverCut — Creative Spine", "/api/creative/directions", "2.0.0"], ["script", "CleverCut — Script & Storyboard Spine", "/api/creative/synthesize-script", "3.0.0"]]) {
     const sp = loadSpine(name);
     assert.equal(sp.version, version);
     assert.equal(sp.title, title);
     assert.ok(sp.owns.includes(owns), `${name} owns ${owns}`);
     assert.ok(sp.text.includes("## Section 0 – Master instructions"), `${name} holds the document`);
   }
-  assert.ok(loadSpine("script").text.includes("S-M7 – Dialogue. Crisp and short: each character speaks at most one line per scene, about 8 words"));
+  assert.ok(loadSpine("script").text.includes("S-M7 – Dialogue. Crisp and short: each character speaks at most one line per scene, up to about 12 words in a 5-second scene"));
   const file = path.join(SPINES_COPY, "creative.md");
   const original = fs.readFileSync(file, "utf8");
-  fs.writeFileSync(file, original.replace("version: 1.0.0", "version: 1.0.1").replace("C-M1 – Role.", "C-M1 – Role (edited)."));
+  fs.writeFileSync(file, original.replace("version: 2.0.0", "version: 2.0.1").replace("C-M1 – Role.", "C-M1 – Role (edited)."));
   const later = new Date(Date.now() + 5000);
   fs.utimesSync(file, later, later);
-  assert.equal(loadSpine("creative").version, "1.0.1");
+  assert.equal(loadSpine("creative").version, "2.0.1");
   assert.ok(loadSpine("creative").text.includes("C-M1 – Role (edited)."));
   fs.writeFileSync(file, original);
   fs.utimesSync(file, new Date(Date.now() + 10000), new Date(Date.now() + 10000));
@@ -77,8 +77,12 @@ test("each spine is its own versioned prompt file holding the document, and edit
 
 test("the three output contracts are exactly the documents' shapes; unknown keys are dropped", () => {
   const brief = C.normalizeBrief({ ...answers.brief, extra_field: 1, company: { brand: "X", secret: "y" } });
-  assert.deepEqual(Object.keys(brief), ["date", "company", "business_problem", "objective", "kpis", "four_c", "smp", "rtbs", "platforms", "platform_constraints", "formats", "language", "mandatories", "dos_donts", "occasion", "user_idea", "polished_brief", "compliance_flags", "field_status"]);
+  assert.deepEqual(Object.keys(brief), ["date", "company", "business_problem", "objective", "kpis", "four_c", "smp", "rtbs", "platforms", "platform_constraints", "formats", "language", "audience_region", "format_style", "notes", "emotion", "mandatories", "dos_donts", "occasion", "user_idea", "polished_brief", "compliance_flags", "field_status"]);
   assert.equal(brief.company.secret, undefined);
+  // Brief Spine v2: the brand's value proposition and brand style (fonts and colours) sit on company
+  assert.deepEqual(Object.keys(brief.company), ["brand", "category", "city", "url", "contact", "logo", "tone", "product", "price", "value_prop", "features", "product_images", "brand_style", "offer"]);
+  assert.deepEqual(brief.company.brand_style, { colours: [], fonts: [] });
+  assert.equal(C.normalizeBrief({ format_style: "Product demo" }).format_style, "", "three film formats only");
   assert.deepEqual(Object.keys(brief.four_c), ["client", "competitors", "consumer", "category", "gap"]);
   const concept = C.normalizeConcept({ ...answers.concept, junk: true });
   assert.deepEqual(Object.keys(concept), ["brief_id", "insight", "angles", "chosen_angle_id", "ab_angle_id", "idea_source", "dos_donts_check", "occasion_use", "concept", "compliance_flags"]);

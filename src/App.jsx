@@ -13,6 +13,7 @@ import { newProjectId, projectIdForRender, projectIdForVideoUrl, hasProjectForVi
 import { draftOf, resumeTargetOf, sortProjectsForLibrary, buildDraftProject, briefSnippet } from './utils/drafts.js';
 import { businessContextOf, findProjectBusiness } from './utils/businessContext.js';
 import { isUnderstandingOutdatedClient, understandingApprovalState, describeOutdatedReasons } from './utils/guardrails.js';
+import { pickBriefInputs } from './utils/briefInputs.js';
 import { hasActiveClientEventContext } from './utils/eventContext.js';
 import { CREATIVE_STYLE_OPTIONS, normalizeCreativeStyle, creativeStyleShortLabel } from './utils/creativeStyle.js';
 import {
@@ -581,6 +582,9 @@ export default function App() {
     brandFile: null,
     creativeGuardrails: null,
     eventContext: null,
+    // Brief Spine v2 fields (Brief and Settings screens): videoObjective, brandAudience, valueProp, audienceRegion,
+    // competitors, notes, emotion, userIdea, brandColours, brandFonts
+    ...pickBriefInputs({}),
   });
 
   // Persistent User Context (Conceptually userContext: preserves all inputs across stages)
@@ -699,7 +703,7 @@ export default function App() {
         dimension: dim,
         duration: userContext.targetDuration || userContext.duration || '20s',
         hasLogo: Boolean(userContext.videoLogo !== undefined ? userContext.videoLogo : userContext.logo),
-      }, hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null).status !== 'approved';
+      }, hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null, pickBriefInputs(userContext)).status !== 'approved';
       if (staleOrUnapproved) {
         setStudioStage('understanding');
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1486,6 +1490,7 @@ export default function App() {
           websiteUrl: rawIncomingUrl || existingMatch.websiteUrl || '',
           brief: br || '',
           targetAudience: existingMatch.targetAudience || '',
+          brandAudience: existingMatch.targetAudience || '',
           brandTone: existingMatch.brandTone || 'Warm & Authentic',
           brandLogo: existingMatch.brandLogo || existingMatch.logo || null,
           logo: existingMatch.brandLogo || existingMatch.logo || null,
@@ -1532,6 +1537,7 @@ export default function App() {
           websiteUrl: rawIncomingUrl,
           brief: br || '',
           targetAudience: '',
+          brandAudience: '',
           brandTone: 'Warm & Authentic',
           brandLogo: null,
           logo: null,
@@ -1620,6 +1626,7 @@ export default function App() {
             businessType: primaryBiz.businessType || primaryBiz.category || 'Retail Store',
             town: primaryBiz.town || '',
             targetAudience: primaryBiz.targetAudience || '',
+            brandAudience: primaryBiz.targetAudience || '',
             websiteUrl: primaryBiz.websiteUrl || '',
             brandTone: primaryBiz.brandTone || 'Relatable & Trustworthy',
             brandLogo: primaryBiz.logo || primaryBiz.brandLogo || null,
@@ -2290,6 +2297,18 @@ export default function App() {
       if (proj.brief) updateUserContext('brief', proj.brief);
     }
 
+    // The project's own Brief-screen fields (Brief Spine v2), never the ones the film open before it left behind. A
+    // project saved before they existed has none, which reads as "not given" and changes nothing about how it runs;
+    // a newer one gets back the ones its AI Understanding was made from. A resumed draft's saved context, restored
+    // below, still wins. The brand audience falls back to the project's business profile.
+    {
+      const madeFrom = proj.aiUnderstanding || proj.stages?.aiUnderstanding || proj.creativeDNA?.aiUnderstanding || (draft && draft.guided && draft.guided.aiUnderstanding) || null;
+      const own = pickBriefInputs(madeFrom && madeFrom.source_inputs);
+      delete own.videoAudience; // "Who should watch it?" is targetAudience, restored with the project's context
+      if (!own.brandAudience && projBusiness) own.brandAudience = projBusiness.targetAudience || '';
+      setUserContext((prev) => ({ ...prev, ...own }));
+    }
+
     // The project's own Settings-screen choices (what its AI Understanding was made from), not whatever the film
     // open before it left behind: otherwise a finished project reopens at another duration or size and its
     // approval reads as outdated with nothing edited. A resumed draft's saved context, restored below, still wins.
@@ -2599,6 +2618,7 @@ export default function App() {
       businessType: resolvedType,
       town: onboardingData.town || '',
       targetAudience: onboardingData.targetAudience || '',
+      brandAudience: onboardingData.targetAudience || '',
       websiteUrl: onboardingData.websiteUrl || prev.websiteUrl,
       brandTone: onboardingData.brandTone || prev.brandTone,
       brandLogo: onboardingData.brandLogo || onboardingData.logo || prev.brandLogo,
@@ -3088,6 +3108,7 @@ export default function App() {
           contact: userContext.contact || '',
           offer: userContext.offer || '',
           targetAudience: userContext.targetAudience || '',
+          briefInputs: pickBriefInputs(userContext),
           productName: userContext.specialty || '',
           scriptMode: userContext.scriptMode === 'roman' ? 'roman' : 'devanagari',
           research: researchData || null,
@@ -3169,6 +3190,7 @@ export default function App() {
             productionSettings: getCurrentProductionSettings(),
             creativeGuardrails: userContext.creativeGuardrails || null,
             eventContext: hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null,
+            briefInputs: pickBriefInputs(userContext),
           }),
         }).catch((err) => {
           console.warn('[AIUnderstanding] backend save warning:', err);
@@ -3240,6 +3262,7 @@ export default function App() {
       eventContext: hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null,
       briefJson: aiUnderstanding?.brief_json || null,
       aiUnderstanding: aiUnderstanding && aiUnderstanding.approval_status === 'approved' ? aiUnderstanding : null,
+      briefInputs: pickBriefInputs(userContext),
     };
   };
 
@@ -4444,6 +4467,9 @@ export default function App() {
           videoLogo: userContext.videoLogo,
           creativeGuardrails: userContext.creativeGuardrails || null,
           eventContext: hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null,
+          // "Who should watch it?" and the other Brief Spine v2 fields belong to this film
+          targetAudience: userContext.targetAudience || '',
+          ...pickBriefInputs(userContext),
         },
         stages: {
           directionsList: directionsList || [],
@@ -5118,7 +5144,18 @@ export default function App() {
           offer: '',
           creativeGuardrails: null,
           eventContext: null,
+          // Brief Spine v2: this film's own answers start blank; the brand-level ones carry over to the next film of
+          // the same business only (a business switch or a cleared brand starts them from that business's profile)
+          videoObjective: '',
+          notes: '',
+          emotion: '',
+          userIdea: '',
+          ...(business || clearBrand ? {
+            ...pickBriefInputs({}),
+            brandAudience: clearBrand ? '' : (prev.brandAudience || ''),
+          } : {}),
         };
+        delete next.videoAudience;
         try {
           localStorage.setItem('clevertize_user_context', JSON.stringify(clearBrand ? {} : brand));
         } catch (err) {
@@ -5404,7 +5441,7 @@ export default function App() {
     const eventCtx = hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null;
     const understandingIsCurrent = Boolean(
       aiUnderstanding &&
-      understandingApprovalState(aiUnderstanding, cleanBrief, userContext.creativeGuardrails, prodSettings, eventCtx).status === 'approved'
+      understandingApprovalState(aiUnderstanding, cleanBrief, userContext.creativeGuardrails, prodSettings, eventCtx, pickBriefInputs(userContext)).status === 'approved'
     );
 
     setCreativeDNA((prev) => ({
@@ -6148,6 +6185,9 @@ export default function App() {
             <div style={{ maxWidth: 860, margin: '24px auto 0', width: '100%', padding: '0 20px 80px' }}>
               <Screen02Brief
                 userContext={userContext}
+                // "What should this video do for you?" is required for a new film; a project whose AI Understanding was made
+                // before the question existed carries on without it
+                requireObjective={!aiUnderstanding || Boolean(aiUnderstanding.source_inputs && aiUnderstanding.source_inputs.videoObjective)}
                 updateUserContext={updateUserContext}
                 handleFileUpload={handleFileUpload}
                 onOpenScriptModal={() => setIsScriptModalOpen(true)}
@@ -6159,7 +6199,7 @@ export default function App() {
                 onContinue={async () => {
                   const cleanBrief = userContext.brief || userContext.specialty || userContext.offer || '';
                   if (!cleanBrief.trim()) {
-                    setValidationError('Please tell us what you want this video to say.');
+                    setValidationError('Please tell us what you need a video of.');
                     return;
                   }
                   setValidationError('');
@@ -6580,6 +6620,9 @@ export default function App() {
         {studioStage === 'brief' && (
           <Screen02Brief
             userContext={userContext}
+            // "What should this video do for you?" is required for a new film; a project whose AI Understanding was made
+            // before the question existed carries on without it
+            requireObjective={!aiUnderstanding || Boolean(aiUnderstanding.source_inputs && aiUnderstanding.source_inputs.videoObjective)}
             updateUserContext={updateUserContext}
             handleFileUpload={handleFileUpload}
             onOpenScriptModal={() => setIsScriptModalOpen(true)}
@@ -6591,7 +6634,7 @@ export default function App() {
             onContinue={async () => {
               const cleanBrief = userContext.brief || userContext.specialty || userContext.offer || '';
               if (!cleanBrief.trim()) {
-                setValidationError('Please tell us what you want this video to say.');
+                setValidationError('Please tell us what you need a video of.');
                 return;
               }
               setValidationError('');
@@ -6674,7 +6717,8 @@ export default function App() {
                 cleanBrief,
                 userContext.creativeGuardrails,
                 prodSettings,
-                hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null
+                hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null,
+                pickBriefInputs(userContext)
               );
               scheduleDraftSave(true);
 
@@ -6719,7 +6763,8 @@ export default function App() {
                 userContext.brief || userContext.specialty || userContext.offer || '',
                 userContext.creativeGuardrails,
                 getCurrentProductionSettings(),
-                hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null
+                hasActiveClientEventContext(userContext.eventContext) ? userContext.eventContext : null,
+                pickBriefInputs(userContext)
               );
               const serverSaysOutdated = understandingNotice?.kind === 'outdated';
               return {

@@ -3,6 +3,7 @@
  * Maintains stable instruction IDs, clean version increments, and stale checks.
  */
 import { normalizeCreativeStyle } from './creativeStyle.js';
+import { pickBriefInputs, briefInputsSignature } from './briefInputs.js';
 
 export const EMPTY_CREATIVE_GUARDRAILS = {
   dos: [],
@@ -195,7 +196,7 @@ function eventSignatureClient(raw) {
  * edits counts: brief text, Do's and Don'ts content, the Settings screen's choices, an uploaded logo, the occasion.
  * Never a version counter, a date or the stored status label. Mirrors engine/understandingSpine.js.
  */
-export function explainUnderstandingOutdatedClient(understanding, currentBrief, currentGuardrails, currentSettings = null, currentEventContext = undefined) {
+export function explainUnderstandingOutdatedClient(understanding, currentBrief, currentGuardrails, currentSettings = null, currentEventContext = undefined, currentInputs = undefined) {
   const reasons = [];
   if (!understanding) return reasons;
   const storedBrief = String(understanding.source_brief || '').trim();
@@ -229,11 +230,20 @@ export function explainUnderstandingOutdatedClient(understanding, currentBrief, 
     const cur = eventSignatureClient(currentEventContext);
     if (stored !== cur) reasons.push({ part: 'event', stored: understanding.source_event || null, current: currentEventContext || null });
   }
+
+  // The Brief Spine v2 fields. An understanding made before they existed reads as made from none of them (the brand
+  // audience aside: it is prefilled from the business profile), so an old project left as it is stays current.
+  if (currentInputs !== undefined && currentInputs !== null) {
+    const changed = understanding.source_inputs && typeof understanding.source_inputs === 'object'
+      ? briefInputsSignature(understanding.source_inputs) !== briefInputsSignature(currentInputs)
+      : briefInputsSignature({ ...pickBriefInputs(currentInputs), brandAudience: '', videoAudience: '', targetAudience: '' }) !== briefInputsSignature({});
+    if (changed) reasons.push({ part: 'inputs', stored: understanding.source_inputs || null, current: pickBriefInputs(currentInputs) });
+  }
   return reasons;
 }
 
-export function isUnderstandingOutdatedClient(understanding, currentBrief, currentGuardrails, currentSettings = null, currentEventContext = undefined) {
-  return explainUnderstandingOutdatedClient(understanding, currentBrief, currentGuardrails, currentSettings, currentEventContext).length > 0;
+export function isUnderstandingOutdatedClient(understanding, currentBrief, currentGuardrails, currentSettings = null, currentEventContext = undefined, currentInputs = undefined) {
+  return explainUnderstandingOutdatedClient(understanding, currentBrief, currentGuardrails, currentSettings, currentEventContext, currentInputs).length > 0;
 }
 
 const SETTING_NAMES = { language: 'language', creativeStyle: 'creative style', dimension: 'video size', duration: 'duration', hasLogo: 'logo' };
@@ -245,6 +255,7 @@ export function describeOutdatedReasons(reasons = []) {
     if (r.part === 'brief') bits.push('your brief');
     else if (r.part === 'guardrails') bits.push("your Do's and Don'ts");
     else if (r.part === 'event') bits.push('the occasion');
+    else if (r.part === 'inputs') bits.push('your brief details');
     else if (r.part === 'settings.hasLogo') bits.push(r.current ? 'a logo was added' : 'the logo was removed');
     else if (String(r.part).startsWith('settings.')) bits.push(`${SETTING_NAMES[r.part.slice(9)] || r.part.slice(9)} (${r.stored} → ${r.current})`);
     else if (r.part === 'settings') bits.push('your settings');
@@ -258,9 +269,9 @@ export function describeOutdatedReasons(reasons = []) {
  * when the user approved this version (a stored "outdated" whose inputs match again counts, as on the server's
  * reconcileApproval), otherwise 'pending'.
  */
-export function understandingApprovalState(understanding, currentBrief, currentGuardrails, currentSettings = null, currentEventContext = undefined) {
+export function understandingApprovalState(understanding, currentBrief, currentGuardrails, currentSettings = null, currentEventContext = undefined, currentInputs = undefined) {
   if (!understanding) return { status: 'pending', reasons: [] };
-  const reasons = explainUnderstandingOutdatedClient(understanding, currentBrief, currentGuardrails, currentSettings, currentEventContext);
+  const reasons = explainUnderstandingOutdatedClient(understanding, currentBrief, currentGuardrails, currentSettings, currentEventContext, currentInputs);
   if (reasons.length) return { status: 'outdated', reasons };
   const s = understanding.approval_status;
   const approved = s === 'approved' || s === 'auto_approved' || (s === 'outdated' && Boolean(understanding.approved_at));

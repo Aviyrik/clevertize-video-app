@@ -42,22 +42,32 @@ const spineContracts = require("./engine/spines/contracts");
 // brief_basis records which version of the polished brief it was built from, so an edit at the checkpoint
 // makes the Brief Spine rebuild it (B-M9) before the Creative Spine reads it.
 const BRIEF_BASIS_FIELDS = ["business_understanding", "campaign_objective", "target_audience", "core_communication", "occasion_context", "creative_guardrails", "creative_opportunity", "assumptions"];
+// Brief Spine v2: the funnel stage + KPI confirmed at Checkpoint 1, and the new Brief-screen fields the understanding
+// was made from. Counted only when the understanding has them, so a project made before them keeps its basis (and
+// its brief.json) instead of rebuilding on reopen.
+const BRIEF_BASIS_V2_FIELDS = ["objective_stage", "primary_kpi", "source_inputs_hash"];
 function briefBasis(u) {
   const core = {};
   for (const k of BRIEF_BASIS_FIELDS) core[k] = u ? u[k] : null;
+  for (const k of BRIEF_BASIS_V2_FIELDS) if (u && u[k] !== undefined) core[k] = u[k];
   return crypto.createHash("sha1").update(JSON.stringify(core)).digest("hex").slice(0, 16);
 }
 function polishedView(u) {
   if (!u) return null;
   const view = {};
-  for (const k of [...BRIEF_BASIS_FIELDS, "missing_information"]) if (u[k] !== undefined) view[k] = u[k];
+  for (const k of [...BRIEF_BASIS_FIELDS, "missing_information", "objective_stage", "primary_kpi"]) if (u[k] !== undefined) view[k] = u[k];
   return view;
 }
 
 // Brief Spine: the dashboard's fields + the polished brief + Do's and Don'ts + occasion → brief.json
 async function buildBriefJson({ form = {}, understanding = null, creativeGuardrails = null, eventContext = null }) {
+  // brief.json is built from the inputs the approved understanding was made from (B-M9), whichever request asks
+  const stored = understanding && understanding.source_inputs && typeof understanding.source_inputs === "object" ? understanding.source_inputs : null;
+  // "Who should watch it?" as the user answered it (blank stays blank: the Brief Spine infers it from the brand's
+  // audience), never the AI's own audience text that a request carries as targetAudience when the field was blank
+  const recorded = stored ? { ...stored, ...(typeof stored.videoAudience === "string" ? { targetAudience: stored.videoAudience } : {}) } : null;
   const inputs = briefSpine.buildBriefInputs({
-    form,
+    form: recorded ? { ...form, ...recorded } : form,
     understanding: polishedView(understanding),
     creativeGuardrails: guardrails.normalizeCreativeGuardrails(creativeGuardrails),
     guardrailAnalysis: (understanding && understanding.guardrail_analysis) || null,
@@ -198,6 +208,8 @@ function angleFromCard(card) {
     const first = (angle.hooks && angle.hooks[0]) || null;
     const edited = Boolean(first && line && first.line !== line);
     if (edited) first.line = line; // the owner edited the hook line on the Opening screen
+    // an opening from a version of the user's own idea (Brief step, Creative Spine Section 5b)
+    if (c.userIdea) return { angle, ideaSource: "user_submitted" };
     return { angle, ideaSource: c.recommended && !edited ? "engine" : "user_selected" };
   }
   // a custom hook typed by the owner
@@ -1157,6 +1169,8 @@ app.post("/api/creative/ai-understanding", authRequired, async (req, res) => {
       previousUnderstanding,
       creativeGuardrails: bodyGuardrails,
       eventContext: bodyEventContext,
+      targetAudience,
+      briefInputs,
     } = req.body || {};
 
     if (!brief || !String(brief).trim()) {
@@ -1212,6 +1226,9 @@ app.post("/api/creative/ai-understanding", authRequired, async (req, res) => {
       userCorrections,
       previousUnderstanding,
       creativeGuardrails: activeGuardrails,
+      // Brief Spine v2 fields (brief.md Section 1); absent from older clients and Simple Mode, which reads as none
+      targetAudience: typeof targetAudience === "string" ? targetAudience : "",
+      briefInputs: briefInputs && typeof briefInputs === "object" ? briefInputs : null,
     });
 
     // Brief Spine: the polished brief above + the dashboard's fields + Do's and Don'ts + occasion → brief.json
@@ -1263,7 +1280,7 @@ app.put("/api/creative/ai-understanding/:projectId", authRequired, async (req, r
     const { projectId } = req.params;
     // brief / productionSettings / creativeGuardrails / eventContext: what the studio shows next to this version.
     // The approval is checked against those (the saved project can lag behind an autosave) and saved with them.
-    const { understanding, approvalStatus, brief: bodyBrief, productionSettings: bodySettings, creativeGuardrails: bodyGuardrails, eventContext: bodyEvent } = req.body || {};
+    const { understanding, approvalStatus, brief: bodyBrief, productionSettings: bodySettings, creativeGuardrails: bodyGuardrails, eventContext: bodyEvent, briefInputs: bodyInputs } = req.body || {};
 
     if (!understanding || typeof understanding !== "object") {
       return res.status(400).json({ error: "Structured understanding object is required." });
@@ -1288,7 +1305,9 @@ app.put("/api/creative/ai-understanding/:projectId", authRequired, async (req, r
       const activeGuardrails = inputs.creativeGuardrails || existing.creativeGuardrails || null;
       const activeSettings = inputs.productionSettings || (existing.creativeDNA && existing.creativeDNA.productionSettings) || null;
       const activeEvent = "eventContext" in inputs ? inputs.eventContext : existing.eventContext || null;
-      const reasons = understandingSpine.explainUnderstandingOutdated(understanding, activeBrief, activeGuardrails, activeSettings, activeEvent);
+      // the Brief-screen fields, when the studio sends them (older clients don't: then they aren't compared)
+      const activeInputs = bodyInputs && typeof bodyInputs === "object" ? bodyInputs : undefined;
+      const reasons = understandingSpine.explainUnderstandingOutdated(understanding, activeBrief, activeGuardrails, activeSettings, activeEvent, activeInputs);
       if (reasons.length) {
         console.warn("[ai-understanding] approval refused, inputs changed:", JSON.stringify(reasons));
         return res.status(409).json({
@@ -1367,6 +1386,7 @@ app.post("/api/creative/directions", authRequired, async (req, res) => {
       aiUnderstanding: clientSuppliedUnderstanding,
       creativeGuardrails: bodyGuardrails,
       eventContext: bodyEventContext,
+      briefInputs: bodyBriefInputs,
     } = req.body || {};
 
     let verifiedUnderstanding = null;
@@ -1400,8 +1420,10 @@ app.post("/api/creative/directions", authRequired, async (req, res) => {
         });
         const activeEvent = eventContextUtil.hasActiveEventContext(activeEventContext) ? activeEventContext : null;
         // a stored "outdated" is re-checked against the inputs, not trusted (see reconcileApproval)
-        const current = understandingSpine.reconcileApproval(saved, currentBrief, activeGuardrails, activeSettings, activeEvent);
-        const reasons = understandingSpine.explainUnderstandingOutdated(saved, currentBrief, activeGuardrails, activeSettings, activeEvent);
+        // the Brief-screen fields, compared only when the studio sends them
+        const activeInputs = bodyBriefInputs && typeof bodyBriefInputs === "object" ? bodyBriefInputs : undefined;
+        const current = understandingSpine.reconcileApproval(saved, currentBrief, activeGuardrails, activeSettings, activeEvent, activeInputs);
+        const reasons = understandingSpine.explainUnderstandingOutdated(saved, currentBrief, activeGuardrails, activeSettings, activeEvent, activeInputs);
         if (reasons.length) {
           console.warn("[directions] understanding outdated:", JSON.stringify(reasons));
           return res.status(409).json({
@@ -1439,10 +1461,21 @@ app.post("/api/creative/directions", authRequired, async (req, res) => {
     const briefJson = await briefForStage(req);
     const regen = regenerateRequest(req.body);
     const insightInput = { brief: briefJson, ...(regen ? { steer: regen.steer, previous: regen.previous } : {}) };
-    let insight = await creativeSpine.runInsight(insightInput);
-    const dirCheck = guardrailCheck(activeGuardrails, insight.tensions.map((t) => `${t.insight.tension} ${t.everyday_example} ${t.insight.human_truth}`), "directions");
-    if (dirCheck && dirCheck.hasCriticalViolation) insight = await creativeSpine.runInsight({ ...insightInput, correction: violationText(dirCheck) });
-    const cards = creativeSpine.insightCards(insight);
+    let cards;
+    if (creativeSpine.briefIdea(briefJson)) {
+      // The user gave their own idea on the Brief step: Section 5b returns its three versions (Polished, Sharper,
+      // Bolder) as the idea cards instead of engine tensions. Regenerate passes the typed note as a constraint.
+      let expanded = await creativeSpine.runIdeaExpansion(insightInput);
+      const ideaText = (x) => x.versions.map((v) => [v.angle.name, v.angle.plot, v.insight.tension, ...v.angle.hooks.map((h) => `${h.line} ${h.visual} ${h.payoff}`)].join(" "));
+      const ideaCheck = guardrailCheck(activeGuardrails, ideaText(expanded), "directions");
+      if (ideaCheck && ideaCheck.hasCriticalViolation) expanded = await creativeSpine.runIdeaExpansion({ ...insightInput, correction: violationText(ideaCheck) });
+      cards = creativeSpine.ideaExpansionCards(expanded);
+    } else {
+      let insight = await creativeSpine.runInsight(insightInput);
+      const dirCheck = guardrailCheck(activeGuardrails, insight.tensions.map((t) => `${t.insight.tension} ${t.everyday_example} ${t.insight.human_truth}`), "directions");
+      if (dirCheck && dirCheck.hasCriticalViolation) insight = await creativeSpine.runInsight({ ...insightInput, correction: violationText(dirCheck) });
+      cards = creativeSpine.insightCards(insight);
+    }
     // new ids for new cards, so the studio never mistakes one for an old pick
     const stamp = regen ? `_r${Date.now().toString(36)}` : "";
     res.json(stamp ? cards.map((c) => ({ ...c, id: `${c.id}${stamp}` })) : cards);
@@ -1472,6 +1505,15 @@ app.post("/api/creative/hooks", authRequired, async (req, res) => {
     // ever a generated idea card; typed text is refused before anything is generated).
     const insight = ideaCardInsight(direction);
     const briefJson = await briefForStage(req);
+    // A version of the user's own idea (Section 5b) already is an angle: its two hooks are the openings, and angle
+    // generation is skipped. A version card from a brief that no longer has the idea is an old pick.
+    if (direction && direction.userIdea && direction.ideaAngle && typeof direction.ideaAngle === "object") {
+      if (!creativeSpine.briefIdea(briefJson)) {
+        throw Object.assign(new Error("This idea card came from an earlier brief. Go back to Ideas and pick a card again."), { status: 409, code: "IDEA_CARD_REQUIRED" });
+      }
+      const openings = creativeSpine.ideaVersionOpeningCards(direction, insight, spineContracts.filmFormatFromBrief(briefJson));
+      if (openings.length) return res.json(openings);
+    }
     const angleInput = { brief: briefJson, insight, framings: Array.isArray(req.body.framings) ? req.body.framings : null };
     let angles = await creativeSpine.runAngles(angleInput);
     const hookCheck = guardrailCheck(activeGuardrails, angles.angles.map((a) => [a.name, a.plot, ...a.hooks.map((h) => `${h.line} ${h.visual} ${h.payoff}`)].join(" ")), "hooks");
