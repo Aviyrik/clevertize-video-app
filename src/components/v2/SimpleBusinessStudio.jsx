@@ -45,20 +45,12 @@ import {
   Ratio,
   Clapperboard,
   MessageCircle,
+  MapPin,
 } from 'lucide-react';
+import { FILM_LANGUAGES } from '../../utils/languages.js';
 
-const POPULAR_LANGUAGES = [
-  'English',
-  'Hindi',
-  'Hinglish',
-  'Marathi',
-  'Kannada',
-  'Tamil',
-  'Telugu',
-  'Gujarati',
-  'Bengali',
-  'Punjabi',
-];
+// The same ten languages as Director Mode (Brief Spine B-M5); a film's older choice (e.g. Hinglish) still shows
+const POPULAR_LANGUAGES = FILM_LANGUAGES;
 
 // The three Creative Style options (shared with Director Mode)
 const AD_STYLES = CREATIVE_STYLE_OPTIONS;
@@ -84,6 +76,7 @@ export default function SimpleBusinessStudio({
   town = '',
   initialBrief = '',
   initialTargetAudience = '',
+  initialAudienceRegion = '', // "Which country or region are your customers in?" (Brief Spine 1a)
   initialLanguage = 'English',
   initialStyle = 'UGC / Creator-style',
   initialDuration = '20s',
@@ -140,6 +133,7 @@ export default function SimpleBusinessStudio({
   // Step 1 Form state
   const [brief, setBrief] = useState(draft.brief ?? (initialBrief || ''));
   const [targetAudience, setTargetAudience] = useState(draft.targetAudience ?? (initialTargetAudience || ''));
+  const [audienceRegion, setAudienceRegion] = useState(draft.audienceRegion ?? (initialAudienceRegion || ''));
   const [language, setLanguage] = useState(draft.language || initialLanguage || 'English');
   const [creativeStyle, setCreativeStyle] = useState(normalizeCreativeStyle(draft.creativeStyle || initialStyle));
   const [duration, setDuration] = useState(draft.duration || initialDuration || '20s');
@@ -190,10 +184,10 @@ export default function SimpleBusinessStudio({
   }, [dictatedBriefSync?.seq]);
 
   // Report this flow's state so the app can autosave it as a draft (it debounces; step changes save at once)
-  const draftState = () => ({ step, brief, targetAudience, language, creativeStyle, duration, aspectRatio, productPhoto, packages, selectedPackageId, aiUnderstanding, creativeGuardrails, guardrailDraftInputs, eventContext, briefOptionalExpanded });
+  const draftState = () => ({ step, brief, targetAudience, audienceRegion, language, creativeStyle, duration, aspectRatio, productPhoto, packages, selectedPackageId, aiUnderstanding, creativeGuardrails, guardrailDraftInputs, eventContext, briefOptionalExpanded });
   useEffect(() => {
     if (onDraftChange) onDraftChange(draftState(), { flush: false });
-  }, [step, brief, targetAudience, language, creativeStyle, duration, aspectRatio, productPhoto, packages, selectedPackageId, aiUnderstanding, creativeGuardrails, guardrailDraftInputs, eventContext, briefOptionalExpanded]);
+  }, [step, brief, targetAudience, audienceRegion, language, creativeStyle, duration, aspectRatio, productPhoto, packages, selectedPackageId, aiUnderstanding, creativeGuardrails, guardrailDraftInputs, eventContext, briefOptionalExpanded]);
 
   const handleApplyTemplate = (tpl) => {
     setBrief(tpl);
@@ -248,6 +242,7 @@ export default function SimpleBusinessStudio({
           businessType: category,
           town,
           brief: brief.trim(),
+          audienceRegion: audienceRegion.trim(),
           language,
           creativeStyle,
           brandTone,
@@ -1009,6 +1004,48 @@ export default function SimpleBusinessStudio({
                   expanded={Boolean(briefOptionalExpanded.audience)}
                   onToggleExpand={(next) => setBriefOptionalExpanded((prev) => ({ ...prev, audience: next }))}
                 />
+
+                {/* Brief Spine 1a: casting, names and the setting follow the customers' region (B-M21, S-M18) */}
+                <div
+                  data-testid="simple-audience-region"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    padding: '12px 14px',
+                    borderRadius: 'var(--cc-radius-md)',
+                    border: '1px solid var(--cc-line-2)',
+                    backgroundColor: 'var(--cc-raised)',
+                  }}
+                >
+                  <label
+                    htmlFor="simple-audience-region-input"
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'var(--cc-text-1)' }}
+                  >
+                    <MapPin size={14} aria-hidden="true" style={{ color: 'var(--cc-text-3)', flexShrink: 0 }} />
+                    Which country or region are your customers in?
+                  </label>
+                  <input
+                    id="simple-audience-region-input"
+                    type="text"
+                    value={audienceRegion}
+                    maxLength={200}
+                    onChange={(e) => setAudienceRegion(e.target.value)}
+                    placeholder="e.g. Maharashtra, India"
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 'var(--cc-radius-sm)',
+                      border: '1px solid var(--cc-line-2)',
+                      backgroundColor: 'var(--cc-surface)',
+                      color: 'var(--cc-text-1)',
+                      fontSize: 13,
+                      fontFamily: 'var(--cc-font-text)',
+                    }}
+                  />
+                  <span style={{ fontSize: 12, color: 'var(--cc-text-3)', lineHeight: 1.4 }}>
+                    Optional. Names, faces, clothes and the setting follow this region.
+                  </span>
+                </div>
 
                 <CreativeInstructionsSection
                   creativeGuardrails={creativeGuardrails}

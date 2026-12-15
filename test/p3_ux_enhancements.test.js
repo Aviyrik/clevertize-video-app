@@ -279,8 +279,11 @@ test('Brief & Settings Cognitive Load Redesign: Progressive disclosure, cleaner 
 
   // Compact Language select, 4 compact Creative Style tiles, 3 compact Video Dimensions, and segmented Video Length
   assert.ok(simpleSrc.includes('<select') && simpleSrc.includes('data-testid="simple-language-select"'));
-  for (const lang of ['English', 'Hindi', 'Hinglish', 'Marathi', 'Kannada', 'Tamil', 'Telugu', 'Gujarati', 'Bengali', 'Punjabi']) {
-    assert.ok(simpleSrc.includes(`'${lang}'`), `Simple Studio retains supported language: ${lang}`);
+  // Brief Spine B-M5: the ten film languages, shared with Director Mode
+  const langSrc = fs.readFileSync(path.join(__dirname, '../src/utils/languages.js'), 'utf8');
+  assert.ok(simpleSrc.includes("import { FILM_LANGUAGES } from '../../utils/languages.js';") && simpleSrc.includes('const POPULAR_LANGUAGES = FILM_LANGUAGES;'));
+  for (const lang of ['English', 'Hindi', 'Marathi', 'Bengali', 'Gujarati', 'Punjabi', 'Tamil', 'Telugu', 'Kannada', 'Malayalam']) {
+    assert.ok(langSrc.includes(`'${lang}'`), `Simple Studio offers: ${lang}`);
   }
   assert.ok(simpleSrc.includes('9:16 Vertical') && simpleSrc.includes('16:9 Landscape') && simpleSrc.includes('1:1 Square'));
   assert.ok(simpleSrc.includes("const SIMPLE_DURATION_OPTIONS = ['15s', '20s', '30s'];"));
@@ -390,11 +393,11 @@ test('Director Mode Compact Video Settings Redesign: dropdown language, compact 
 
   const dirSettings = guidedSrc.slice(guidedSrc.indexOf('export function Screen03Settings'), guidedSrc.indexOf('export function Screen04Idea'));
 
-  // 1. Language dropdown with all 11 supported languages including Malayalam
+  // 1. Language dropdown with the ten film languages (Brief Spine B-M5), the same list as Simple Studio
   assert.ok(dirSettings.includes('<select') && dirSettings.includes('data-testid="director-language-select"'));
-  for (const lang of ['English', 'Hindi', 'Hinglish', 'Marathi', 'Tamil', 'Telugu', 'Bengali', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi']) {
-    assert.ok(dirSettings.includes(`'${lang}'`), `Director Mode supports ${lang}`);
-  }
+  assert.ok(dirSettings.includes('const LANGUAGES = FILM_LANGUAGES;'));
+  const dirLangSrc = fs.readFileSync(path.join(__dirname, '../src/utils/languages.js'), 'utf8');
+  assert.ok(dirLangSrc.includes("export const FILM_LANGUAGES = ['English', 'Hindi', 'Marathi', 'Bengali', 'Gujarati', 'Punjabi', 'Tamil', 'Telugu', 'Kannada', 'Malayalam'];"));
 
   // 2. Video Dimension: aspect-ratio visual frames + 3 compact labels only (no platform subtitles)
   assert.ok(dirSettings.includes('data-testid="director-dimension-group"'));

@@ -58,8 +58,9 @@ const concept = {
 };
 const char = (ref, name, role) => ({ ref, name, role, age: '34', gender: 'female', skin_tone: 'wheatish', hair: 'long braid', build: 'medium', wardrobe: 'cotton salwar kameez', accessories: 'glass bangles' });
 
-function scenesFor(format, n, script) {
+function scenesFor(format, n, script, { marathi = false } = {}) {
   const hi = script === 'Devanagari';
+  const ta = script === 'Tamil';
   const visuals = [
     'Asha stands at the stove and tilts an empty oil bottle over a hot pan in the small kitchen.',
     'Asha picks up her phone from the counter and types a quick message to the shop.',
@@ -68,7 +69,10 @@ function scenesFor(format, n, script) {
     'Asha smiles at the sizzling pan and stirs the tadka slowly with a steel ladle.',
     'Asha serves dal to her family at the small table near the kitchen window.',
   ];
-  const lines = hi ? ['तेल खत्म हो गया!', 'भैया, एक बोतल भेजो।', 'लीजिए दीदी, तीस मिनट में।', 'अब तड़का पूरा होगा।', 'बस, डिनर तैयार।', 'खाना लग गया।']
+  // Marathi and Tamil films (S-M2: each language in its own script; Marathi in Devanagari)
+  const MR = ['तेल संपलं!', 'दादा, एक बाटली पाठवा.', 'घ्या ताई, तीस मिनिटांत.', 'आता फोडणी छान होईल.', 'जेवण तयार आहे.', 'चला, जेवायला बसा.'];
+  const TA = ['எண்ணெய் தீர்ந்துவிட்டது!', 'அண்ணா, ஒரு பாட்டில் அனுப்புங்க.', 'இதோ அக்கா, முப்பது நிமிடத்தில்.', 'இப்போ தாளிப்பு சரியா இருக்கும்.', 'சாப்பாடு தயார்.', 'சாப்பிடலாம் வாங்க.'];
+  const lines = ta ? TA : hi && marathi ? MR : hi ? ['तेल खत्म हो गया!', 'भैया, एक बोतल भेजो।', 'लीजिए दीदी, तीस मिनट में।', 'अब तड़का पूरा होगा।', 'बस, डिनर तैयार।', 'खाना लग गया।']
     : ['The oil just ran out!', 'Bhaiya, one bottle please.', 'Here you go, in thirty minutes.', 'Now the tadka is perfect.', 'Dinner is ready.', 'Food is served.'];
   const speakers = ['Asha', 'Asha', 'Ravi', 'Asha', 'Ravi', 'Asha'];
   const vo = hi
@@ -82,7 +86,7 @@ function scenesFor(format, n, script) {
     callout: i === 2 ? '30-minute delivery' : 'none',
     cta: i === n - 1 ? 'end card only' : 'none',
     // S-M5 (spine 2.1.0): the message she types is in-scene phone UI, spelled out word for word
-    disclaimer: 'none', ui_mockup: i === 1 ? (hi ? 'Phone screen, WhatsApp chat: "भैया, एक बोतल तेल भेजो"' : 'Phone screen, WhatsApp chat: "Bhaiya, one bottle of oil please"') : 'none', logo: 'none',
+    disclaimer: 'none', ui_mockup: i === 1 ? (ta ? 'Phone screen, WhatsApp chat: "அண்ணா, ஒரு பாட்டில் எண்ணெய் அனுப்புங்க"' : hi && marathi ? 'Phone screen, WhatsApp chat: "दादा, एक बाटली तेल पाठवा"' : hi ? 'Phone screen, WhatsApp chat: "भैया, एक बोतल तेल भेजो"' : 'Phone screen, WhatsApp chat: "Bhaiya, one bottle of oil please"') : 'none', logo: 'none',
     ambience: 'kitchen hum', sfx: 'pan sizzle', music_mood: 'Playful, plucky',
     transition_out: i === n - 1 ? 'soft dissolve – to the end card' : 'match cut – the bottle',
     edit_notes: i === 2 ? 'Must include: show the offer. Hold on the bottle.' : 'Hold 1s.',
@@ -109,7 +113,8 @@ const frameNote = (i) => ({
 function scriptAnswer(system) {
   const format = (system.match(/FILM FORMAT: (UGC|VO-led|Storytelling)/) || [])[1] || 'UGC';
   const count = Number((system.match(/exactly (\d+) scenes/) || [])[1] || 4);
-  const script = (system.match(/script (Devanagari|Latin)/) || [])[1] || 'Latin';
+  const script = (system.match(/script (Devanagari|Latin|Tamil)/) || [])[1] || 'Latin';
+  const marathi = /Language: Marathi\b/.test(system);
   // every film has exactly two characters (UGC: the creator is char_1)
   const chars = [char('char_1', 'Asha', format === 'UGC' ? 'creator, disclosed' : 'home cook'), { ...char('char_2', 'Ravi', 'shop delivery boy'), gender: 'male', age: '22' }];
   return J({
@@ -119,7 +124,7 @@ function scriptAnswer(system) {
       setting: { location: 'small home kitchen', time_of_day: 'evening', light_source: 'tube light', surfaces: 'steel counter', background_activity: 'pressure cooker hiss', brand_colour_cues: 'yellow' },
       brand_elements: { logo_placement: 'end card', supers: 'Scene 1', callouts: 'Scene 3', cta: 'end card', disclaimers: 'none', captions: 'on' },
     },
-    scenes: scenesFor(format, count, script),
+    scenes: scenesFor(format, count, script, { marathi }),
     frames: Array.from({ length: count }, (_, i) => frameNote(i)),
     header_hints: { hook_pattern: 'Everyday crisis', ending: 'The tadka sizzles', mood: 'Light humour' },
   });
@@ -144,5 +149,5 @@ function answer({ system = '' }) {
   return '{}';
 }
 // A script.json answer for a format / scene count / script, as the Script & Storyboard Spine would return it
-const scriptFor = ({ format = 'Storytelling', count = 4, script = 'Devanagari' } = {}) => scriptAnswer(`FILM FORMAT: ${format} exactly ${count} scenes script ${script}`);
+const scriptFor = ({ format = 'Storytelling', count = 4, script = 'Devanagari', language = '' } = {}) => scriptAnswer(`FILM FORMAT: ${format} exactly ${count} scenes script ${script}${language ? ` Language: ${language}` : ''}`);
 module.exports = { answer, J, brief, insight, angles, expansion, concept, scriptFor };

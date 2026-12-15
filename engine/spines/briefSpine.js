@@ -14,6 +14,7 @@ const { callClaude } = require('../claude');
 const { parseJSONBlock } = require('../parse');
 const { loadSpine } = require('./index');
 const contracts = require('./contracts');
+const languages = require('../languages');
 const briefInputsUtil = require('../briefInputs');
 
 const clean = (v) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim());
@@ -27,21 +28,11 @@ function platformsOf(platform) {
   return [name || p];
 }
 
-// B-M5 + S-M2: Hindi/Marathi (and Hinglish, as the app writes it) in Devanagari, other Indian languages in their
-// own script, Roman only when the brand voice is Roman (the app's "roman" test mode) or the language is English.
+// B-M5 + S-M2: each language in its own script (Devanagari for Hindi and Marathi, Gurmukhi for Punjabi, the rest in
+// their own); Roman only for English or the app's romanized test mode. The list and scripts live in engine/languages.js.
 function languageOf(language, scriptMode) {
   const name = clean(language) || 'English';
-  const l = name.toLowerCase();
-  let script = 'Latin';
-  if (/hindi|hinglish|marathi/.test(l)) script = scriptMode === 'roman' ? 'Latin' : 'Devanagari';
-  else if (/tamil/.test(l)) script = 'Tamil';
-  else if (/telugu/.test(l)) script = 'Telugu';
-  else if (/kannada/.test(l)) script = 'Kannada';
-  else if (/malayalam/.test(l)) script = 'Malayalam';
-  else if (/bengali|bangla/.test(l)) script = 'Bengali';
-  else if (/gujarati/.test(l)) script = 'Gujarati';
-  else if (/punjabi/.test(l)) script = 'Gurmukhi';
-  return { name, script };
+  return { name, script: languages.scriptOf(name, scriptMode) };
 }
 
 function lengthOf(duration) {

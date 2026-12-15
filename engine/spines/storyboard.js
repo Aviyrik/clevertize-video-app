@@ -26,7 +26,7 @@ function describe(obj, keys) {
 
 const CHARACTER_KEYS = ['name', 'role', 'age', 'gender', 'skin_tone', 'hair', 'build', 'wardrobe', 'accessories'];
 const PRODUCT_KEYS = ['sku', 'colour', 'packaging', 'size_in_hand', 'label_side', 'how_used'];
-const SETTING_KEYS = ['location', 'time_of_day', 'light_source', 'surfaces', 'background_activity', 'brand_colour_cues'];
+const SETTING_KEYS = ['region', 'location', 'time_of_day', 'light_source', 'surfaces', 'background_activity', 'brand_colour_cues'];
 
 /** One Context Block character, one line (Section 2), with its reference ID. */
 function characterLine(c) {

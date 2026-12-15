@@ -306,6 +306,7 @@ function runGate(parsed, f, { scriptMode = "devanagari", previous = [], approved
 // and are reported as "self-check".
 // =====================================================================================================
 const contracts = require("./spines/contracts");
+const languages = require("./languages");
 const storyboardLib = require("./spines/storyboard");
 
 const SCRIPT_BEATS = ["Hook", "Real moment", "Turn", "Payoff"];
@@ -320,8 +321,8 @@ const words = (s) => String(s || "").trim().split(/\s+/).filter(Boolean);
 const FRAME_CAUTION = /\b(clear|free|empty|kept|keep|keeps|reserved|space for|room for|leave|leaves|left open|no|not|never|without|avoid|avoids|nothing|none|production|in post|composit\w*|placed by|will be placed|will sit|overlay zones?)\b/i;
 const isNone = (s) => /^\s*(none|n\/a|-)?\s*$/i.test(String(s || ""));
 const filled = (s) => String(s || "").trim().length > 0;
-// "about 8 words (3 seconds) or fewer": one word of slack for "about"
-const MAX_LINE_WORDS = 9;
+// S-M7 / S-M17 (spine 2.3.0): "up to about 12 words in a 5-second scene": one word of slack for "about"
+const MAX_LINE_WORDS = 13;
 
 // S-M5 (spine 2.1.0): the video model may draw writing and phone/app/website screens a scene needs, spelled out word
 // for word in the scene's "UI / in-scene text" bullet (script.json ui_mockup): short, legible, in brief.language and
@@ -405,7 +406,7 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
       const who = String(d.speaker || "").trim() || "?";
       per[who] = (per[who] || 0) + 1;
       totalLines++;
-      if (words(d.line).length > MAX_LINE_WORDS) dlgProblems.push(`${S(sc, i)}: ${who}'s line has ${words(d.line).length} words — keep it to about 8 (S-M7).`);
+      if (words(d.line).length > MAX_LINE_WORDS) dlgProblems.push(`${S(sc, i)}: ${who}'s line has ${words(d.line).length} words — keep it to about 12 in a 5-second scene (S-M7).`);
     }
     for (const [who, n] of Object.entries(per)) {
       if (n > 1) dlgProblems.push(`${S(sc, i)}: ${who} has ${n} lines — max 1 line per character per scene (S-M7).`);
@@ -421,7 +422,7 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
     for (const [who, n] of Object.entries(speakerScenes)) if (n > cap) dlgProblems.push(`UGC: ${who} speaks in ${n} of ${scenes.length} scenes — at most ${cap}; the other beat is B-roll (S-M7, Section 6).`);
   }
   if (format === "Storytelling" && totalLines >= 3 && Object.keys(speakerScenes).length < 2) dlgProblems.push("Storytelling: every line comes from one character — rotate speakers across scenes (S-M7).");
-  check("dialogue", "Dialogue ≤ 1 line per character per scene, about 8 words, spread across characters (UGC/Founder: speaker in ≤ 3 scenes)", dlgProblems);
+  check("dialogue", "Dialogue ≤ 1 line per character per scene, up to about 12 words in a 5-second scene, spread across characters (UGC/Founder: speaker in ≤ 3 scenes)", dlgProblems);
 
   // Two characters, everywhere (the app's production rule): only the Context Block's two people speak or are
   // featured in a scene; anyone else in a visual is a third featured person (background activity excepted).
@@ -481,6 +482,29 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
     }
   }
   check("language", "Dialogue in brief.language and its correct script", langProblems);
+
+  // S-M2 (spine 2.3.0): the Context Block, Visual, Shot, Camera, Sound Design, Editing Notes and frame descriptions are
+  // always in English. Writing the model draws inside a scene follows brief.language (S-M5): it is quoted, so quoted
+  // words are left out, and so is the brand name, which keeps the brand's own spelling.
+  const englishProblems = [];
+  const notEnglish = (text) => {
+    const t = brandRe ? String(text || '').replace(brandRe, '') : String(text || '');
+    return Boolean(languages.englishFieldProblem(t));
+  };
+  const flat = (v) => (v && typeof v === 'object' ? Object.values(v).map(flat).join(' ') : String(v || ''));
+  scenes.forEach((sc, i) => {
+    const bad = ['visual', 'shot', 'camera', 'ambience', 'sfx', 'music_mood', 'transition_out', 'edit_notes'].filter((k) => notEnglish(sc[k]));
+    if (bad.length) englishProblems.push(`${S(sc, i)} ${bad.join(', ')} must be in English — only dialogue and VO are in ${(script.language && script.language.name) || 'the film language'} (S-M2).`);
+  });
+  const ctx = script.context_block || {};
+  for (const part of ['characters', 'product', 'setting', 'brand_elements']) {
+    if (notEnglish(flat(ctx[part]))) englishProblems.push(`Context Block ${part} must be in English (S-M2).`);
+  }
+  for (const fr of (storyboard && storyboard.frames) || []) {
+    const bad = ['frame', 'composition', 'subject', 'product', 'setting_light', 'placeholders'].filter((k) => notEnglish(fr[k]));
+    if (bad.length) englishProblems.push(`Frame ${fr.scene} ${bad.join(', ')} must be in English (S-M2).`);
+  }
+  check("english_fields", "Context Block, Visual, Shot, Camera, Sound Design, Editing Notes and frame descriptions all in English", englishProblems);
 
   // 4b. In-scene text and phone UI written out exactly; nothing asks the model to generate a logo (S-M5, Annex B).
   // A scene that shows writing or a screen gives its exact words in "UI / in-scene text", each piece in quotes:

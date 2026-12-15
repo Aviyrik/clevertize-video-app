@@ -1741,6 +1741,7 @@ app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
       aiUnderstanding: incomingUnderstanding,
       creativeGuardrails: bodyGuardrails,
       eventContext: bodyEventContext,
+      audienceRegion, // "Which country or region are your customers in?" (Brief Spine 1a); optional, never defaulted
     } = req.body || {};
     if (!businessName || !businessName.trim()) {
       return res.status(400).json({ error: "businessName is required." });
@@ -1775,7 +1776,11 @@ app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
       hasLogo: Boolean(hasLogo || brandLogo || logoDataUrl),
     });
 
-    // Simple Mode: AI Understanding executes internally on the backend and silently refreshes when brief, guardrails, event, or settings change
+    // The customers' region is Simple Studio's one Brief Spine v2 input (B-M21); trimmed, never defaulted
+    const simpleRegion = typeof audienceRegion === "string" ? audienceRegion.trim().slice(0, 200) : "";
+    const simpleInputs = { audienceRegion: simpleRegion };
+
+    // Simple Mode: AI Understanding executes internally on the backend and silently refreshes when brief, guardrails, event, settings or region change
     let internalUnderstanding = (existingProject && existingProject.aiUnderstanding) || incomingUnderstanding || null;
     const understandingIsStale = internalUnderstanding
       ? understandingSpine.isUnderstandingOutdated(
@@ -1783,7 +1788,8 @@ app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
           brief.trim(),
           activeGuardrails,
           simpleSettings,
-          hasEvent ? activeEventContext : null
+          hasEvent ? activeEventContext : null,
+          simpleInputs
         )
       : true;
 
@@ -1799,6 +1805,7 @@ app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
           settings: simpleSettings,
           eventContext: hasEvent ? activeEventContext : null,
           creativeGuardrails: activeGuardrails,
+          briefInputs: simpleInputs,
         });
         // Point 4: Use distinct internal status 'auto_approved' rather than explicit user approval 'approved'
         internalUnderstanding.approval_status = "auto_approved";
@@ -1856,6 +1863,7 @@ app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
       aiUnderstanding: internalUnderstanding,
       creativeGuardrails: activeGuardrails,
       eventContext: hasEvent ? activeEventContext : null,
+      audienceRegion: simpleRegion,
     });
     res.json({
       status: "success",
