@@ -149,12 +149,6 @@ function shapeScript(raw, { concept, brief, format, plan }) {
   s.length_s = plan.length_s;
   s.language = { ...brief.language };
   s.aspect_ratios = [...(brief.formats.aspect_ratios || ['9:16'])];
-  // S-M18: the Context Block names the audience region, so every frame description built from it carries the region
-  const region = String(brief.audience_region || '').trim();
-  if (region) {
-    const st = s.context_block.setting;
-    s.context_block.setting = st && typeof st === 'object' ? { ...st, region } : { region, location: String(st || '') };
-  }
   const beats = BEATS_BY_COUNT[plan.count];
   // Speakers and visuals name the people, not their Context Block refs ("char_1 stands at the counter"): the render
   // prompt and the voice read names, and a ref there reads as a stranger.
@@ -195,7 +189,7 @@ Run the Annex B checklist yourself before answering (S-M11).
 Return only JSON between @@JSON@@ and @@END@@:
 {"context_block": {"characters": [{"ref": "char_1", "name": "", "role": "", "age": "", "gender": "", "skin_tone": "", "hair": "", "build": "", "wardrobe": "", "accessories": ""}, {"ref": "char_2", "name": "", "role": "", "age": "", "gender": "", "skin_tone": "", "hair": "", "build": "", "wardrobe": "", "accessories": ""}],
   "product": {"ref": "", "sku": "", "colour": "", "packaging": "", "size_in_hand": "", "label_side": "", "how_used": ""},
-  "setting": {"region": "", "location": "", "time_of_day": "", "light_source": "", "surfaces": "", "background_activity": "", "brand_colour_cues": ""},
+  "setting": {"location": "", "time_of_day": "", "light_source": "", "surfaces": "", "background_activity": "", "brand_colour_cues": ""},
   "brand_elements": {"logo_placement": "", "supers": "", "callouts": "", "cta": "", "disclaimers": "", "captions": "on|off"}},
  "scenes": [{"visual": "", "shot": "wide|medium|close-up|macro", "camera": "static|slow push-in|gentle pan|handheld drift|orbit",
    "dialogue": [{"speaker": "", "line": ""}], "vo": "",
@@ -207,8 +201,7 @@ Return only JSON between @@JSON@@ and @@END@@:
 async function callScript({ call, instruction, input, maxTokens = 7000 }) {
   const spine = loadSpine('script');
   const raw = await call({
-    // S-M2 and S-M18 on every Script Spine call that reads the brief (write, rewrite a scene, import)
-    system: `${spine.text}\n\n${instruction}${input && input.BRIEF ? `\n${contracts.languageRule(input.BRIEF)}\n${contracts.regionRule(input.BRIEF)}${String(input.BRIEF.audience_region || '').trim() ? ' The Context Block setting "region" is that region.' : ''}` : ''}`,
+    system: `${spine.text}\n\n${instruction}`,
     content: Object.entries(input).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n\n'),
     maxTokens,
     thinking: false,

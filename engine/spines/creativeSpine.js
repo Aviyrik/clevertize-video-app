@@ -39,8 +39,7 @@ Do not score or change the format (C-M8: the format is chosen first — here, by
 async function runStage({ stage, instruction, input, call, maxTokens = 5000, isUsable = (p) => Boolean(p && typeof p === 'object' && Object.keys(p).length) }) {
   const spine = loadSpine('creative');
   const req = {
-    // S-M2 and B-M21 on every Creative Spine stage that reads the brief
-    system: `${spine.text}\n\n=== RUN NOW (CleverCut app) — ${stage} ===\n${instruction}${input && input.BRIEF ? `\n${contracts.languageRule(input.BRIEF)}\n${contracts.regionRule(input.BRIEF)}` : ''}`,
+    system: `${spine.text}\n\n=== RUN NOW (CleverCut app) — ${stage} ===\n${instruction}`,
     content: Object.entries(input).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n\n'),
     maxTokens,
     thinking: false,

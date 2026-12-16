@@ -6148,7 +6148,6 @@ export default function App() {
               town={userContext.town}
               initialBrief={userContext.brief}
               initialTargetAudience={userContext.targetAudience || ''}
-              initialAudienceRegion={userContext.audienceRegion || ''}
               initialLanguage={creativeDNA.language || userContext.language || 'English'}
               initialStyle={creativeDNA.creativeStyle || userContext.creativeStyle || 'UGC / Creator-style'}
               initialDuration={userContext.duration || userContext.targetDuration || '20s'}

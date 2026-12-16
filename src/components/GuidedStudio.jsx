@@ -61,7 +61,6 @@ import { videoLogoOf, profileLogoOf, toImageFile } from '../utils/videoLogo.js';
 import { isVideoLinkExpired } from '../utils/videoLink.js';
 import { useVideoSource } from '../utils/storedVideo.js';
 import { filterReachedChoices } from '../utils/choicesVisibility.js';
-import { FILM_LANGUAGES } from '../utils/languages.js';
 import VideoFormatFields from './v2/VideoFormatFields.jsx';
 import OptionalFieldDisclosure from './v2/OptionalFieldDisclosure.jsx';
 import HelpTooltip from './v2/HelpTooltip.jsx';
@@ -1487,8 +1486,11 @@ export function Screen03Settings({
   onContinue,
   onBack,
 }) {
-  // The same ten languages as Simple Studio (Brief Spine B-M5); a film's older choice (e.g. Hinglish) still shows
-  const LANGUAGES = FILM_LANGUAGES;
+  const LANGUAGES = [
+    'English', 'Hindi', 'Hinglish', 'Marathi',
+    'Tamil', 'Telugu', 'Bengali', 'Gujarati',
+    'Kannada', 'Malayalam', 'Punjabi'
+  ];
 
   const DIMENSION_OPTIONS = [
     { id: '9:16', label: '9:16 Vertical', frameWidth: 11, frameHeight: 17 },
