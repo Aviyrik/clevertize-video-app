@@ -56,7 +56,7 @@ async function chain(style, form = {}) {
 const shape = (o) => (Array.isArray(o) ? (o.length && typeof o[0] === "object" ? [shape(o[0])] : []) : o && typeof o === "object" ? Object.fromEntries(Object.keys(o).map((k) => [k, shape(o[k])])) : typeof o);
 
 test("each spine is its own versioned prompt file holding the document, and edits apply without a code change", () => {
-  for (const [name, title, owns, version] of [["brief", "CleverCut — Brief Spine", "/api/creative/ai-understanding", "1.2.0"], ["creative", "CleverCut — Creative Spine", "/api/creative/directions", "2.0.0"], ["script", "CleverCut — Script & Storyboard Spine", "/api/creative/synthesize-script", "2.3.0"]]) {
+  for (const [name, title, owns, version] of [["brief", "CleverCut — Brief Spine", "/api/creative/ai-understanding", "1.2.0"], ["creative", "CleverCut — Creative Spine", "/api/creative/directions", "2.0.0"], ["script", "CleverCut — Script & Storyboard Spine", "/api/creative/synthesize-script", "2.4.0"]]) {
     const sp = loadSpine(name);
     assert.equal(sp.version, version);
     assert.equal(sp.title, title);

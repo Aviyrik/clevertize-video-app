@@ -129,7 +129,7 @@ function scriptNotices(script, { flaggedFrames = [] } = {}) {
   if (flaggedFrames.length) {
     notices.push({
       code: 'FRAMES_FLAGGED',
-      message: `Some frame descriptions still need a look after two rewrites: ${flaggedFrames.join(' ')} Edit those frames, or change the scene and write it again.`,
+      message: `Some storyboard pictures still need a look after two rewrites. ${[...new Set(flaggedFrames.map(plainFrameNote))].join(' ')} Edit those pictures, or change the scene and write it again.`,
     });
   }
   if (script.format === 'VO-led') {
@@ -185,7 +185,7 @@ function runInstruction({ format, plan, brief, mode }) {
 FILM FORMAT: ${format} (the user's Creative Style). Section 6 rules: ${r.generation}
 Dialogue (S-M7): ${r.dialogue}${r.hasVo ? ` Total VO across all scenes: ${vo.min}–${vo.max} words. Leave "dialogue" empty in every scene.` : ' Leave "vo" empty.'}
 Length ${plan.length_s}s → exactly ${plan.count} scenes (S-M3), beats in order: ${beats.join(', ')} (Section 1).
-Language: ${brief.language.name}, script ${brief.language.script} (S-M2). Visual fields in English.
+Language: ${brief.language.name}, script ${brief.language.script} (S-M2): dialogue, VO, supers, callouts, CTA, disclaimers and in-scene writing in ${brief.language.name}; Visual, Shot, Camera, Sound Design, Editing Notes, frames and the Context Block's characters, product, setting, logo_placement and captions in English.
 TWO CHARACTERS (the app's production rule): ${contracts.TWO_CHARACTERS_RULE} context_block.characters has exactly two entries, "char_1" and "char_2"${format === 'UGC' ? ' (in UGC the creator is char_1)' : ''}. Only they speak${r.hasVo ? ' (the VO is off-screen and is not a character)' : ''}, and every visual and frame shows only them.
 Context Block: each character has "ref" ("char_1", "char_2"); the product "ref" is "${productRef}". Give the product's colour, packaging and label side. Refs are for the Context Block: speakers and visuals use each character's name.
 Fill every on-screen element with its text or "none". Each "must include" from BRIEF.dos_donts that applies to the script is placed in a scene and noted in that scene's edit_notes as "Must include: <rule>" (S-M13).
@@ -275,6 +275,7 @@ const PLAIN_PROBLEMS = {
   dialogue: 'Some spoken lines were too long, or one person had too many lines.',
   two_characters: 'The story kept bringing in a third person — every film has exactly two people.',
   language: 'Some lines weren’t in the language you chose.',
+  english_fields: 'Some descriptions of what the camera sees came back in your film’s language. Those are always written in English, only what viewers hear and read follows the language you chose.',
   sound: 'Some scenes were missing their sound notes.',
   transitions: 'Some scenes didn’t lead smoothly into the next one.',
   edit_notes: 'Some editing notes weren’t written the right way.',
@@ -286,10 +287,50 @@ const PLAIN_PROBLEMS = {
   frames: 'Some storyboard pictures weren’t described clearly enough.',
   dos_donts: 'One of your do’s and don’ts wasn’t followed.',
 };
+// The frame check covers several kinds of problem; each gets its own plain sentence rather than one catch-all.
+const FRAME_PROBLEMS = [
+  [/asks for a logo/, 'asked for your logo inside the scene. The logo is added afterwards, on top of the film'],
+  [/caption or headline/, 'asked for words laid over the picture. Those are added afterwards'],
+  [/screen or writing without its exact words/, 'showed a screen or sign without its exact words written out'],
+  [/product isn't described exactly/, 'didn’t describe the product exactly'],
+  [/isn't described exactly as in the Context Block/, 'didn’t describe one of the two people the same way as the other pictures'],
+  [/third person|hands that belong to neither/, 'brought in a third person. Every film has exactly two people'],
+  [/breaks safety/, 'showed something that isn’t allowed in an ad'],
+];
+function framePhrase(detail) {
+  const hit = FRAME_PROBLEMS.find(([re]) => re.test(String(detail)));
+  return hit ? hit[1] : '';
+}
+// Checks that cover several kinds of problem say which kind failed; anything else gets the check's own sentence.
+const DETAIL_PROBLEMS = {
+  frames: FRAME_PROBLEMS.map(([re, phrase]) => [re, `A storyboard picture ${phrase}.`]),
+  in_scene_text: [
+    [/asks the model to draw a logo/, 'A phone screen or sign in a scene asked for your logo. The logo is added afterwards, on top of the film.'],
+    [/too long to read/, 'Some writing inside a scene (a sign, note or phone screen) was too long to read in time.'],
+    [/isn't in the brief's offer or proof points/, 'A sign or screen in a scene showed a price or figure that isn’t in your brief.'],
+    [/ is not in /, 'Some writing inside a scene (a sign, note or phone screen) wasn’t in the language you chose.'],
+  ],
+};
 function plainProblems(gate) {
-  const ids = [...new Set((gate.checks || []).filter((ch) => ch.status === 'fail').map((ch) => ch.id))];
-  const list = ids.map((id) => PLAIN_PROBLEMS[id]).filter(Boolean);
-  return list.length ? list : ['Some parts of the script didn’t pass our checks.'];
+  const list = [];
+  for (const ch of (gate.checks || []).filter((c) => c.status === 'fail')) {
+    const kinds = DETAIL_PROBLEMS[ch.id];
+    const details = ch.details || [];
+    if (kinds && details.length) {
+      for (const d of details) {
+        const hit = kinds.find(([re]) => re.test(String(d)));
+        list.push(hit ? hit[1] : PLAIN_PROBLEMS[ch.id]);
+      }
+    } else if (PLAIN_PROBLEMS[ch.id]) list.push(PLAIN_PROBLEMS[ch.id]);
+  }
+  const unique = [...new Set(list)];
+  return unique.length ? unique : ['Some parts of the script didn’t pass our checks.'];
+}
+/** A flagged frame, said plainly: "Picture 2 asked for your logo …" (no rule codes). */
+function plainFrameNote(detail) {
+  const n = (String(detail).match(/^Frame (\d+)/) || [])[1];
+  const phrase = framePhrase(detail) || 'wasn’t described clearly enough';
+  return n ? `Picture ${n} ${phrase}.` : `A storyboard picture ${phrase}.`;
 }
 const GATE_FAILED_MESSAGE = 'We couldn’t get this script right after three tries. Nothing is lost — your brief, idea and opening are all saved. Press “Retry Script Generation” to write it again, or “Back to Hook” to choose a different opening and we’ll write a new script from it.';
 
@@ -490,4 +531,4 @@ function importHeader(b, format, hints, plan) {
   };
 }
 
-module.exports = { writeScript, rewriteScene, importScript, buildHeader, headerText, renderScene, productionFields, scriptNotices, contextBlockText, boardFor, plainProblems, PLAIN_PROBLEMS, GATE_FAILED_MESSAGE, BEATS_BY_COUNT, MAX_PASSES, SCRIPT_BEATS };
+module.exports = { writeScript, rewriteScene, importScript, buildHeader, headerText, renderScene, productionFields, scriptNotices, contextBlockText, boardFor, plainProblems, plainFrameNote, PLAIN_PROBLEMS, GATE_FAILED_MESSAGE, BEATS_BY_COUNT, MAX_PASSES, SCRIPT_BEATS };

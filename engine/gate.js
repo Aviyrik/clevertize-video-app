@@ -315,7 +315,7 @@ const TESTIMONIAL = /\b(real customer|genuine review|customer review|testimonial
 const NAMED_TRACK = /\b(song|track)\s*[:"“]|"[^"]+"\s+by\s+[A-Z]|\bby (arijit|a\.?\s*r\.?\s*rahman|badshah|diljit)\b/i;
 const FLAT_CUT = /^(hard\s+|flat\s+|straight\s+|plain\s+)?cut\.?$/i;
 const SUPPORTED_SCRIPTS = { Devanagari: /[ऀ-ॿ]/, Tamil: /[஀-௿]/, Telugu: /[ఀ-౿]/, Kannada: /[ಀ-೿]/, Malayalam: /[ഀ-ൿ]/, Bengali: /[ঀ-৿]/, Gujarati: /[઀-૿]/, Gurmukhi: /[਀-੿]/ };
-const words = (s) => String(s || "").trim().split(/\s+/).filter(Boolean);
+const words = (s) => String(s || "").trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
 // a frame sentence about keeping space clear, or about what to avoid, isn't asking for that thing
 // …and neither is a note on what Production adds later ("the callout will be placed by Production", "composited in post")
 const FRAME_CAUTION = /\b(clear|free|empty|kept|keep|keeps|reserved|space for|room for|leave|leaves|left open|no|not|never|without|avoid|avoids|nothing|none|production|in post|composit\w*|placed by|will be placed|will sit|overlay zones?)\b/i;
@@ -483,28 +483,41 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
   }
   check("language", "Dialogue in brief.language and its correct script", langProblems);
 
-  // S-M2 (spine 2.3.0): the Context Block, Visual, Shot, Camera, Sound Design, Editing Notes and frame descriptions are
-  // always in English. Writing the model draws inside a scene follows brief.language (S-M5): it is quoted, so quoted
-  // words are left out, and so is the brand name, which keeps the brand's own spelling.
+  // S-M2 (spine 2.4.0): what the crew reads is always in English — Visual, Shot, Camera, Sound Design, Editing Notes,
+  // the frame descriptions and the Context Block's characters, product and setting. What the viewer reads or hears
+  // follows brief.language: dialogue, VO, supers, callouts, the CTA, disclaimers and writing inside a scene (S-M5). That
+  // writing is quoted, so quoted words are left out, and so is the brand name, which keeps the brand's own spelling.
   const englishProblems = [];
   const notEnglish = (text) => {
     const t = brandRe ? String(text || '').replace(brandRe, '') : String(text || '');
     return Boolean(languages.englishFieldProblem(t));
   };
   const flat = (v) => (v && typeof v === 'object' ? Object.values(v).map(flat).join(' ') : String(v || ''));
+  // the words to fix, so the repair pass knows what to rewrite (a writer told only "not English" can miss a prop name)
+  const filmLanguage = (script.language && script.language.name) || 'the film language';
+  const which = (...texts) => {
+    const bits = [...new Set(texts.flatMap((t) => languages.nonEnglishWords(brandRe ? String(t || '').replace(brandRe, '') : t)))];
+    return bits.length ? `: ${bits.slice(0, 4).map((b) => `"${b}"`).join(', ')} — write ${bits.length > 1 ? 'these' : 'it'} in English` : '';
+  };
+  const crewRule = `the crew's notes are always English; only what the viewer reads or hears is in ${filmLanguage} (S-M2)`;
   scenes.forEach((sc, i) => {
     const bad = ['visual', 'shot', 'camera', 'ambience', 'sfx', 'music_mood', 'transition_out', 'edit_notes'].filter((k) => notEnglish(sc[k]));
-    if (bad.length) englishProblems.push(`${S(sc, i)} ${bad.join(', ')} must be in English — only dialogue and VO are in ${(script.language && script.language.name) || 'the film language'} (S-M2).`);
+    if (bad.length) englishProblems.push(`${S(sc, i)} ${bad.join(', ')} must be in English${which(...bad.map((k) => sc[k]))}. ${crewRule[0].toUpperCase()}${crewRule.slice(1)}.`);
   });
   const ctx = script.context_block || {};
-  for (const part of ['characters', 'product', 'setting', 'brand_elements']) {
-    if (notEnglish(flat(ctx[part]))) englishProblems.push(`Context Block ${part} must be in English (S-M2).`);
+  for (const part of ['characters', 'product', 'setting']) {
+    if (notEnglish(flat(ctx[part]))) englishProblems.push(`Context Block ${part} must be in English${which(flat(ctx[part]))} (S-M2).`);
   }
+  // In brand elements only the crew's notes are English: where the logo sits and whether captions are on. The supers,
+  // callouts, CTA and disclaimers hold the words the viewer reads, in brief.language.
+  const brandElements = ctx.brand_elements || {};
+  const crewNotes = ['logo_placement', 'captions'].filter((k) => notEnglish(flat(brandElements[k])));
+  if (crewNotes.length) englishProblems.push(`Context Block brand_elements ${crewNotes.join(' and ')} must be in English (S-M2).`);
   for (const fr of (storyboard && storyboard.frames) || []) {
     const bad = ['frame', 'composition', 'subject', 'product', 'setting_light', 'placeholders'].filter((k) => notEnglish(fr[k]));
-    if (bad.length) englishProblems.push(`Frame ${fr.scene} ${bad.join(', ')} must be in English (S-M2).`);
+    if (bad.length) englishProblems.push(`Frame ${fr.scene} ${bad.join(', ')} must be in English${which(...bad.map((k) => fr[k]))} (S-M2).`);
   }
-  check("english_fields", "Context Block, Visual, Shot, Camera, Sound Design, Editing Notes and frame descriptions all in English", englishProblems);
+  check("english_fields", "Visual, Shot, Camera, Sound Design, Editing Notes, frame descriptions and the Context Block's characters, product, setting, logo placement and captions all in English", englishProblems);
 
   // 4b. In-scene text and phone UI written out exactly; nothing asks the model to generate a logo (S-M5, Annex B).
   // A scene that shows writing or a screen gives its exact words in "UI / in-scene text", each piece in quotes:
