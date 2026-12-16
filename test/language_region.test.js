@@ -200,9 +200,7 @@ test("Director Mode gate (S-M2): Visual fields, the Context Block and frames in 
   const ok = gateScript();
   assert.equal(ok.checks.find((c) => c.id === "english_fields").status, "pass", "Hindi dialogue, English visuals, Hindi phone screen in quotes");
   const bad = gateScript({ mutate: (s) => { s.scenes[0].visual = "आशा गरम कढ़ाई पर खाली बोतल झुकाती है।"; } });
-  assert.ok(bad.failures.some((f) => f.startsWith('Scene 1 visual must be in English: "आशा गरम कढ़ाई पर खाली बोतल झुकाती है।" — write it in English. The crew\'s notes are always English; only what the viewer reads or hears is in Hindi (S-M2).')), bad.failures.join(" | "));
-  const prop = gateScript({ mutate: (s) => { s.scenes[0].visual = "Asha lifts an empty steel हळद डबी from the shelf."; } });
-  assert.ok(prop.failures.some((f) => f.includes('Scene 1 visual must be in English: "हळद डबी" — write it in English')), "the repair is told which words");
+  assert.ok(bad.failures.some((f) => /Scene 1 visual must be in English — only dialogue and VO are in Hindi \(S-M2\)/.test(f)));
   const ctx = gateScript({ mutate: (s) => { s.context_block.setting.location = "छोटी रसोई"; } });
   assert.ok(ctx.failures.some((f) => /Context Block setting must be in English/.test(f)));
   assert.ok(ctx.failures.some((f) => /^Frame 1 setting_light must be in English/.test(f)), "the frame descriptions are checked too");
@@ -230,7 +228,7 @@ test("Director Mode: the region reaches the Creative and Script Spine prompts, t
   assert.deepEqual(brief.language, { name: "Marathi", script: "Devanagari" }, "brief.json language.script");
   const ins = await creativeSpine.runInsight({ brief }, { call });
   assert.ok(String(requests[requests.length - 1].system).includes("AUDIENCE REGION (B-M21, S-M18): Maharashtra, India."), "the Creative Spine is told the region");
-  assert.ok(String(requests[requests.length - 1].system).includes("LANGUAGE (S-M2): everything the viewer reads or hears is in Marathi, Devanagari script"));
+  assert.ok(String(requests[requests.length - 1].system).includes("LANGUAGE (S-M2): only spoken words (dialogue, VO, spoken hook lines) are in Marathi, Devanagari script"));
   const an = await creativeSpine.runAngles({ brief, insight: ins.tensions[0].insight }, { call });
   const co = await creativeSpine.runConcept({ brief, insight: ins.tensions[0].insight, angle: an.angles[0], angles: an.angles }, { call });
   const out = await scriptSpine.writeScript({ concept: co.concept, brief: C.briefForScript(brief) }, { call });
@@ -261,80 +259,4 @@ test("S-M7: up to about 12 words a line in a 5-second scene, in the gate and the
   for (const f of ["UGC", "Storytelling"]) assert.ok(C.FORMAT_RULES[f].dialogue.includes("up to about 12 words in a 5-second scene"), f);
   const g = gateScript({ language: "English", script: "Latin", mutate: (s) => { s.scenes[0].dialogue[0].line = "One two three four five six seven eight nine ten eleven twelve"; } });
   assert.ok(!g.failures.some((f) => /keep it to about 12/.test(f)));
-});
-
-// Script Spine 2.4.0, S-M2: two kinds of text. What the viewer reads or hears (dialogue, VO, supers, callouts, CTA,
-// disclaimers, in-scene writing) is in brief.language; what the crew reads is English. In the Context Block's brand
-// elements, logo_placement and captions are crew notes, while supers, callouts, cta and disclaimers are viewer text.
-test("S-M2 2.4.0: brand elements' on-screen text follows the film language; logo placement and captions stay English", () => {
-  const PA = { logo_placement: "end card, bottom right", supers: 'Scene 1: "ਅੱਧੀ ਕੀਮਤ"', callouts: "Scene 3: ਕ੍ਰਿਸਮਸ ਤੇ 50% ਛੋਟ", cta: "ਅੱਜ ਹੀ ਆਓ", disclaimers: "ਸ਼ਰਤਾਂ ਲਾਗੂ", captions: "on" };
-  const ok = gateScript({ mutate: (s) => { s.context_block.brand_elements = { ...PA }; } });
-  assert.equal(ok.checks.find((c) => c.id === "english_fields").status, "pass", "supers, callouts, CTA and disclaimers may be in the film's script");
-  const logo = gateScript({ mutate: (s) => { s.context_block.brand_elements = { ...PA, logo_placement: "ਅੰਤ ਵਿੱਚ, ਹੇਠਾਂ ਸੱਜੇ" }; } });
-  assert.ok(logo.failures.some((f) => /Context Block brand_elements logo_placement must be in English/.test(f)), "the logo placement note is still checked");
-  const captions = gateScript({ mutate: (s) => { s.context_block.brand_elements = { ...PA, captions: "ਚਾਲੂ" }; } });
-  assert.ok(captions.failures.some((f) => /brand_elements captions must be in English/.test(f)), "and the captions note");
-  const people = gateScript({ mutate: (s) => { s.context_block.brand_elements = { ...PA }; s.context_block.characters[0].wardrobe = "ਸਲਵਾਰ ਕਮੀਜ਼"; } });
-  assert.ok(people.failures.some((f) => /Context Block characters must be in English/.test(f)), "the characters, product and setting stay English");
-});
-
-test("S-M2 2.4.0: the prompts put supers, callouts, CTA and disclaimers in the film language, crew notes in English", () => {
-  const rule = C.languageRule({ language: { name: "Punjabi", script: "Gurmukhi" } });
-  assert.ok(rule.includes("everything the viewer reads or hears is in Punjabi, Gurmukhi script"));
-  assert.ok(/supers, callouts, the CTA, disclaimers/.test(rule), "on-screen text is the viewer's");
-  assert.ok(rule.includes("logo_placement and captions are English notes; the supers, callouts, cta and disclaimers text is in Punjabi"));
-  assert.ok(rule.includes("the Context Block's characters, product and setting"), "the crew's text is English");
-  assert.equal(C.languageRule({ language: { name: "English", script: "Latin" } }), "LANGUAGE (S-M2): English throughout.");
-  assert.ok(fs.readFileSync(path.join(ROOT, "engine/spines/script.md"), "utf8").includes("version: 2.4.0"));
-});
-
-test("the message a user sees names the kind of problem that failed, with no rule codes", () => {
-  const gate = { checks: [
-    { id: "english_fields", status: "fail", details: ["Context Block characters must be in English (S-M2)."] },
-    { id: "frames", status: "fail", details: ["Frame 2 asks for a logo inside the frame — Production adds the logo (S-M5).", "Frame 3 shows a screen or writing without its exact words — spell them out in the scene's \"UI / in-scene text\" (S-M5)."] },
-    { id: "dialogue", status: "pass", details: [] },
-  ] };
-  const said = scriptSpine.plainProblems(gate);
-  assert.deepEqual(said, [
-    scriptSpine.PLAIN_PROBLEMS.english_fields,
-    "A storyboard picture asked for your logo inside the scene. The logo is added afterwards, on top of the film.",
-    "A storyboard picture showed a screen or sign without its exact words written out.",
-  ]);
-  assert.ok(!said.includes(scriptSpine.PLAIN_PROBLEMS.frames), "not the catch-all for a logo or language problem");
-  for (const s of said) assert.ok(!/S-M\d|B-M\d|Annex|Production adds|Claude|Anthropic|Magnific/i.test(s), s);
-  // a frame problem the list doesn't name still gets the general sentence
-  assert.deepEqual(scriptSpine.plainProblems({ checks: [{ id: "frames", status: "fail", details: ["Frame 1 has no composition — foreground, middle, background and where the subject sits."] }] }), [scriptSpine.PLAIN_PROBLEMS.frames]);
-  // flagged frames (shown, not blocking) are said plainly too
-  const [notice] = scriptSpine.scriptNotices({ format: "UGC" }, { flaggedFrames: gate.checks[1].details });
-  assert.ok(notice.message.includes("Picture 2 asked for your logo inside the scene.") && notice.message.includes("Picture 3 showed a screen or sign"));
-  assert.ok(!/S-M\d|\(S-|Production adds/.test(notice.message), notice.message);
-});
-
-test("crew notes may quote the viewer's words in single quotes; an emoji or a separator isn't a word", () => {
-  // Editing Notes and frame compositions name the super they place, in the film's language: quoted, so not checked
-  const quoted = gateScript({ mutate: (s) => { s.scenes[2].edit_notes = "Super lands on the first word. Must include: 'ਅਸਲ ਕੀਮਤ ਨਾਲ' on screen."; } });
-  assert.equal(quoted.checks.find((c) => c.id === "english_fields").status, "pass");
-  const unquoted = gateScript({ mutate: (s) => { s.scenes[2].edit_notes = "Super lands on ਅਸਲ ਕੀਮਤ ਨਾਲ."; } });
-  assert.ok(unquoted.failures.some((f) => /Scene 3 edit_notes must be in English/.test(f)), "unquoted, it is still the crew's note in the wrong language");
-  assert.equal(languages.withoutQuoted("Simran's box and Ravi's apron"), "Simran's box and Ravi's apron", "apostrophes aren't quotes");
-  // supers: up to 6 words, and the emoji and "|" between parts don't count
-  const six = gateScript({ mutate: (s) => { s.scenes[0].super = "ਕਿਸੇ ਨੂੰ ਨਾ ਦੱਸੀਂ 👀 | 50% OFF"; } });
-  assert.ok(!six.failures.some((f) => /Scene 1 super is longer than 6 words/.test(f)));
-  const eight = gateScript({ mutate: (s) => { s.scenes[0].super = "ਕਿਸੇ ਨੂੰ ਨਾ ਦੱਸੀਂ 👀 | Kanti Sweets | 50% OFF"; } });
-  assert.ok(eight.failures.some((f) => /Scene 1 super is longer than 6 words/.test(f)));
-});
-
-test("a phone screen that asks for a logo is said as a logo problem, not as missing words", () => {
-  const gate = { checks: [{ id: "in_scene_text", status: "fail", details: [
-    "Scene 2 asks the model to draw a logo — Production adds the logo (S-M5).",
-    "Scene 3 in-scene text \"ਹੁਣੇ ਆਓ\" is not in Marathi (Devanagari).",
-  ] }] };
-  const said = scriptSpine.plainProblems(gate);
-  assert.deepEqual(said, [
-    "A phone screen or sign in a scene asked for your logo. The logo is added afterwards, on top of the film.",
-    "Some writing inside a scene (a sign, note or phone screen) wasn’t in the language you chose.",
-  ]);
-  assert.ok(!said.includes(scriptSpine.PLAIN_PROBLEMS.in_scene_text));
-  const words = scriptSpine.plainProblems({ checks: [{ id: "in_scene_text", status: "fail", details: ["Scene 2 shows a screen or writing — give its exact words in \"UI / in-scene text\", each piece in quotes (S-M5)."] }] });
-  assert.deepEqual(words, [scriptSpine.PLAIN_PROBLEMS.in_scene_text], "missing words keep their own sentence");
 });

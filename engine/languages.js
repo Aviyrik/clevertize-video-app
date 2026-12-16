@@ -39,10 +39,7 @@ function scriptOf(language, scriptMode) {
 
 /** Text with anything in quotes taken out: the words a scene shows on a sign or screen (S-M5). */
 function withoutQuoted(text) {
-  return String(text || '')
-    .replace(/"[^"]*"|“[^”]*”|‘[^’]*’|«[^»]*»/g, ' ')
-    // straight single quotes ('ਅਸਲ ਕੀਮਤ ਨਾਲ'), but not an apostrophe inside a word (Simran's, don't)
-    .replace(/(^|[^\p{L}\p{M}\p{N}])'[^'\n]+'(?![\p{L}\p{M}\p{N}])/gu, '$1 ');
+  return String(text || '').replace(/"[^"]*"|“[^”]*”|‘[^’]*’|«[^»]*»/g, ' ');
 }
 
 /** Problems with one spoken line (dialogue, VO, the spoken CTA) for the film's script — the same rule the Script Spine gate applies. */
@@ -59,14 +56,9 @@ function spokenLineProblem(line, script, { brand = '' } = {}) {
 }
 
 /** Problem with a field that must be in English: any Indian script outside quoted on-screen writing (S-M2). */
-/** The unquoted runs of Indic writing in a crew note, so a repair can be told exactly which words to put in English. */
-function nonEnglishWords(text) {
-  return withoutQuoted(text).match(/[ऀ-ൿ]+(?:[\s,]+[ऀ-ൿ]+)*/g) || [];
-}
-
 function englishFieldProblem(text, { allowQuoted = true } = {}) {
   const t = allowQuoted ? withoutQuoted(text) : String(text || '');
   return INDIC.test(t) ? 'is not in English' : '';
 }
 
-module.exports = { FILM_LANGUAGES, SCRIPT_RANGES, scriptOf, withoutQuoted, spokenLineProblem, englishFieldProblem, nonEnglishWords };
+module.exports = { FILM_LANGUAGES, SCRIPT_RANGES, scriptOf, withoutQuoted, spokenLineProblem, englishFieldProblem };

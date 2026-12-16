@@ -399,14 +399,14 @@ function voWordRange(lengthS) {
   return { min: Math.round((40 / 20) * len), max: Math.round((50 / 20) * len) };
 }
 
-// S-M2 (Script Spine 2.4.0): everything the viewer reads or hears is in the film's language and its script; everything
-// the crew reads is in English. In the Context Block's brand elements, logo placement and captions are crew notes.
+// S-M2 (Script Spine 2.3.0): only the spoken words are in the film's language and its script; everything else the
+// engine writes is in English, except writing the model draws inside a scene (S-M5), which follows the film's language.
 function languageRule(brief) {
   const lang = (brief && brief.language) || {};
   const name = String(lang.name || 'English');
   const script = String(lang.script || 'Latin');
   if (script === 'Latin' && /^english$/i.test(name)) return 'LANGUAGE (S-M2): English throughout.';
-  return `LANGUAGE (S-M2): everything the viewer reads or hears is in ${name}, ${script} script${script === 'Latin' ? '' : ', including everyday English words written as they are spoken'}: dialogue, VO, spoken hook lines, supers, callouts, the CTA, disclaimers, and writing the camera sees inside a scene (a sign, a phone or app screen, packaging copy; S-M5). Everything the crew reads is in English: names and summaries of ideas and angles, the script header, Visual fields, Shot and Camera, Sound Design, Editing Notes, frame descriptions, and the Context Block's characters, product and setting. In the Context Block's brand_elements, logo_placement and captions are English notes; the supers, callouts, cta and disclaimers text is in ${name}. The brand name keeps the brand's own spelling.`;
+  return `LANGUAGE (S-M2): only spoken words (dialogue, VO, spoken hook lines) are in ${name}, ${script} script${script === 'Latin' ? '' : ', including everyday English words written as they are spoken'}. Everything else is in English: names and summaries of ideas and angles, the script header, the Context Block, Visual fields, Shot and Camera, Sound Design, Editing Notes and frame descriptions. Writing the camera sees inside a scene (a sign, a phone or app screen, packaging copy; S-M5) follows ${name}.`;
 }
 
 // B-M21 / S-M18: the audience's region drives casting and the world, never India by default. Live research is off, so
