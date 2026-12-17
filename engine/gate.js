@@ -320,8 +320,9 @@ const words = (s) => String(s || "").trim().split(/\s+/).filter(Boolean);
 const FRAME_CAUTION = /\b(clear|free|empty|kept|keep|keeps|reserved|space for|room for|leave|leaves|left open|no|not|never|without|avoid|avoids|nothing|none|production|in post|composit\w*|placed by|will be placed|will sit|overlay zones?)\b/i;
 const isNone = (s) => /^\s*(none|n\/a|-)?\s*$/i.test(String(s || ""));
 const filled = (s) => String(s || "").trim().length > 0;
-// "about 8 words (3 seconds) or fewer": one word of slack for "about"
-const MAX_LINE_WORDS = 9;
+// S-M7 and S-M17: "up to about 12 words in a 5-second scene" (every scene is 5 seconds); one word of slack for "about".
+// Annex B still says "about 8 words"; the spine's own rule settles the conflict: the lower-numbered rule wins (Section 0).
+const MAX_LINE_WORDS = 13;
 
 // S-M5 (spine 2.1.0): the video model may draw writing and phone/app/website screens a scene needs, spelled out word
 // for word in the scene's "UI / in-scene text" bullet (script.json ui_mockup): short, legible, in brief.language and
@@ -405,7 +406,7 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
       const who = String(d.speaker || "").trim() || "?";
       per[who] = (per[who] || 0) + 1;
       totalLines++;
-      if (words(d.line).length > MAX_LINE_WORDS) dlgProblems.push(`${S(sc, i)}: ${who}'s line has ${words(d.line).length} words — keep it to about 8 (S-M7).`);
+      if (words(d.line).length > MAX_LINE_WORDS) dlgProblems.push(`${S(sc, i)}: ${who}'s line has ${words(d.line).length} words — keep it to about 12 in a 5-second scene (S-M7).`);
     }
     for (const [who, n] of Object.entries(per)) {
       if (n > 1) dlgProblems.push(`${S(sc, i)}: ${who} has ${n} lines — max 1 line per character per scene (S-M7).`);
@@ -421,7 +422,7 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
     for (const [who, n] of Object.entries(speakerScenes)) if (n > cap) dlgProblems.push(`UGC: ${who} speaks in ${n} of ${scenes.length} scenes — at most ${cap}; the other beat is B-roll (S-M7, Section 6).`);
   }
   if (format === "Storytelling" && totalLines >= 3 && Object.keys(speakerScenes).length < 2) dlgProblems.push("Storytelling: every line comes from one character — rotate speakers across scenes (S-M7).");
-  check("dialogue", "Dialogue ≤ 1 line per character per scene, about 8 words, spread across characters (UGC/Founder: speaker in ≤ 3 scenes)", dlgProblems);
+  check("dialogue", "Dialogue ≤ 1 line per character per scene, up to about 12 words in a 5-second scene, spread across characters (UGC/Founder: speaker in ≤ 3 scenes)", dlgProblems);
 
   // Two characters, everywhere (the app's production rule): only the Context Block's two people speak or are
   // featured in a scene; anyone else in a visual is a third featured person (background activity excepted).

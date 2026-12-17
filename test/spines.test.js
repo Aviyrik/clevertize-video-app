@@ -170,7 +170,8 @@ test("Annex B gate enforces S-M7 per format", () => {
   };
   assert.ok(make("Storytelling", () => {}).passed);
   assert.ok(make("Storytelling", (s) => { s.scenes[0].dialogue.push({ speaker: "Asha", line: "And again." }); }).failures.some((f) => /max 1 line per character per scene/.test(f)));
-  assert.ok(make("Storytelling", (s) => { s.scenes[0].dialogue[0].line = "This line is far too long for a three second line ok"; }).failures.some((f) => /keep it to about 8/.test(f)));
+  assert.ok(make("Storytelling", (s) => { s.scenes[0].dialogue[0].line = "This line is far too long for a five second scene even with the extra room ok"; }).failures.some((f) => /keep it to about 12 in a 5-second scene \(S-M7\)/.test(f)));
+  assert.ok(!make("Storytelling", (s) => { s.scenes[0].dialogue[0].line = "Twelve words fit in a five second scene, as the spine says"; }).failures.some((f) => /keep it to about 12/.test(f)), "S-M7: up to about 12 words in a 5-second scene");
   assert.ok(make("Storytelling", (s) => { s.scenes.forEach((x) => { x.dialogue = [{ speaker: "Asha", line: "Hi there." }]; }); }).failures.some((f) => /rotate speakers/.test(f)));
   assert.ok(make("UGC", (s) => { s.scenes.forEach((x) => { x.dialogue = [{ speaker: "Asha", line: "Hi there." }]; }); }).failures.some((f) => /at most 3/.test(f)));
   assert.ok(make("VO-led", () => {}).failures.some((f) => /people act but don't speak/.test(f)));
@@ -595,4 +596,14 @@ test("API: an edit to the polished brief at Checkpoint 1 makes the Brief Spine r
   assert.ok(requests.some((r) => /You are running the Brief Spine above/.test(r.system) && JSON.stringify(r.messages || r.content).includes("Edited at the checkpoint")), "brief.json rebuilt from the edited polished brief");
   const saved = (await db.getProjectById(projId, userId)).aiUnderstanding;
   assert.ok(saved.brief_json && saved.brief_basis, "the rebuilt brief.json is saved on the project");
+});
+
+test("S-M7: the gate and the writer's format rules allow what the spine says, up to about 12 words in a 5-second scene", () => {
+  const { MAX_LINE_WORDS } = require("../engine/gate");
+  const spine = fs.readFileSync(path.join(__dirname, "..", "engine", "spines", "script.md"), "utf8");
+  // the rule the gate follows is the one the spine writes (Annex B's "about 8 words" loses to S-M7, the lower-numbered rule)
+  assert.ok(/S-M7 – Dialogue\.[^\n]*up to about 12 words in a 5-second scene/.test(spine), "script.md S-M7 still says about 12 words");
+  assert.equal(MAX_LINE_WORDS, 13, "about 12, with one word of slack");
+  for (const f of ["UGC", "Storytelling"]) assert.ok(C.FORMAT_RULES[f].dialogue.includes("up to about 12 words in a 5-second scene (S-M7)"), f);
+  assert.ok(!C.FORMAT_RULES.UGC.dialogue.includes("about 8"), "the writer is no longer told 8 words");
 });
