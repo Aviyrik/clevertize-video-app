@@ -208,16 +208,32 @@ test("Annex B gate enforces S-M7 per format", () => {
   assert.ok(make("Storytelling", (s) => { s.context_block.characters = s.context_block.characters.slice(0, 1); }).failures.some((f) => /1 character — every film has exactly two/.test(f)));
   // found live: a UGC writer made the second character "voice on phone … not seen on screen"
   assert.ok(make("Storytelling", (s) => { s.context_block.characters[1].wardrobe = "Not seen on screen — voice only"; }).failures.some((f) => /character 2 \(Ravi\) is never seen — both characters appear on screen/.test(f)));
-  // S-M5 (spine 2.1.0): writing and phone/app screens may be generated, spelled out word for word in "UI / in-scene text"
+  // S-M5 (Script Spine 3.0.0): no baked-in text. A phone, app or website screen is the one thing drawn, described
+  // exactly in "Screen / UI asset"; any other writing inside the picture is a hard stop, rewritten as a Super or Callout
   const phoneVisual = "Asha looks at her phone as the order screen lights up on the steel counter.";
-  assert.ok(make("Storytelling", (s) => { s.scenes[0].visual = phoneVisual; }).failures.some((f) => /Scene 1 shows a screen or writing — give its exact words in "UI \/ in-scene text"/.test(f)), "a screen with no words given fails");
+  assert.ok(make("Storytelling", (s) => { s.scenes[0].visual = phoneVisual; }).failures.some((f) => /Scene 1 shows a phone, app or website screen — say exactly what it shows in "Screen \/ UI asset"/.test(f)), "a screen with no words given fails");
   const spelled = make("Storytelling", (s) => { s.scenes[0].visual = phoneVisual; s.scenes[0].ui_mockup = 'Phone order screen: "Order placed" / "Arriving in 30 min"'; });
   assert.ok(spelled.passed, spelled.failures.join(" | "));
-  assert.ok(make("Storytelling", (s) => { s.scenes[0].ui_mockup = 'Shop sign: "Fresh oil, fresh atta, fresh dal, every single evening, right here in Palasia, open till late"'; }).failures.some((f) => /too long to read in a 5-second scene/.test(f)));
-  assert.ok(make("Storytelling", (s) => { s.scenes[0].ui_mockup = 'Poster: "Flat 50% off today"'; }).failures.some((f) => /shows "50%", which isn't in the brief's offer or proof points/.test(f)), "a figure the brief doesn't back");
-  assert.ok(make("Storytelling", (s) => { s.scenes[0].ui_mockup = 'Phone screen: "तेल खत्म"'; }).failures.some((f) => /in-scene text "तेल खत्म" is not in English/.test(f)), "in the brief's language");
-  assert.ok(make("Storytelling", (s) => { s.scenes[0].ui_mockup = "Phone screen showing the order"; }).failures.some((f) => /doesn't give the exact words/.test(f)), "vague in-scene text");
-  assert.ok(make("Storytelling", (s) => { s.scenes[0].ui_mockup = 'The brand logo glowing on the shop sign: "Sharma Store"'; }).failures.some((f) => /asks the model to draw a logo/.test(f)), "logos stay banned");
+  for (const [visual, cue] of [
+    ["Asha stands at the counter. A shop sign above her reads 'Fresh atta daily'.", "shop sign"],
+    ["Asha pins a handwritten note to the fridge door.", "handwritten"],
+    ["The cake on the table has 'Happy New Year' written in icing.", "written in icing"],
+    ["A chalkboard by the door lists today's sweets in white chalk.", "chalkboard"],
+  ]) {
+    const writing = make("Storytelling", (s) => { s.scenes[0].visual = visual; }).failures;
+    assert.ok(writing.some((f) => f.startsWith(`Scene 1 asks for writing inside the picture ("${cue}")`) && /Super or Callout, which Production adds \(S-M5\)/.test(f)), `${visual} → ${writing.join(" | ")}`);
+  }
+  const keepsOut = make("Storytelling", (s) => { s.scenes[0].visual = "Asha stands at the steel counter with the oil bottle in hand; no signage and no posters on the wall behind her."; });
+  assert.ok(!keepsOut.failures.some((f) => /asks for writing/.test(f)), "a sentence that keeps writing out isn't asking for it");
+  const packaging = make("Storytelling", (s) => { s.scenes[0].visual = "Asha turns the oil bottle so the brand name written on the label faces the camera."; });
+  assert.ok(!packaging.failures.some((f) => /asks for writing/.test(f)), "the product's own packaging isn't judged here (an open question)");
+  assert.ok(make("Storytelling", (s) => { s.scenes[0].ui_mockup = 'Shop sign: "Fresh oil, fresh atta"'; }).failures.some((f) => /"Screen \/ UI asset" isn't a phone, app or website screen/.test(f)), "a sign isn't a screen");
+  assert.ok(make("Storytelling", (s) => { s.scenes[0].ui_mockup = 'Phone screen, WhatsApp chat: "Fresh oil, fresh atta, fresh dal, every single evening, right here in Palasia, open till late"'; }).failures.some((f) => /too long — keep the screen simple: 12 words at most per piece \(S-M5\)/.test(f)));
+  assert.ok(make("Storytelling", (s) => { s.scenes[0].ui_mockup = 'Phone screen, order page: "Flat 50% off today"'; }).failures.some((f) => /shows "50%", which isn't in the brief's offer or proof points/.test(f)), "a figure the brief doesn't back");
+  // 3.0.0 doesn't set the screen's language: it is true to the brand's real product
+  assert.ok(!make("Storytelling", (s) => { s.scenes[0].ui_mockup = 'Phone screen: "तेल खत्म"'; }).failures.some((f) => /तेल खत्म/.test(f)), "screen text isn't forced into the film's language");
+  assert.ok(make("Storytelling", (s) => { s.scenes[0].ui_mockup = "Phone screen showing the order"; }).failures.some((f) => /doesn't say exactly what the screen shows/.test(f)), "a vague screen");
+  assert.ok(make("Storytelling", (s) => { s.scenes[0].ui_mockup = 'Phone screen with the brand logo at the top: "Sharma Store"'; }).failures.some((f) => /asks the model to draw a logo/.test(f)), "logos stay banned");
   assert.ok(make("Storytelling", (s) => { s.scenes[0].visual = "Asha tilts the empty bottle over the pan while a caption appears across the bottom of the frame."; }).failures.some((f) => /asks for a caption or headline over the picture/.test(f)), "supers and captions stay Production's");
 
   // Don'ts: the user's own are word-checked; the Brief Spine's brand/category sentences are the writer's self-check
@@ -253,16 +269,20 @@ test("Section 3 scenes still feed the unchanged render path (visual, camera, dia
   assert.deepEqual(dialogueOf(text).lines, [{ speaker: "Asha", text: "तेल खत्म!" }]);
   const gen = sceneForGeneration(text, {});
   assert.ok(!gen.includes("OIL RAN OUT") && !gen.includes("30-minute delivery") && !gen.includes("Transition out"), "on-screen elements are rendered by Production, never sent to the video model");
-  // S-M5 (spine 2.1.0): in-scene writing and phone UI the AI draws reach the video model word for word
+  // S-M5: a phone, app or website screen the AI draws reaches the video model word for word
   const withUi = scriptSpine.renderScene({ ...sc, ui_mockup: 'Phone screen, WhatsApp chat: "Bhaiya, one bottle of oil please"' });
-  assert.match(withUi, /• UI \/ in-scene text: Phone screen, WhatsApp chat: "Bhaiya, one bottle of oil please"/);
-  assert.match(withUi, /On-screen elements \(supers, callouts, CTA, disclaimer and logo rendered by Production; in-scene writing and phone UI may be AI-generated\):/);
+  assert.match(withUi, /• Screen \/ UI asset: Phone screen, WhatsApp chat: "Bhaiya, one bottle of oil please"/);
+  assert.match(withUi, /On-screen elements \(rendered by Production, never generated; a phone, app or website screen may be AI-generated\):/);
   const genUi = sceneForGeneration(withUi, {});
-  assert.ok(genUi.includes('IN-SCENE TEXT — render exactly these words') && genUi.includes('"Bhaiya, one bottle of oil please"') && !genUi.includes("OIL RAN OUT"));
+  assert.ok(genUi.includes('SCREEN / UI ASSET — render exactly what this phone, app or website screen shows') && genUi.includes('"Bhaiya, one bottle of oil please"') && !genUi.includes("OIL RAN OUT"));
+  // a script saved before Script Spine 3.0.0 says "UI / in-scene text": it still reaches the video model
+  const saved = withUi.replace("• Screen / UI asset:", "• UI / in-scene text:");
+  assert.equal(require("../engine/parse").inSceneTextOf(saved), 'Phone screen, WhatsApp chat: "Bhaiya, one bottle of oil please"');
+  assert.ok(sceneForGeneration(saved, {}).includes('"Bhaiya, one bottle of oil please"'));
   const { compileShotSpecification, compileShotPrompt } = require("../engine/compiler");
   const spec = compileShotSpecification({ scenes: [withUi], setting: "kitchen", character1: "Asha", character2: "Ravi" }, { aspectRatio: "9:16" });
   assert.equal(spec.shots[0].inSceneText, 'Phone screen, WhatsApp chat: "Bhaiya, one bottle of oil please"');
-  assert.match(compileShotPrompt(spec.shots[0], spec.staticWorld, { shotCount: 4, sceneIndex: 1 }), /IN-SCENE TEXT \(render exactly these words[^)]*\): Phone screen, WhatsApp chat: "Bhaiya, one bottle of oil please"/);
+  assert.match(compileShotPrompt(spec.shots[0], spec.staticWorld, { shotCount: 4, sceneIndex: 1 }), /SCREEN \/ UI ASSET \(render exactly what this phone, app or website screen shows[^)]*\): Phone screen, WhatsApp chat: "Bhaiya, one bottle of oil please"/);
 });
 
 test("storyboard: one written frame description per scene (Section 4), no images; text locks feed production", async () => {
@@ -282,7 +302,7 @@ test("storyboard: one written frame description per scene (Section 4), no images
   assert.ok(sb.locks.product.includes("golden"));
   assert.ok(typeof storyboard.registerStoryboardImageProvider === "undefined", "the image provider seam is gone");
 
-  // the frame check runs on the descriptions (spine 2.1.0): in-scene writing is spelled out word for word, logos never
+  // the frame check runs on the descriptions (S-M5): a screen is described exactly, other writing and logos never
   assert.ok(sb.frames[1].composition.includes(`${storyboard.IN_SCENE_MARK} ${out.script.scenes[1].ui_mockup}`), "the frame carries the scene's in-scene text word for word");
   const header = { brand: "a", objective: "a", platform_format: "a", film_format: "a", angle: "a", lens: "a", hook: "a", ending: "a", mood: "a", moment: "a", language: "a" };
   const hiBrief = C.briefForScript({ ...answers.brief, language: { name: "Hindi", script: "Devanagari" } });
@@ -293,10 +313,16 @@ test("storyboard: one written frame description per scene (Section 4), no images
   vague.scenes[2].ui_mockup = "none";
   const vagueBoard = JSON.parse(JSON.stringify(sb));
   vagueBoard.frames[2].composition = "Ravi holds up his phone; the screen shows the order confirmation for the viewer to read.";
-  assert.ok(runScriptGate(vague, { header, brief: hiBrief, storyboard: vagueBoard }).failures.some((f) => /Frame 3 shows a screen or writing without its exact words/.test(f)));
+  assert.ok(runScriptGate(vague, { header, brief: hiBrief, storyboard: vagueBoard }).failures.some((f) => /Frame 3 shows a screen without saying exactly what it shows — spell it out in the scene's "Screen \/ UI asset"/.test(f)));
   const logo = JSON.parse(JSON.stringify(sb));
   logo.frames[0].composition = "Asha stands centre-frame at the stove; the shop logo is printed across the wall behind her.";
   assert.ok(runScriptGate(out.script, { header, brief: hiBrief, storyboard: logo }).failures.some((f) => /Frame 1 asks for a logo inside the frame/.test(f)));
+  const poster = JSON.parse(JSON.stringify(sb));
+  poster.frames[0].composition = "Asha stands centre-frame at the stove; a poster on the wall behind her announces the sale.";
+  assert.ok(runScriptGate(out.script, { header, brief: hiBrief, storyboard: poster }).failures.some((f) => f.startsWith('Frame 1 asks for writing inside the picture ("poster")')));
+  // a frame saved before 3.0.0 carries the old mark: the screen copy still stays out of the frame text sent to the video model
+  const old = { ...sb.frames[1], composition: `Asha holds up her phone. ${storyboard.LEGACY_IN_SCENE_MARK} Phone screen: "Order placed"` };
+  assert.ok(!storyboard.framePromptText(old).includes("Order placed") && storyboard.ownComposition(old) === "Asha holds up her phone. ");
 });
 
 test("render prompts: every scene exactly 5s, the same static world in each, the frame description, no generated logo outro", () => {

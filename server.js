@@ -1981,8 +1981,9 @@ app.post("/api/run", authRequired, async (req, res) => {
           fullVisual: parts.visual || sh.fullVisual,
           cameraMovement: (parts.camera && parts.camera !== "smooth subtle push-in") ? parts.camera : (sh.cameraMovement || parts.camera),
           dialogue: parts.dialogue !== "None" ? parts.dialogue : (sh.dialogue || "None"),
-          // in-scene writing / phone UI from the scene as it stands now (an edit to that bullet takes effect)
-          inSceneText: /UI\s*\/\s*in-scene text:/i.test(currentSceneText) ? inSceneTextOf(currentSceneText) : (sh.inSceneText || ""),
+          // the Screen / UI asset from the scene as it stands now (an edit to that bullet takes effect; scripts saved
+          // before Script Spine 3.0.0 call it "UI / in-scene text")
+          inSceneText: /(Screen\s*\/\s*UI asset|UI\s*\/\s*in-scene text):/i.test(currentSceneText) ? inSceneTextOf(currentSceneText) : (sh.inSceneText || ""),
         };
 
         return compileShotPrompt(updatedShot, effectiveStaticWorld, {
