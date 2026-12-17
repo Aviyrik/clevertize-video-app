@@ -162,7 +162,7 @@ function compileShotPrompt(shot, staticWorld, options = {}) {
 
   // The storyboard frame description for this scene (Section 4): framing, composition, who is doing what, where the
   // product is. Placeholders are left out on purpose — supers, callouts, CTA, disclaimers and the logo are rendered by
-  // Production, never generated; in-scene writing and phone UI go in through the IN-SCENE TEXT line below.
+  // Production, never generated; a phone, app or website screen goes in through the SCREEN / UI ASSET line below.
   const frameText = shot.frame ? framePromptText(shot.frame) : "";
 
   const lines = [
@@ -185,8 +185,8 @@ function compileShotPrompt(shot, staticWorld, options = {}) {
 
     frameText ? `STORYBOARD FRAME: ${frameText}` : null,
 
-    // In-scene writing and phone/app screens the scene shows (S-M5): generated, exactly as written
-    shot.inSceneText ? `IN-SCENE TEXT (render exactly these words where the scene shows them — short, legible, nothing added; no logo): ${shot.inSceneText}` : null,
+    // A phone, app or website screen the scene shows (S-M5): generated, exactly as described
+    shot.inSceneText ? `SCREEN / UI ASSET (render exactly what this phone, app or website screen shows — these words, legible, nothing added; no logo): ${shot.inSceneText}` : null,
 
     // 3. Motion (Action, Camera, Physics & Physical Interaction)
     `MOTION & ACTION (Cause → Action → Reaction): ${shot.primaryAction} ${shot.fullVisual !== shot.primaryAction ? shot.fullVisual : ""}`,

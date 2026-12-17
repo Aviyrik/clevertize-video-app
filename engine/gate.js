@@ -320,20 +320,42 @@ const words = (s) => String(s || "").trim().split(/\s+/).filter(Boolean);
 const FRAME_CAUTION = /\b(clear|free|empty|kept|keep|keeps|reserved|space for|room for|leave|leaves|left open|no|not|never|without|avoid|avoids|nothing|none|production|in post|composit\w*|placed by|will be placed|will sit|overlay zones?)\b/i;
 const isNone = (s) => /^\s*(none|n\/a|-)?\s*$/i.test(String(s || ""));
 const filled = (s) => String(s || "").trim().length > 0;
-// "about 8 words (3 seconds) or fewer": one word of slack for "about"
-const MAX_LINE_WORDS = 9;
+// S-M7 and S-M17: "up to about 12 words in a 5-second scene" (every scene is 5 seconds); one word of slack for "about".
+// Annex B still says "about 8 words"; the spine's own rule settles the conflict: the lower-numbered rule wins (Section 0).
+const MAX_LINE_WORDS = 13;
 
-// S-M5 (spine 2.1.0): the video model may draw writing and phone/app/website screens a scene needs, spelled out word
-// for word in the scene's "UI / in-scene text" bullet (script.json ui_mockup): short, legible, in brief.language and
-// consistent with brief.rtbs. Supers, callouts, CTA and disclaimers over the picture stay Production's, and logos are
-// never generated.
+// S-M5 (Script Spine 3.0.0): no baked-in text. The one exception is a phone, app or website screen: the AI may draw a
+// screen, an app view or a product interface the scene needs, described exactly in the scene's "Screen / UI asset"
+// bullet (script.json ui_mockup) and kept simple, clean and true to the brand's real product. Any other writing asked
+// for inside the picture (a sign, a board, a poster, a note, writing on a cake) is a hard stop: it is rewritten as a
+// Super or Callout, which Production renders. Supers, callouts, CTA and disclaimers stay Production's; logos are never
+// generated. (Text on the product's own packaging isn't checked here: that question is still open.)
 const OVERLAY_TEXT = /\b(caption|captions|subtitle|subtitles|title card|on-?screen text|text overlay|overlay text|lower[- ]third (super|caption|graphic|title|text|banner))\b/i;
-const WRITING_CUE = /\b(phone|app|website|web ?page|laptop|tablet|order|checkout|payment|cart)\s+(screen|page|display)\b|\bscreen\s+(shows|showing|displays|reads|lights up with)\b|\b(app (interface|screen)|chat|whatsapp|message|messages|notification|incoming call|call screen|caller id|order confirmation|signboard|signage|shop sign|sign reads|banner|poster|handwritten|note|notes|checklist|menu card|menu board|receipt|bill|invoice|price tag|placard|text reads|text says|written on)\b/i;
+const SCREEN_CUE = /\b(phone|app|website|web ?page|laptop|tablet|order|checkout|payment|cart)\s+(screen|page|display)\b|\bscreen\s+(shows|showing|displays|reads|lights up with)\b|\b(app (interface|screen|view)|chat|whatsapp|message|messages|notification|incoming call|call screen|caller id|order confirmation)\b/i;
+// writing that isn't on a screen: the boards and cakes S-M5's hard stop names, and their kin
+const WRITING_CUE = /\b(signboard|signage|shop sign|sign (reads|says)|banner (reads|says)|poster|placard|handwritten|hand-written|sticky note|note (reads|says)|chit|checklist|menu card|menu board|chalkboard|blackboard|whiteboard|notice board|receipt|invoice|price tag|(icing|frosting) (reads|says|spells)|written in (icing|frosting|chocolate)|piped (message|letters|words))\b/i;
+// "written on" / "the text reads" ask for writing too, unless the sentence is about the product's own packaging
+const WRITING_WEAK = /\b(written on|text (reads|says))\b/i;
+const PACKAGING_WORD = /\b(box|lid|pack|packet|packaging|label|jar|bottle|tin|carton|wrapper|pouch|bag)\b/i;
 const NOT_SHOWN = /\b(dark|blank|black screen|turned off|switched off|screen off|face[- ]down|unreadable|not visible|no text|nothing on|out of focus)\b/i;
-const IN_SCENE_MAX_WORDS = 12; // "short and legible": one piece of text read in a 5-second scene
-/** Does this text show writing or a screen the viewer can read? */
-const showsWriting = (text) => String(text || "").split(/(?<=[.;!?])\s+/).some((sn) => WRITING_CUE.test(sn) && !NOT_SHOWN.test(sn));
-/** The exact words given for in-scene text: each piece in quotes. */
+// a sentence that keeps writing out ("no signage", "a plain, unmarked box") isn't asking for it
+const NO_WRITING = /\b(no|not|never|without|avoid|unmarked|unlabelled|unlabeled)\b/i;
+// what the "Screen / UI asset" bullet must be about: a device or a screen
+const UI_IS_SCREEN = /\b(screens?|phone|mobile|app|apps|website|web ?page|laptop|tablet|monitor|display|chat|whatsapp|instagram|notification|interface|ui)\b/i;
+const SCREEN_MAX_WORDS = 12; // "keep it simple, clean": one piece of screen text, read in a 5-second scene
+const sentencesOf = (text) => String(text || "").split(/(?<=[.;!?])\s+/);
+/** Does this text show a phone, app or website screen the viewer can read? */
+const showsScreen = (text) => sentencesOf(text).some((sn) => SCREEN_CUE.test(sn) && !NOT_SHOWN.test(sn));
+/** The writing this text asks for inside the picture other than on a screen (a sign, a poster, a note), or "". */
+function asksForWriting(text) {
+  for (const sn of sentencesOf(text)) {
+    if (SCREEN_CUE.test(sn) || NOT_SHOWN.test(sn) || NO_WRITING.test(sn)) continue;
+    const m = sn.match(WRITING_CUE) || (!PACKAGING_WORD.test(sn) && sn.match(WRITING_WEAK));
+    if (m) return m[0];
+  }
+  return "";
+}
+/** The exact words given for a screen: each piece in quotes. */
 function quotedPieces(text) {
   const t = String(text || "");
   const out = [];
@@ -389,7 +411,7 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
   // 4. On-screen elements filled for every scene; nothing asks the model to generate text, UI or logo
   const osProblems = [];
   scenes.forEach((sc, i) => {
-    for (const k of ["super", "callout", "cta", "disclaimer", "ui_mockup", "logo"]) if (!filled(sc[k])) osProblems.push(`${S(sc, i)} on-screen element "${k === "ui_mockup" ? "UI / in-scene text" : k}" is empty — write it, or "none".`);
+    for (const k of ["super", "callout", "cta", "disclaimer", "ui_mockup", "logo"]) if (!filled(sc[k])) osProblems.push(`${S(sc, i)} on-screen element "${k === "ui_mockup" ? "Screen / UI asset" : k}" is empty — write it, or "none".`);
     if (!isNone(sc.super) && words(sc.super).length > 6) osProblems.push(`${S(sc, i)} super is longer than 6 words.`);
   });
   check("on_screen", "On-screen elements filled for every scene", osProblems);
@@ -405,7 +427,7 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
       const who = String(d.speaker || "").trim() || "?";
       per[who] = (per[who] || 0) + 1;
       totalLines++;
-      if (words(d.line).length > MAX_LINE_WORDS) dlgProblems.push(`${S(sc, i)}: ${who}'s line has ${words(d.line).length} words — keep it to about 8 (S-M7).`);
+      if (words(d.line).length > MAX_LINE_WORDS) dlgProblems.push(`${S(sc, i)}: ${who}'s line has ${words(d.line).length} words — keep it to about 12 in a 5-second scene (S-M7).`);
     }
     for (const [who, n] of Object.entries(per)) {
       if (n > 1) dlgProblems.push(`${S(sc, i)}: ${who} has ${n} lines — max 1 line per character per scene (S-M7).`);
@@ -421,7 +443,7 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
     for (const [who, n] of Object.entries(speakerScenes)) if (n > cap) dlgProblems.push(`UGC: ${who} speaks in ${n} of ${scenes.length} scenes — at most ${cap}; the other beat is B-roll (S-M7, Section 6).`);
   }
   if (format === "Storytelling" && totalLines >= 3 && Object.keys(speakerScenes).length < 2) dlgProblems.push("Storytelling: every line comes from one character — rotate speakers across scenes (S-M7).");
-  check("dialogue", "Dialogue ≤ 1 line per character per scene, about 8 words, spread across characters (UGC/Founder: speaker in ≤ 3 scenes)", dlgProblems);
+  check("dialogue", "Dialogue ≤ 1 line per character per scene, up to about 12 words in a 5-second scene, spread across characters (UGC/Founder: speaker in ≤ 3 scenes)", dlgProblems);
 
   // Two characters, everywhere (the app's production rule): only the Context Block's two people speak or are
   // featured in a scene; anyone else in a visual is a third featured person (background activity excepted).
@@ -482,32 +504,31 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
   }
   check("language", "Dialogue in brief.language and its correct script", langProblems);
 
-  // 4b. In-scene text and phone UI written out exactly; nothing asks the model to generate a logo (S-M5, Annex B).
-  // A scene that shows writing or a screen gives its exact words in "UI / in-scene text", each piece in quotes:
-  // short, legible, in brief.language, and with no figure the brief doesn't back.
+  // 4b. Nothing asks the model to generate text or a logo; screen / UI assets are described exactly (S-M5, Annex B).
+  // Writing inside the picture is only ever a phone, app or website screen. A scene that shows one says exactly what it
+  // shows in "Screen / UI asset", each piece of text on it in quotes: simple (12 words at most a piece) and with no
+  // figure the brief doesn't back (S-M10). Any other writing asked for (a sign, a poster, a note) is a hard stop: those
+  // words become a Super or Callout, which Production renders.
   const inSceneProblems = [];
   const backedText = [...((brief.rtbs || []).map((r) => `${r.claim} ${r.proof}`)), brief.mandatories && brief.mandatories.offer, brief.company && brief.company.offer].filter(Boolean).join(" ").toLowerCase().replace(/\s+/g, "");
   const FIGURE = /(?:₹|rs\.?\s?|inr\s?)\s?\d[\d,]*|\d+(?:\.\d+)?\s?%|\d+\s?(?:%\s?)?off\b/gi;
   scenes.forEach((sc, i) => {
     const ui = String(sc.ui_mockup || "");
     const pieces = isNone(ui) ? [] : quotedPieces(ui);
-    if (showsWriting(sc.visual) && !pieces.length) inSceneProblems.push(`${S(sc, i)} shows a screen or writing — give its exact words in "UI / in-scene text", each piece in quotes (S-M5).`);
-    else if (!isNone(ui) && !pieces.length) inSceneProblems.push(`${S(sc, i)} "UI / in-scene text" doesn't give the exact words — put each piece of text in quotes, or write "none" (S-M5).`);
+    const offScreen = asksForWriting(sc.visual);
+    if (offScreen) inSceneProblems.push(`${S(sc, i)} asks for writing inside the picture ("${offScreen}") — only a phone, app or website screen is drawn in the scene; put those words in the Super or Callout, which Production adds (S-M5).`);
+    if (!isNone(ui) && !UI_IS_SCREEN.test(ui)) inSceneProblems.push(`${S(sc, i)} "Screen / UI asset" isn't a phone, app or website screen — any other words inside the picture go in the Super or Callout, which Production adds (S-M5).`);
+    if (showsScreen(sc.visual) && !pieces.length) inSceneProblems.push(`${S(sc, i)} shows a phone, app or website screen — say exactly what it shows in "Screen / UI asset", each piece of text on it in quotes (S-M5).`);
+    else if (!isNone(ui) && !pieces.length) inSceneProblems.push(`${S(sc, i)} "Screen / UI asset" doesn't say exactly what the screen shows — put each piece of text on it in quotes, or write "none" (S-M5).`);
     if (/\b(logo|brand ?mark)\b/i.test(ui)) inSceneProblems.push(`${S(sc, i)} asks the model to draw a logo — Production adds the logo (S-M5).`);
     for (const p of pieces) {
-      if (words(p).length > IN_SCENE_MAX_WORDS) inSceneProblems.push(`${S(sc, i)} in-scene text "${p.slice(0, 40)}…" is too long to read in a 5-second scene — ${IN_SCENE_MAX_WORDS} words at most per piece.`);
-      const text = brandRe ? p.replace(brandRe, "") : p;
-      const letters = text.replace(/[\d\s.,:;!?%₹₹+\-–—/()'"“”‘’@#&*]/g, "");
-      if (letters) {
-        if (scriptName === "Latin" && /[ऀ-ॿ஀-ൿঀ-੿]/.test(text)) inSceneProblems.push(`${S(sc, i)} in-scene text "${p.slice(0, 40)}" is not in ${(script.language && script.language.name) || "the film's language"} (Latin script).`);
-        else if (SUPPORTED_SCRIPTS[scriptName] && !SUPPORTED_SCRIPTS[scriptName].test(text)) inSceneProblems.push(`${S(sc, i)} in-scene text "${p.slice(0, 40)}" is not in ${(script.language && script.language.name) || scriptName} (${scriptName}).`);
-      }
+      if (words(p).length > SCREEN_MAX_WORDS) inSceneProblems.push(`${S(sc, i)} screen text "${p.slice(0, 40)}…" is too long — keep the screen simple: ${SCREEN_MAX_WORDS} words at most per piece (S-M5).`);
       for (const fig of p.match(FIGURE) || []) {
-        if (!backedText.includes(fig.toLowerCase().replace(/\s+/g, ""))) inSceneProblems.push(`${S(sc, i)} in-scene text shows "${fig.trim()}", which isn't in the brief's offer or proof points (S-M10).`);
+        if (!backedText.includes(fig.toLowerCase().replace(/\s+/g, ""))) inSceneProblems.push(`${S(sc, i)} screen text shows "${fig.trim()}", which isn't in the brief's offer or proof points (S-M10).`);
       }
     }
   });
-  check("in_scene_text", "In-scene text and phone UI written out exactly; nothing asks the model to generate a logo", inSceneProblems);
+  check("in_scene_text", "Nothing asks the model to generate text or a logo; screen / UI assets are described exactly", inSceneProblems);
 
   // 7. Sound Design = ambience + SFX + music mood note; no named tracks
   const sndProblems = [];
@@ -580,7 +601,8 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
   const safety = [];
   scenes.forEach((sc, i) => {
     if (DEITY.test(sc.visual)) safety.push(`${S(sc, i)} shows deities or idols.`);
-    if (TESTIMONIAL.test(`${sc.visual} ${(sc.dialogue || []).map((d) => d.line).join(" ")} ${sc.vo}`)) safety.push(`${S(sc, i)} reads as a testimonial — acted people are acted.`);
+    // (the Screen / UI asset too: a review on a phone screen is still a testimonial)
+    if (TESTIMONIAL.test(`${sc.visual} ${(sc.dialogue || []).map((d) => d.line).join(" ")} ${sc.vo} ${isNone(sc.ui_mockup) ? "" : sc.ui_mockup}`)) safety.push(`${S(sc, i)} reads as a testimonial — acted people are acted.`);
   });
   check("safety", "No fake testimonial, no deities, no named competitors, no copied hook lines or taglines", safety);
 
@@ -595,22 +617,25 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
     // product's own packaging can carry its logo) are the real product and people, not something asked for
     const subjectNote = String(f.subject || "").split(" As in the Context Block: ")[0];
     const productNote = String(f.product || "").includes(" — ") ? String(f.product).split(" — ").slice(1).join(" — ") : "";
-    const written = [f.composition, subjectNote, productNote].join(" ");
+    // (the composition's own words: the scene's "Screen / UI asset" the app appends word for word is checked with the scene)
+    const written = [storyboardLib.ownComposition(f), subjectNote, productNote].join(" ");
     // the product is named and described exactly (shape, colour, label side)
     if (f.product !== "Not in frame." && !["colour", "packaging", "label_side"].every((k) => filled(prod[k]))) frameProblems.push(`${F}: the product isn't described exactly — the Context Block product needs colour, packaging and label side.`);
     // characters match the Context Block word for word
     // (who is in frame is read from the writer's note, as the frame builder reads it — the appended Context Block
     // lines can name the other character, e.g. "Priya's husband")
     for (const c of castOf) if (storyboardLib.mentions(subjectNote, c) && !String(f.subject).includes(storyboardLib.characterLine(c))) frameProblems.push(`${F}: ${c.name || "a character"} isn't described exactly as in the Context Block.`);
-    // No logos asked for inside the frame, and no caption or headline laid over it (Production adds those); any
-    // in-scene writing or phone UI is spelled out word for word — the frame carries the scene's "UI / in-scene text".
+    // No text or logos asked for inside the frame, and no caption or headline laid over it (Production adds those); a
+    // phone, app or website screen is described exactly — the frame carries the scene's "Screen / UI asset".
     // Sentences that keep a safe zone clear for a placeholder, or say what to avoid, aren't asking for anything.
     const asking = (text) => String(text || "").split(/(?<=[.;!?])\s+/).filter((sn) => !FRAME_CAUTION.test(sn)).join(" ");
     const asked = asking(written);
     if (/\b(logo|brand ?mark)\b[^.]{0,40}\b(on|in|across|printed|appears|visible)\b/i.test(asked)) frameProblems.push(`${F} asks for a logo inside the frame — Production adds the logo (S-M5).`);
     if (OVERLAY_TEXT.test(asked)) frameProblems.push(`${F} asks for a caption or headline over the picture — Production adds those (S-M5).`);
     const frameScene = scenes.find((sc) => Number(sc.n) === Number(f.scene)) || {};
-    if (showsWriting(asked) && !quotedPieces(isNone(frameScene.ui_mockup) ? "" : frameScene.ui_mockup).length) frameProblems.push(`${F} shows a screen or writing without its exact words — spell them out in the scene's "UI / in-scene text" (S-M5).`);
+    const frameWriting = asksForWriting(asked);
+    if (frameWriting) frameProblems.push(`${F} asks for writing inside the picture ("${frameWriting}") — only a phone, app or website screen is drawn; Production adds the other words (S-M5).`);
+    if (showsScreen(asked) && !quotedPieces(isNone(frameScene.ui_mockup) ? "" : frameScene.ui_mockup).length) frameProblems.push(`${F} shows a screen without saying exactly what it shows — spell it out in the scene's "Screen / UI asset" (S-M5).`);
     // nothing breaks safety (Do's and Don'ts are checked with the script below)
     if (DEITY.test(written) || TESTIMONIAL.test(written)) frameProblems.push(`${F} breaks safety (deities or a testimonial).`);
     // a composition is written (foreground, middle, background, where the subject sits); whether it fits the safe

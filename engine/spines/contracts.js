@@ -284,7 +284,7 @@ const FORMAT_RULES = {
     format: 'UGC',
     looks_like: 'A disclosed creator or the founder talks to camera, phone-propped framing.',
     generation: 'The speaker talks in at most 3 of the 4 beats, one short line each; the other beat is B-roll. Never a "customer" giving a review. Disclosed as an ad.',
-    dialogue: 'Each character speaks at most one line per scene, about 8 words (3 seconds) or fewer. One speaker per moment. In UGC films the speaker talks in at most 3 of the 4 scenes.',
+    dialogue: 'Each character speaks at most one line per scene, up to about 12 words in a 5-second scene (S-M7). One speaker per moment. In UGC films the speaker talks in at most 3 of the 4 scenes.',
     hasVo: false, speakerSceneCap: true,
   },
   'VO-led': {
@@ -298,7 +298,7 @@ const FORMAT_RULES = {
     format: 'Storytelling',
     looks_like: 'A small acted scene: problem, the brand solves it, a warm or witty ending.',
     generation: 'Exact Context Block. Hook in the first 3s. One short line per character per scene, rotated.',
-    dialogue: 'Each character speaks at most one line per scene, about 8 words (3 seconds) or fewer. One speaker per moment; no one talks over another. Rotate speakers across scenes.',
+    dialogue: 'Each character speaks at most one line per scene, up to about 12 words in a 5-second scene (S-M7). One speaker per moment; no one talks over another. Rotate speakers across scenes.',
     hasVo: false, speakerSceneCap: false,
   },
 };

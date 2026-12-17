@@ -49,7 +49,7 @@ function settingLine(s) {
 }
 
 // Section 3 on-screen elements Production renders → where each placeholder sits, inside the platform safe zones.
-// ("UI / in-scene text" isn't one: since spine 2.1.0 the AI generates it inside the scene — see buildFrame.)
+// ("Screen / UI asset" isn't one: a phone, app or website screen is drawn inside the scene (S-M5) — see buildFrame.)
 const PLACEHOLDERS = [
   ['super', 'Super', 'lower third, above the caption safe zone'],
   ['callout', 'Callout', 'upper third, right side'],
@@ -57,7 +57,11 @@ const PLACEHOLDERS = [
   ['disclaimer', 'Disclaimer', 'small, bottom band above the platform UI'],
   ['logo', 'Logo', 'top-right corner bug'],
 ];
-const IN_SCENE_MARK = 'In-scene text, word for word:';
+const IN_SCENE_MARK = 'Screen / UI asset, word for word:';
+// the mark frames saved before Script Spine 3.0.0 carry
+const LEGACY_IN_SCENE_MARK = 'In-scene text, word for word:';
+/** The composition as the writer wrote it, without the scene's Screen / UI asset the app appends word for word. */
+const ownComposition = (f) => String((f && f.composition) || '').split(IN_SCENE_MARK)[0].split(LEGACY_IN_SCENE_MARK)[0];
 
 /**
  * Does this text name this character (by name, or by a role word)? By default a sentence that rules people out
@@ -87,7 +91,7 @@ function buildFrame(sc, note, cb, aspectRatio) {
   return {
     scene: sc.n,
     frame: `${aspectRatio} · ${clean(sc.shot) || 'medium'} shot · ${clean(n.camera_angle) || 'eye level'} · camera: ${clean(sc.camera) || 'static'}`,
-    // S-M5 / frame check: any writing or screen in the frame is spelled out word for word (the scene's UI / in-scene text)
+    // S-M5 / frame check: a phone, app or website screen in the frame is described exactly (the scene's Screen / UI asset)
     composition: [clean(n.composition), isNone(sc.ui_mockup) ? '' : `${IN_SCENE_MARK} ${clean(sc.ui_mockup)}`].filter(Boolean).join(' '),
     subject: inFrame.length
       ? `${subjectNote || clean(sc.visual)} As in the Context Block: ${inFrame.map(characterLine).join(' | ')}.`
@@ -120,13 +124,13 @@ function buildStoryboard(script, frameNotes = [], { aspectRatio = '9:16', style 
 /**
  * The parts of a frame that go into the scene prompt sent to Magnific. Placeholders never go in, and neither does any
  * composition sentence about where a super, callout, CTA, disclaimer or logo sits: Production renders those, and
- * naming them to the video model invites it to draw them (S-M5). In-scene writing and phone UI the AI does draw go in
- * through the scene prompt's own IN-SCENE TEXT line (compiler.js), so the copy appended to the composition is left out.
+ * naming them to the video model invites it to draw them (S-M5). A phone, app or website screen the AI does draw goes in
+ * through the scene prompt's own SCREEN / UI ASSET line (compiler.js), so the copy appended to the composition is left out.
  */
 const PLACEHOLDER_TALK = /\b(super|supers|callout|callouts|cta|caption|captions|logo|placeholder|placeholders|disclaimer|overlay)\b/i;
 function framePromptText(f) {
   if (!f) return '';
-  const own = String(f.composition || '').split(IN_SCENE_MARK)[0];
+  const own = ownComposition(f);
   const composition = own.split(/(?<=[.;!?])\s+/).filter((s) => s && !PLACEHOLDER_TALK.test(s)).join(' ');
   return [
     f.frame && `Frame: ${f.frame}.`,
@@ -136,4 +140,4 @@ function framePromptText(f) {
   ].filter(Boolean).join(' ');
 }
 
-module.exports = { buildStoryboard, buildFrame, framePromptText, describe, characterLine, productLine, settingLine, mentions, PLACEHOLDERS, IN_SCENE_MARK, CHARACTER_KEYS, PRODUCT_KEYS, SETTING_KEYS };
+module.exports = { buildStoryboard, buildFrame, framePromptText, describe, characterLine, productLine, settingLine, mentions, PLACEHOLDERS, IN_SCENE_MARK, LEGACY_IN_SCENE_MARK, ownComposition, CHARACTER_KEYS, PRODUCT_KEYS, SETTING_KEYS };
