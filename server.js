@@ -2934,14 +2934,26 @@ app.get("/api/projects/:id/video", authRequired, async (req, res) => {
   }
 });
 
+// A deleted project's stored copy goes with it. Copies are always stored at videos/<userId>/<projectId>.mp4, so that
+// key is deleted whether or not it was recorded on the project (on Postgres without projects.video_storage_key copies
+// are made but never recorded), along with a recorded key in the user's folder if it differs. Only call this for a
+// project the user owned and that was just deleted. Deleting a key with nothing behind it is harmless.
+function deleteProjectVideos(userId, projectId, recordedKey = null) {
+  if (!videoStorage.isConfigured()) return;
+  const keys = new Set();
+  if (recordedKey && videoStorage.keyBelongsTo(recordedKey, userId)) keys.add(recordedKey);
+  try { keys.add(videoStorage.videoKey(userId, projectId)); } catch (_) { /* an id that can't name a stored copy */ }
+  for (const key of keys) {
+    videoStorage.deleteVideo(key).catch((e) => console.error(`[video copy] delete for ${projectId}: ${e.message}`));
+  }
+}
+
 app.delete("/api/projects/:id", authRequired, async (req, res) => {
   try {
     const owned = await db.getProjectById(req.params.id, req.user.id);
     const ok = await db.deleteProject(req.params.id, req.user.id);
     if (!ok) return res.status(404).json({ error: "Project not found." });
-    if (owned && owned.videoStorageKey && videoStorage.keyBelongsTo(owned.videoStorageKey, req.user.id)) {
-      videoStorage.deleteVideo(owned.videoStorageKey).catch((e) => console.error(`[video copy] delete for ${owned.id}: ${e.message}`));
-    }
+    deleteProjectVideos(req.user.id, req.params.id, owned && owned.videoStorageKey);
     res.json({ status: "success", message: "Project deleted." });
   } catch (err) {
     publicErrors.sendError(res, err, { area: "general" });
@@ -2972,9 +2984,7 @@ app.post("/api/projects/bulk-delete", authRequired, async (req, res) => {
       .filter((p) => cleanIds.includes(p.id) && p.videoStorageKey && videoStorage.keyBelongsTo(p.videoStorageKey, req.user.id))
       .map((p) => [p.id, p.videoStorageKey]));
     const { deletedIds, notDeletedIds } = await db.deleteProjects(cleanIds, req.user.id);
-    for (const id of deletedIds) {
-      if (storedKeys.has(id)) videoStorage.deleteVideo(storedKeys.get(id)).catch((e) => console.error(`[video copy] delete for ${id}: ${e.message}`));
-    }
+    for (const id of deletedIds) deleteProjectVideos(req.user.id, id, storedKeys.get(id));
     if (deletedIds.length === 0) {
       return res.status(404).json({
         error: "No matching projects found.",

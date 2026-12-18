@@ -1,6 +1,6 @@
 // Deleting an account removes what it leaves outside its database rows: every stored video copy (R2), whether or not
-// its key was recorded on a project, its approved script records, and feedback kept in the data folder. Nothing of
-// another account is touched.
+// its key was recorded on a project, its approved script records, and feedback kept in the data folder. Deleting a
+// project (one or in bulk) removes its stored copy the same way, recorded or not. Nothing of another account is touched.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");
@@ -120,4 +120,55 @@ test("if the storage folder can't be listed, the recorded copies are still delet
   } finally {
     r2.failList = false;
   }
+});
+
+const until = async (check, ms = 3000) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (await check()) return true; await new Promise((r) => setTimeout(r, 25)); }
+  return false;
+};
+const callAs = async (method, p, token, body) => {
+  const res = await realFetch(base + p, { method, headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return { status: res.status, body: await res.json().catch(() => ({})) };
+};
+
+test("deleting one project removes its stored copy even when the key was never recorded", async () => {
+  const dan = await db.createUser({ email: "dan-delete@example.com", password: "password123", name: "Dan" });
+  const token = await db.createSession(dan.id);
+  const p = await db.saveProject({ title: "Film", businessName: "Shop", videoUrl: "https://cdn.example.com/d.mp4" }, dan.id);
+  const key = storage.videoKey(dan.id, p.id);
+  r2.objects.add(key);
+  assert.equal((await callAs("DELETE", `/api/projects/${p.id}`, token)).status, 200);
+  assert.ok(await until(() => !r2.objects.has(key)), "the unrecorded copy is gone");
+});
+
+test("bulk delete removes each deleted project's copy, recorded or not, and never another account's", async () => {
+  const erin = await db.createUser({ email: "erin-delete@example.com", password: "password123", name: "Erin" });
+  const frank = await db.createUser({ email: "frank-delete@example.com", password: "password123", name: "Frank" });
+  const token = await db.createSession(erin.id);
+  const recorded = await db.saveProject({ title: "One", businessName: "Shop", videoUrl: "https://cdn.example.com/e1.mp4" }, erin.id);
+  const unrecorded = await db.saveProject({ title: "Two", businessName: "Shop", videoUrl: "https://cdn.example.com/e2.mp4" }, erin.id);
+  const kept = await db.saveProject({ title: "Three", businessName: "Shop", videoUrl: "https://cdn.example.com/e3.mp4" }, erin.id);
+  const theirs = await db.saveProject({ title: "Frank's", businessName: "Shop", videoUrl: "https://cdn.example.com/f.mp4" }, frank.id);
+  await db.setProjectVideoStorage(recorded.id, erin.id, { key: storage.videoKey(erin.id, recorded.id), bytes: 10 });
+  const keys = [recorded, unrecorded, kept].map((p) => storage.videoKey(erin.id, p.id));
+  const frankKey = storage.videoKey(frank.id, theirs.id);
+  for (const k of [...keys, frankKey]) r2.objects.add(k);
+  r2.deletes = [];
+
+  // Frank's project id in Erin's request is refused for Erin and nothing of Frank's is deleted
+  const r = await callAs("POST", "/api/projects/bulk-delete", token, { projectIds: [recorded.id, unrecorded.id, theirs.id] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.notDeletedIds, [theirs.id]);
+  assert.ok(await until(() => !r2.objects.has(keys[0]) && !r2.objects.has(keys[1])), "both deleted projects' copies are gone");
+  assert.ok(r2.objects.has(keys[2]), "the project that wasn't deleted keeps its copy");
+  assert.ok(r2.objects.has(frankKey), "another account's copy is never touched");
+  assert.ok(r2.deletes.every((k) => k.startsWith(`videos/${erin.id}/`)));
+
+  // deleting someone else's project one at a time: 404, nothing deleted
+  r2.deletes = [];
+  assert.equal((await callAs("DELETE", `/api/projects/${theirs.id}`, token)).status, 404);
+  await new Promise((res) => setTimeout(res, 100));
+  assert.deepEqual(r2.deletes, []);
+  assert.ok(r2.objects.has(frankKey));
 });
