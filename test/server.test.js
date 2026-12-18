@@ -187,6 +187,9 @@ test("approve saves the record once; run strips edit-only notes; download allowl
   const saved = JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, "scripts.json"), "utf8"));
   assert.equal(saved.scripts.length, 1);
   assert.equal(saved.scripts[0].record.scenes, 4);
+  // the record belongs to the account that approved it
+  const owner = await db.findUserByEmail("test-server@example.com");
+  assert.equal(saved.scripts[0].userId, owner.id);
 
   const { parseOutput } = require("../engine/parse");
   const p = parseOutput(GOOD);
@@ -1158,4 +1161,20 @@ test("downloads: videos on Magnific\x27s real CDN get a ticket; unknown hosts an
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   }
+});
+
+test("script records stay with their account: another account with the same business and town never sees them", async () => {
+  const allUserText = () => calls.anthropic.at(-1).messages[0].content.map((c) => c.text || "").join("\n");
+  const other = await db.createUser({ email: "same-shop@example.com", password: "password123", name: "Same Shop" });
+  const otherToken = await db.createSession(other.id);
+  queue = [DIRECTION];
+  const theirs = await post("/api/session", FORM, otherToken);
+  assert.equal(theirs.status, 200, JSON.stringify(theirs.body));
+  assert.match(allUserText(), /PREVIOUS SCRIPTS: none/);
+  assert.doesNotMatch(allUserText(), /PREVIOUS SCRIPTS for this business/);
+  // the account that approved the script still gets its own record back
+  queue = [DIRECTION];
+  const mine = await post("/api/session", FORM);
+  assert.equal(mine.status, 200, JSON.stringify(mine.body));
+  assert.match(allUserText(), /PREVIOUS SCRIPTS for this business/);
 });

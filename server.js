@@ -60,7 +60,8 @@ function polishedView(u) {
 }
 
 // Brief Spine: the dashboard's fields + the polished brief + Do's and Don'ts + occasion → brief.json
-async function buildBriefJson({ form = {}, understanding = null, creativeGuardrails = null, eventContext = null }) {
+// userId: the account asking. Its own approved scripts for this business are its previous campaigns, never anyone else's.
+async function buildBriefJson({ form = {}, understanding = null, creativeGuardrails = null, eventContext = null, userId = null }) {
   // brief.json is built from the inputs the approved understanding was made from (B-M9), whichever request asks
   const stored = understanding && understanding.source_inputs && typeof understanding.source_inputs === "object" ? understanding.source_inputs : null;
   // "Who should watch it?" as the user answered it (blank stays blank: the Brief Spine infers it from the brand's
@@ -74,7 +75,7 @@ async function buildBriefJson({ form = {}, understanding = null, creativeGuardra
     eventContext: eventContextUtil.hasActiveEventContext(eventContext) ? eventContext : null,
     festivals: await getFestivals().catch(() => null),
     research: form.research || null,
-    previousCampaigns: store.previousFor(form.businessName || "", form.town || ""),
+    previousCampaigns: store.previousFor(userId, form.businessName || "", form.town || ""),
   });
   try {
     return (await briefSpine.runBriefSpine(inputs, { today: todayIST() })).brief;
@@ -242,6 +243,7 @@ async function briefForStage(req, { project = undefined } = {}) {
     if (!brief) {
       brief = await buildBriefJson({
         form: body,
+        userId: req.user ? req.user.id : null,
         understanding: u,
         creativeGuardrails: (proj && proj.creativeGuardrails) || body.creativeGuardrails || null,
         eventContext: (proj && proj.eventContext) || body.eventContext || null,
@@ -390,7 +392,7 @@ function openSession(form, fest, userId) {
     form,
     fest,
     today: todayIST(),
-    previous: store.previousFor(form.businessName, form.town),
+    previous: store.previousFor(userId, form.businessName, form.town),
     system: buildSystem(form.scriptMode),
   };
   sessions.set(s.id, s);
@@ -643,8 +645,8 @@ app.post("/api/pipeline/generate", authRequired, async (req, res) => {
     };
     const scriptRes = { data: scriptPayload(s) };
 
-    // Automatically record approved script
-    store.save(s.form.businessName, s.form.town, s.script.record, s.script.parsed.header);
+    // Automatically record approved script (under this session's user: records are never shared between accounts)
+    store.save(s.userId, s.form.businessName, s.form.town, s.script.record, s.script.parsed.header);
     s.script.saved = true;
 
     // 5. Compile structured Shot Specifications (Separating STATIC WORLD from MOTION)
@@ -715,7 +717,7 @@ app.post("/api/session/:id/approve", authRequired, (req, res) => {
     const s = getSession(req.params.id, req.user.id);
     if (!s.script) throw Object.assign(new Error("No approved script yet."), { status: 400 });
     if (!s.script.saved) {
-      store.save(s.form.businessName, s.form.town, s.script.record, s.script.parsed.header);
+      store.save(s.userId, s.form.businessName, s.form.town, s.script.record, s.script.parsed.header);
       s.script.saved = true;
     }
     res.json({ ok: true });
@@ -1234,6 +1236,7 @@ app.post("/api/creative/ai-understanding", authRequired, async (req, res) => {
     // Brief Spine: the polished brief above + the dashboard's fields + Do's and Don'ts + occasion → brief.json
     // (Section 7, after Checkpoint 1), the only thing the Creative Spine reads. Started now, not waited for.
     startBriefJson(pendingBriefKey(req.user.id, understanding), {
+      userId: req.user.id,
       form: { ...(req.body || {}), creativeStyle: mergedSettings.creativeStyle, language: mergedSettings.language, aspectRatio: mergedSettings.dimension, duration: mergedSettings.duration },
       understanding,
       creativeGuardrails: activeGuardrails,
@@ -1640,7 +1643,7 @@ app.post("/api/creative/synthesize-script", authRequired, async (req, res) => {
     const briefJson = await briefForStage(req, { project: project || null });
     const written = await scriptSpine.writeScript({ concept: conceptJson, brief: spineContracts.briefForScript(briefJson) });
     // script record → campaign_memory (the store the Brief Spine reads as previous campaigns)
-    try { store.save(validated.businessName, validated.town, written.record, scriptSpine.headerText(written.header)); } catch (err) { console.warn("[script spine] record not saved:", err.message); }
+    try { store.save(req.user.id, validated.businessName, validated.town, written.record, scriptSpine.headerText(written.header)); } catch (err) { console.warn("[script spine] record not saved:", err.message); }
     res.json(scriptResponse(written, validated, activeGuardrails));
   } catch (e) {
     console.error("[api/creative/synthesize-script]", e.message);
@@ -2813,6 +2816,8 @@ app.delete("/api/auth/account", authRequired, async (req, res) => {
     if (!deleted) {
       return res.status(404).json({ error: "User not found or already deleted." });
     }
+    // the account's approved script records (engine/store.js keeps them in a file, outside the database)
+    try { store.deleteForUser(userId); } catch (e) { console.error(`[account delete] script records for ${userId}: ${e.message}`); }
     res.json({
       status: "success",
       message: "Account and all associated projects and brand profiles have been permanently deleted.",
