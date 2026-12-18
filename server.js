@@ -2812,12 +2812,34 @@ app.patch("/api/auth/onboarding", authRequired, async (req, res) => {
 app.delete("/api/auth/account", authRequired, async (req, res) => {
   try {
     const userId = req.user.id;
+    // The stored video copies (R2) are found before the rows go: once the projects are deleted nothing points at them.
+    let videoKeys = [];
+    try {
+      videoKeys = (await db.getProjectsForUser(userId))
+        .map((p) => p.videoStorageKey)
+        .filter((k) => k && videoStorage.keyBelongsTo(k, userId));
+    } catch (e) {
+      console.error(`[account delete] could not read projects for ${userId}: ${e.message}`);
+    }
     const deleted = await db.deleteUser(userId);
     if (!deleted) {
       return res.status(404).json({ error: "User not found or already deleted." });
     }
     // the account's approved script records (engine/store.js keeps them in a file, outside the database)
     try { store.deleteForUser(userId); } catch (e) { console.error(`[account delete] script records for ${userId}: ${e.message}`); }
+    // Every stored video of the account: the keys recorded on its projects, and its whole folder in storage (which
+    // also holds copies whose key was never recorded). A failure is logged with what is left; the account is gone.
+    if (videoStorage.isConfigured()) {
+      try {
+        const r = await videoStorage.deleteUserVideos(userId, videoKeys);
+        if (r.failed.length || r.listError) console.error(`[account delete] stored videos for ${userId}: ${r.deleted.length} removed, ${r.failed.length} failed${r.listError ? `, folder not listed (${r.listError})` : ""}: ${r.failed.map((f) => f.key).join(", ")}`);
+        else console.log(`[account delete] removed ${r.deleted.length} stored video(s) for ${userId}`);
+      } catch (e) {
+        console.error(`[account delete] stored videos for ${userId} not removed: ${e.message}`);
+      }
+    } else if (videoKeys.length) {
+      console.error(`[account delete] video storage isn't configured: ${videoKeys.length} stored video(s) for ${userId} not removed`);
+    }
     res.json({
       status: "success",
       message: "Account and all associated projects and brand profiles have been permanently deleted.",

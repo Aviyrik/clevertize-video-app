@@ -602,6 +602,15 @@ async function userHasPassword(userId) {
   return hasPassword(await findUserById(userId));
 }
 
+/** Remove this user's feedback submissions from feedback.json (the file store, and Postgres's fallback file). */
+function removeFeedbackFromFile(userId) {
+  const feedbackList = readJsonFile('feedback.json', null);
+  if (!Array.isArray(feedbackList)) return 0;
+  const kept = feedbackList.filter((f) => !(f && f.userId === userId));
+  if (kept.length !== feedbackList.length) writeJsonFile('feedback.json', kept);
+  return feedbackList.length - kept.length;
+}
+
 async function deleteUser(userId) {
   if (!userId) return false;
 
@@ -610,6 +619,9 @@ async function deleteUser(userId) {
     await ensurePgTables();
     // Tables have ON DELETE CASCADE so foreign keys are automatically deleted
     const res = await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+    // Feedback saved to the data folder while Postgres has no feedback_submissions table (saveFeedback) isn't in the
+    // database, so the cascade never reaches it: it goes with the account here.
+    removeFeedbackFromFile(userId);
     return (res.rowCount || 0) > 0;
   }
 
@@ -631,8 +643,7 @@ async function deleteUser(userId) {
   const resetTokens = readJsonFile('password_reset_tokens.json', []);
   writeJsonFile('password_reset_tokens.json', resetTokens.filter((t) => t.userId !== userId));
   // feedback submissions hold the user's name and email: they go with the account (Postgres: ON DELETE CASCADE)
-  const feedbackList = readJsonFile('feedback.json', null);
-  if (Array.isArray(feedbackList)) writeJsonFile('feedback.json', feedbackList.filter((f) => f.userId !== userId));
+  removeFeedbackFromFile(userId);
 
   const users = readJsonFile('users.json', []);
   const filteredUsers = users.filter((u) => u.id !== userId);
