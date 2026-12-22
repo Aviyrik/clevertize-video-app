@@ -116,6 +116,31 @@ test("a Google account with no CleverCut account: a new, verified account with n
   assert.ok(req.code_verifier && req.code_verifier.length >= 43);
 });
 
+test("started on the admin page it comes back there, and a listed admin is in without a verification email; nowhere else is allowed", async () => {
+  const from = async (value, email) => {
+    const r = await get(`/api/auth/google?from=${encodeURIComponent(value)}`);
+    const state = new URL(r.headers.get("location")).searchParams.get("state");
+    claims = googleClaims(email);
+    const cb = await get(`/api/auth/google/callback?code=auth-code-123&state=${encodeURIComponent(state)}`, { cookie: r.headers.get("set-cookie").split(";")[0] });
+    return cb.headers.get("location");
+  };
+  process.env.ADMIN_EMAILS = "chief@clevercut.test";
+  try {
+    for (const [email, status] of [["chief@clevercut.test", 200], ["colleague@clevercut.test", 404]]) {
+      const back = await from("admin", email);
+      assert.match(back, /^\/admin\?google_ticket=/);
+      const { token } = (await post("/api/auth/google/exchange", { ticket: new URL(back, base).searchParams.get("google_ticket") })).body;
+      assert.equal((await authed("/api/admin/overview", token)).status, status, email);
+    }
+    for (const bad of ["https://evil.example", "//evil.example", "/studio", "constructor", "__proto__", ""]) assert.match(await from(bad, "chief@clevercut.test"), /^\/\?google_ticket=/, bad);
+    // typing an admin's address into the sign-up form is not enough: Google or the emailed link has to prove it
+    await db.createUser({ email: "second@clevercut.test", password: "Password123!", name: "Pretender" });
+    process.env.ADMIN_EMAILS = "chief@clevercut.test,second@clevercut.test";
+    const pretender = await post("/api/auth/login", { email: "second@clevercut.test", password: "Password123!" });
+    if (pretender.body.token) assert.equal((await authed("/api/admin/overview", pretender.body.token)).status, 404);
+  } finally { delete process.env.ADMIN_EMAILS; }
+});
+
 test("signing in twice finds the same account — no duplicate (email case doesn't matter)", async () => {
   const first = await signInWithGoogle("twice@gmail.com");
   const second = await signInWithGoogle("Twice@Gmail.com");

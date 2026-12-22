@@ -10,6 +10,7 @@
 // A hold is "settled" when its video arrives or it is refunded. sweep() settles the ones nobody is watching, so a
 // user who closes the page still gets their credits back.
 //
+// Changed on the admin page (engine/settings.js); the environment variables are only the starting values.
 //   CREDITS_ENABLED    "true" turns credits on (off by default: nothing is charged and no table is needed)
 //   FREE_CREDITS       credits a new user starts with (default 1)
 //   VIDEO_CREDIT_COST  credits per video (default 1). One number is the price for each 30 seconds or part of it; or
@@ -17,6 +18,7 @@
 // The team list (UNLIMITED_VIDEO_EMAILS, engine/renderLimit.js) is not charged.
 const crypto = require("crypto");
 const db = require("./db");
+const settings = require("./settings");
 const { isUnlimited } = require("./renderLimit");
 
 const SCENE_SECONDS = 5;
@@ -24,13 +26,13 @@ const NEVER_STARTED_MS = 15 * 60 * 1000; // a hold with no render after this lon
 const GIVE_UP_MS = 24 * 60 * 60 * 1000; // a render with no video after this long is not coming
 const SWEEP_MIN_AGE_MS = 2 * 60 * 1000;
 
-const isEnabled = () => String(process.env.CREDITS_ENABLED || "").trim().toLowerCase() === "true";
+const isEnabled = () => settings.isOn("CREDITS_ENABLED");
 const wholeNumber = (v, fallback) => (/^\d{1,6}$/.test(String(v ?? "").trim()) ? Number(String(v).trim()) : fallback);
-const freeCredits = () => wholeNumber(process.env.FREE_CREDITS, 1);
+const freeCredits = () => wholeNumber(settings.value("FREE_CREDITS"), 1);
 
 /** [{ seconds, credits }], shortest first. */
 function prices() {
-  const raw = String(process.env.VIDEO_CREDIT_COST ?? "").trim();
+  const raw = String(settings.value("VIDEO_CREDIT_COST") ?? "").trim();
   if (/^\d+\s*:\s*\d+(\s*,\s*\d+\s*:\s*\d+)*$/.test(raw)) {
     const list = raw.split(",").map((p) => p.split(":").map(Number)).map(([seconds, credits]) => ({ seconds, credits }));
     if (list.every((p) => p.seconds > 0 && p.credits > 0)) return list.sort((a, b) => a.seconds - b.seconds);
@@ -161,6 +163,7 @@ const settleRun = quietly("settle render", (runId) => db.settleCreditHold(runId)
 /** Settle holds nobody is watching. runStatus(runId) → { failed, videoUrl }. Returns what it did. */
 async function sweep(runStatus, now = Date.now()) {
   const done = { refunded: 0, settled: 0 };
+  await settings.load();
   if (!isEnabled()) return done;
   for (const h of await db.getOpenCreditHolds(new Date(now - SWEEP_MIN_AGE_MS).toISOString())) {
     const age = now - Date.parse(h.createdAt);

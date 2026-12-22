@@ -16,6 +16,7 @@ const magnific = require("./engine/magnific");
 const videoStore = require("./engine/videoStore"); // legacy Supabase copies: only recognised now, no new ones
 const renderLimit = require("./engine/renderLimit"); // videos per user per day
 const admin = require("./engine/admin"); // the admin page's API, for ADMIN_EMAILS only
+const settings = require("./engine/settings"); // limits, credits and prices, as set on the admin page
 const credits = require("./engine/credits"); // what a video costs a user (off unless CREDITS_ENABLED=true)
 const videoStorage = require("./engine/videoStorage"); // our copy of every video (R2), signed URLs only
 const { extractSceneParts, compileShotSpecification, compileShotPrompt } = require("./engine/compiler");
@@ -1872,7 +1873,7 @@ app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
     publicErrors.sendError(res, e, { area: "script" });
   }
 });
-app.post("/api/run", authRequired, async (req, res) => {
+app.post("/api/run", authRequired, settings.middleware, async (req, res) => {
   let releaseVideo = () => {};
   let creditHold = null;
   let started = false;
@@ -2063,7 +2064,7 @@ app.post("/api/run", authRequired, async (req, res) => {
 });
 
 // ---- the user's credits: balance, prices and history ({ enabled: false } while credits are off) ----
-app.get("/api/credits", authRequired, async (req, res) => {
+app.get("/api/credits", authRequired, settings.middleware, async (req, res) => {
   try {
     res.set("Cache-Control", "no-store");
     res.json(await credits.summary(req.user));
@@ -2072,9 +2073,9 @@ app.get("/api/credits", authRequired, async (req, res) => {
   }
 });
 
-app.use("/api/admin", admin.createAdminRouter({ authRequired }));
+app.use("/api/admin", settings.middleware, admin.createAdminRouter({ authRequired }));
 
-app.post("/api/credits/redeem", authRequired, async (req, res) => {
+app.post("/api/credits/redeem", authRequired, settings.middleware, async (req, res) => {
   try {
     res.json(await credits.redeem(req.user, req.body?.code));
   } catch (e) {
@@ -2181,7 +2182,7 @@ function publicProject(p) {
   return { ...rest, videoStored: Boolean(videoStorageKey) };
 }
 
-app.get("/api/status/:runId", authRequired, async (req, res) => {
+app.get("/api/status/:runId", authRequired, settings.middleware, async (req, res) => {
   try {
     const runRecord = await db.getVideoRun(req.params.runId);
     if (!runRecord) {
@@ -2758,9 +2759,9 @@ const isHttps = (req) => req.secure || req.headers["x-forwarded-proto"] === "htt
 app.get("/api/auth/google", (req, res) => {
   if (!googleAuth.isConfigured()) {
     console.warn("[google-auth] GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set");
-    return res.redirect(302, "/?google_error=unavailable");
+    return res.redirect(302, `${googleAuth.returnPath(req.query.from)}?google_error=unavailable`);
   }
-  const { url, state } = googleAuth.startSignIn(googleRedirectUri(req));
+  const { url, state } = googleAuth.startSignIn(googleRedirectUri(req), req.query.from);
   res.setHeader("Set-Cookie", googleAuth.stateCookie(state, isHttps(req)));
   res.setHeader("Cache-Control", "no-store");
   res.redirect(302, url);
@@ -2770,7 +2771,8 @@ app.get(googleAuth.CALLBACK_PATH, async (req, res) => {
   const secure = isHttps(req);
   res.setHeader("Set-Cookie", googleAuth.clearStateCookie(secure));
   res.setHeader("Cache-Control", "no-store");
-  const back = (reason) => res.redirect(302, `/?google_error=${encodeURIComponent(reason)}`);
+  let page = "/"; // where this sign-in started, once its state is known
+  const back = (reason) => res.redirect(302, `${page}?google_error=${encodeURIComponent(reason)}`);
   const q = req.query || {};
 
   // The user closed or denied Google's screen (Google sends error=access_denied, or similar)
@@ -2785,6 +2787,7 @@ app.get(googleAuth.CALLBACK_PATH, async (req, res) => {
   // the state must be the one this browser was given (cookie) and one this server issued (single use)
   const pending = state && cookieState && state === cookieState ? googleAuth.takeState(state) : null;
   if (!pending) return back("expired");
+  page = pending.returnTo;
   if (!googleAuth.isConfigured()) return back("unavailable");
 
   try {
@@ -2792,7 +2795,7 @@ app.get(googleAuth.CALLBACK_PATH, async (req, res) => {
     const { user, outcome } = await db.signInWithGoogle({ email: profile.email, name: profile.name, avatar: profile.picture });
     const sessionToken = await db.createSession(user.id); // the same sessions as email and password sign-in
     console.log(`[google-auth] ${user.id}: ${outcome}`);
-    return res.redirect(302, `/?google_ticket=${encodeURIComponent(googleAuth.issueTicket(sessionToken))}`);
+    return res.redirect(302, `${page}?google_ticket=${encodeURIComponent(googleAuth.issueTicket(sessionToken))}`);
   } catch (err) {
     console.error("[google-auth] sign-in failed:", err.code || "", err.message);
     return back(err.code === "EMAIL_NOT_VERIFIED" ? "unverified" : err.code === "ACCOUNT_BLOCKED" ? "blocked" : "failed");
@@ -3204,6 +3207,15 @@ if (require.main === module) {
     process.exit(1);
   }
   credits.startSweeping(magnific.runStatus);
+  // The tables behind credits, invites and the admin page are made here, so nobody has to run a setup. They are only
+  // ever added, never changed. If the database isn't reachable yet, keep trying: until then those features refuse.
+  const prepareDatabase = () => db.createCreditsTable()
+    .then((made) => made && console.log("[db] credits, invites and admin tables are ready"))
+    .catch((e) => {
+      console.error(`[db] could not prepare the credits, invites and admin tables, trying again in 30s: ${e.message}`);
+      setTimeout(prepareDatabase, 30 * 1000).unref();
+    });
+  prepareDatabase();
   app.listen(PORT, () => console.log(`\n  Dashboard running -> http://localhost:${PORT}\n`));
 }
 

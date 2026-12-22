@@ -1,12 +1,14 @@
-// The admin page's API (/admin in the browser). Only for the people in ADMIN_EMAILS, with a verified email; to
-// everyone else, signed in or not, these addresses don't exist.
+// The admin page's API (/admin in the browser). Only for admins, with a verified email; to everyone else, signed in
+// or not, these addresses don't exist. Main admins are listed in ADMIN_EMAILS. They can add other admins on the page,
+// who can do everything except change who is an admin.
 //
-//   ADMIN_EMAILS         comma-separated emails that may open the admin page (none by default)
+//   ADMIN_EMAILS         the main admins, comma-separated (none by default); they can't be removed on the page
 //   VIDEO_COST_RUPEES    what one video costs you, for the estimate on the Overview (default 400)
 const crypto = require("crypto");
 const express = require("express");
 const db = require("./db");
 const credits = require("./credits");
+const settings = require("./settings");
 const { dailyLimit, totalDailyLimit, startOfDayIST } = require("./renderLimit");
 const publicErrors = require("./publicErrors");
 const emailService = require("./email");
@@ -14,10 +16,12 @@ const emailService = require("./email");
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STUCK_MS = 60 * 60 * 1000; // a render still going after an hour needs a look
 
-function isAdmin(user) {
-  const email = String((user && user.email) || "").trim().toLowerCase();
-  return Boolean(email && user.emailVerified && String(process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).includes(email));
-}
+const mainAdmins = () => String(process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+const emailOf = (user) => String((user && user.email) || "").trim().toLowerCase();
+const isMainAdmin = (user) => Boolean(user && user.emailVerified && mainAdmins().includes(emailOf(user)));
+/** added: the emails added on the page. Without any main admin nobody is one: emptying ADMIN_EMAILS shuts the page. */
+const isAdmin = (user, added = []) => Boolean(user && user.emailVerified && mainAdmins().length && (isMainAdmin(user) || added.includes(emailOf(user))));
+const addedEmails = async () => (await db.listAddedAdmins()).map((a) => a.email);
 
 function stateOf(run, now) {
   if (run.status === "FAILED") return "failed";
@@ -27,6 +31,7 @@ function stateOf(run, now) {
 
 const bad = (message, status = 400) => Object.assign(new Error(message), { status, forAdmin: true });
 const MAX_INVITES = 50; // people per send: this is for inviting people you know, not for mailing lists
+const costPerVideo = () => (Number(settings.value("VIDEO_COST_RUPEES")) > 0 ? Number(settings.value("VIDEO_COST_RUPEES")) : 400);
 const text = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 
 async function runsWithState() {
@@ -35,7 +40,7 @@ async function runsWithState() {
 }
 
 async function accountsWithVideos() {
-  const [accounts, runs] = await Promise.all([db.adminAccounts(), runsWithState()]);
+  const [accounts, runs, added] = await Promise.all([db.adminAccounts(), runsWithState(), addedEmails()]);
   const weekAgo = new Date(Date.now() - 7 * DAY_MS).toISOString();
   const byUser = new Map();
   for (const r of runs) {
@@ -49,7 +54,7 @@ async function accountsWithVideos() {
       const failedThisWeek = mine.filter((r) => r.state === "failed" && r.createdAt >= weekAgo).length;
       const stuck = mine.filter((r) => r.state === "stuck").length;
       return {
-        ...a, isAdmin: isAdmin(a), videos: mine.filter((r) => r.state === "ready").length, failed: mine.filter((r) => r.state === "failed").length,
+        ...a, isAdmin: isAdmin(a, added), videos: mine.filter((r) => r.state === "ready").length, failed: mine.filter((r) => r.state === "failed").length,
         failedThisWeek, stuck, hasIssue: failedThisWeek > 0 || stuck > 0, lastVideoAt: mine.length ? mine[0].createdAt : null,
       };
     }),
@@ -63,7 +68,14 @@ function createAdminRouter({ authRequired }) {
     // signed out: the page needs to know to show its sign-in form
     return authRequired(req, res, next);
   });
-  router.use((req, res, next) => (isAdmin(req.user) ? next() : res.status(404).json({ error: "Not found.", code: "NOT_ADMIN" })));
+  router.use(async (req, res, next) => {
+    try {
+      if (isMainAdmin(req.user) || isAdmin(req.user, await addedEmails())) return next();
+      res.status(404).json({ error: "Not found.", code: "NOT_ADMIN" });
+    } catch (e) {
+      publicErrors.sendError(res, e, { area: "general" });
+    }
+  });
 
   const route = (fn) => async (req, res) => {
     try {
@@ -83,7 +95,7 @@ function createAdminRouter({ authRequired }) {
     await db.addAdminLog({ by: req.user.email, action, target, detail }).catch((e) => console.error("[admin] action not logged:", e.message));
   };
   const needsSetup = async () => {
-    if (!(await db.hasSoftLaunchTables())) throw bad("Run the setup on the Overview first.", 409);
+    if (!(await db.hasSoftLaunchTables())) throw bad("The database is not ready yet. See the Overview.", 409);
   };
   const accountOf = async (id) => {
     const a = (await db.adminAccounts()).find((x) => x.id === id);
@@ -96,15 +108,15 @@ function createAdminRouter({ authRequired }) {
     const today = startOfDayIST();
     const weekAgo = new Date(Date.now() - 7 * DAY_MS).toISOString();
     const count = (list, test) => list.filter(test).length;
-    const cost = Number(process.env.VIDEO_COST_RUPEES) > 0 ? Number(process.env.VIDEO_COST_RUPEES) : 400;
+    const cost = costPerVideo();
     const paid = (r) => r.state !== "failed";
     return {
-      admin: { email: req.user.email },
+      admin: { email: req.user.email, main: isMainAdmin(req.user) },
       accounts: { total: accounts.length, thisWeek: count(accounts, (a) => a.createdAt >= weekAgo), verified: count(accounts, (a) => a.emailVerified), signedIn: count(accounts, (a) => a.lastSignIn), blocked: count(accounts, (a) => a.blocked), withIssues: count(accounts, (a) => a.hasIssue) },
       videos: { today: count(runs, (r) => paid(r) && r.createdAt >= today), thisWeek: count(runs, (r) => paid(r) && r.createdAt >= weekAgo), total: count(runs, paid), failedThisWeek: count(runs, (r) => r.state === "failed" && r.createdAt >= weekAgo), making: count(runs, (r) => r.state === "making"), stuck: count(runs, (r) => r.state === "stuck") },
       cost: { perVideo: cost, thisWeek: cost * count(runs, (r) => paid(r) && r.createdAt >= weekAgo), total: cost * count(runs, paid) },
       creditsLeft: accounts.reduce((n, a) => n + Math.max(0, a.credits), 0),
-      settings: { setupDone: await db.hasSoftLaunchTables(), creditsOn: credits.isEnabled(), dailyLimit: dailyLimit(), totalDailyLimit: totalDailyLimit(), freeCredits: credits.freeCredits() },
+      settings: { setupDone: await db.hasSoftLaunchTables(), creditsOn: credits.isEnabled(), paused: settings.isOn("VIDEOS_PAUSED"), dailyLimit: dailyLimit(), totalDailyLimit: totalDailyLimit(), freeCredits: credits.freeCredits() },
       days: Array.from({ length: 14 }, (_, i) => {
         const from = new Date(Date.parse(today) - (13 - i) * DAY_MS).toISOString();
         const to = new Date(Date.parse(from) + DAY_MS).toISOString();
@@ -115,7 +127,7 @@ function createAdminRouter({ authRequired }) {
 
   router.post("/setup", route(async (req) => {
     await db.createCreditsTable();
-    await did(req, "Ran the one-time setup");
+    await did(req, "Prepared the database");
     return { ok: true };
   }));
 
@@ -179,7 +191,7 @@ function createAdminRouter({ authRequired }) {
   router.post("/accounts/:id/block", route(async (req) => {
     await needsSetup();
     const a = await accountOf(req.params.id);
-    if (isAdmin(a)) throw bad("An admin account can't be blocked. Take it off the admin list first.");
+    if (mainAdmins().includes(a.email.toLowerCase()) || (await addedEmails()).includes(a.email.toLowerCase())) throw bad("An admin account can't be blocked. Remove their admin access first.");
     const reason = text(req.body && req.body.reason, 300);
     await db.blockAccount(a.id, { reason, by: req.user.email });
     await did(req, "Blocked", a.email, reason);
@@ -232,6 +244,80 @@ function createAdminRouter({ authRequired }) {
     if (!(await db.setPromoCodeActive(credits.normalizeCode(req.params.code), active))) throw bad("That code no longer exists.", 404);
     await did(req, active ? "Activated a code" : "Stopped a code", credits.normalizeCode(req.params.code));
     return { ok: true };
+  }));
+
+  // Who is an admin. Everyone here can see the list; only a main admin can change it.
+  router.get("/admins", route(async (req) => {
+    const accounts = new Map((await db.adminAccounts()).map((a) => [a.email.toLowerCase(), a]));
+    const ready = (email) => (!accounts.has(email) ? "no_account" : accounts.get(email).emailVerified ? "ready" : "unverified");
+    const main = mainAdmins();
+    return {
+      canChange: isMainAdmin(req.user), setupNeeded: !(await db.hasSoftLaunchTables()),
+      admins: [...main.map((email) => ({ email, main: true, addedBy: "", at: null, state: ready(email) })),
+        ...(await db.listAddedAdmins()).filter((a) => !main.includes(a.email)).map((a) => ({ ...a, main: false, state: ready(a.email) }))],
+    };
+  }));
+  const mainOnly = (req) => {
+    if (!isMainAdmin(req.user)) throw bad("Only a main admin can change who has admin access.", 403);
+  };
+  router.post("/admins", route(async (req) => {
+    mainOnly(req);
+    await needsSetup();
+    const email = text(req.body && req.body.email, 200).toLowerCase();
+    if (!emailService.isValidEmail(email)) throw bad("Enter a full email address.");
+    if (mainAdmins().includes(email) || !(await db.addAdmin(email, req.user.email))) throw bad(`${email} is already an admin.`);
+    await did(req, "Gave admin access", email);
+    return { ok: true };
+  }));
+  router.post("/admins/remove", route(async (req) => {
+    mainOnly(req);
+    await needsSetup();
+    const email = text(req.body && req.body.email, 200).toLowerCase();
+    if (mainAdmins().includes(email)) throw bad("A main admin can only be removed in the server settings (ADMIN_EMAILS).");
+    if (!(await db.removeAdmin(email))) throw bad(`${email} is not an admin.`, 404);
+    await did(req, "Removed admin access", email);
+    return { ok: true };
+  }));
+
+  // The app's settings. Everyone here can see them; only a main admin can change them, since they decide what it costs.
+  const LENGTHS = [15, 20, 30]; // seconds, as in the studio
+  const currentSettings = () => ({
+    videosPaused: settings.isOn("VIDEOS_PAUSED"), dailyLimit: dailyLimit(), totalDailyLimit: totalDailyLimit(),
+    creditsOn: credits.isEnabled(), freeCredits: credits.freeCredits(),
+    prices: Object.fromEntries(LENGTHS.map((s) => [s, credits.costOf(s / 5)])),
+    costPerVideo: costPerVideo(), unlimitedEmails: String(settings.value("UNLIMITED_VIDEO_EMAILS") || "").split(",").map((e) => e.trim()).filter(Boolean),
+  });
+  router.get("/settings", route(async (req) => ({ canChange: isMainAdmin(req.user), setupNeeded: !(await db.hasSoftLaunchTables()), settings: currentSettings() })));
+  router.post("/settings", route(async (req) => {
+    if (!isMainAdmin(req.user)) throw bad("Only a main admin can change the settings.", 403);
+    await needsSetup();
+    const b = req.body || {};
+    const whole = (v, min, max, what) => {
+      if (!/^\d+$/.test(String(v ?? "").trim()) || Number(v) < min || Number(v) > max) throw bad(`${what} must be a whole number from ${min} to ${max}.`);
+      return Number(v);
+    };
+    const yesNo = (v, what) => { if (typeof v !== "boolean") throw bad(`${what} must be on or off.`); return v; };
+    const team = (Array.isArray(b.unlimitedEmails) ? b.unlimitedEmails : []).map((e) => text(e, 200).toLowerCase()).filter(Boolean);
+    const wrong = team.filter((e) => !emailService.isValidEmail(e) && !/^@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e));
+    if (wrong.length) throw bad(`Check these in the no-limit list: ${wrong.join(", ")}`);
+    const prices = LENGTHS.map((s) => [s, whole((b.prices || {})[s], 1, 100, `Credits for a ${s} second video`)]);
+    const before = currentSettings();
+    await settings.save({
+      VIDEOS_PAUSED: yesNo(b.videosPaused, "Pausing videos"),
+      DAILY_VIDEO_LIMIT: whole(b.dailyLimit, 0, 1000, "Videos per person"),
+      TOTAL_DAILY_VIDEO_LIMIT: whole(b.totalDailyLimit, 0, 100000, "Videos for the whole app"),
+      CREDITS_ENABLED: yesNo(b.creditsOn, "Credits"),
+      FREE_CREDITS: whole(b.freeCredits, 0, 1000, "Free credits"),
+      VIDEO_CREDIT_COST: prices.map((p) => p.join(":")).join(","),
+      VIDEO_COST_RUPEES: whole(b.costPerVideo, 1, 100000, "Cost per video"),
+      UNLIMITED_VIDEO_EMAILS: [...new Set(team)].join(","),
+    });
+    const after = currentSettings();
+    const show = (v) => (typeof v === "boolean" ? (v ? "on" : "off") : Array.isArray(v) ? v.join(", ") || "nobody" : typeof v === "object" ? Object.values(v).join("/") : String(v));
+    const names = { videosPaused: "pause", dailyLimit: "videos per person", totalDailyLimit: "videos for the app", creditsOn: "credits", freeCredits: "free credits", prices: "credits for 15/20/30 seconds", costPerVideo: "cost per video", unlimitedEmails: "no-limit list" };
+    const changed = Object.keys(names).filter((k) => show(before[k]) !== show(after[k])).map((k) => `${names[k]}: ${show(before[k])} → ${show(after[k])}`);
+    if (changed.length) await did(req, "Changed settings", "", changed.join("; "));
+    return { settings: after };
   }));
 
   router.get("/log", route(async () => ((await db.hasSoftLaunchTables()) ? { log: await db.listAdminLog() } : { log: [], setupNeeded: true })));

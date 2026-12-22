@@ -1,17 +1,21 @@
 // How many videos one user may make per day. Rendering is what costs money, so only renders count: scripts and
 // edits don't, and neither does a render that failed. The day starts at midnight India time.
 //
+// These are changed on the admin page (engine/settings.js); the environment variables are only the starting values.
+//
 //   DAILY_VIDEO_LIMIT       videos per user per day (default 3; 0 pauses rendering for everyone not on the team)
 //   TOTAL_DAILY_VIDEO_LIMIT videos per day for the whole app, so one busy day can't run up the bill (default 50)
 //   UNLIMITED_VIDEO_EMAILS  the team, who have no limit: comma-separated emails, or @domain.com for a whole company.
 //                           The email must be verified, so nobody gets in by typing a team address at signup.
+const settings = require("./settings");
+
 const DEFAULT_LIMIT = 3;
 const DEFAULT_TOTAL_LIMIT = 50;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const setting = (name, fallback) => {
-  const raw = String(process.env[name] ?? "").trim();
+  const raw = String(settings.value(name) ?? "").trim();
   return /^\d{1,6}$/.test(raw) ? Number(raw) : fallback;
 };
 const dailyLimit = () => setting("DAILY_VIDEO_LIMIT", DEFAULT_LIMIT);
@@ -21,7 +25,7 @@ function isUnlimited(user) {
   const email = String((user && user.email) || "").trim().toLowerCase();
   if (!email || !user.emailVerified) return false;
   const domain = email.slice(email.lastIndexOf("@"));
-  return String(process.env.UNLIMITED_VIDEO_EMAILS || "")
+  return String(settings.value("UNLIMITED_VIDEO_EMAILS") || "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean)
@@ -56,6 +60,7 @@ function totalLimitError() {
  * left out.
  */
 async function reserve(user, countSince) {
+  if (settings.isOn("VIDEOS_PAUSED")) throw limitError(0); // the team too: this is the stop button
   if (isUnlimited(user)) return () => {};
   const limit = dailyLimit();
   const ahead = starting.get(user.id) || 0;

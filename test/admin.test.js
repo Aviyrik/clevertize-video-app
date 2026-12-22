@@ -44,7 +44,7 @@ test.after(() => { server.close(); if (PG) setTimeout(() => process.exit(), 100)
 test("only a listed admin with a verified email gets in; everyone else is told nothing is here", async () => {
   const other = await newUser("someone@shop.example");
   const unverified = await newUser("unverified@admin.example", false);
-  const paths = [["GET", "/overview"], ["GET", "/accounts"], ["GET", "/videos"], ["GET", "/codes"], ["GET", "/feedback"], ["GET", "/log"], ["POST", "/codes"], ["POST", "/setup"], ["POST", "/invites"], ["POST", `/accounts/${other.user.id}/codes/CLEVER-1`], ["POST", `/accounts/${owner.user.id}/block`], ["POST", `/accounts/${other.user.id}/credits`]];
+  const paths = [["GET", "/overview"], ["GET", "/accounts"], ["GET", "/videos"], ["GET", "/codes"], ["GET", "/feedback"], ["GET", "/log"], ["POST", "/codes"], ["POST", "/setup"], ["GET", "/settings"], ["POST", "/settings"], ["GET", "/admins"], ["POST", "/admins"], ["POST", "/admins/remove"], ["POST", "/invites"], ["POST", `/accounts/${other.user.id}/codes/CLEVER-1`], ["POST", `/accounts/${owner.user.id}/block`], ["POST", `/accounts/${other.user.id}/credits`]];
   for (const [m, p] of paths) {
     const body = m === "POST" ? { howMany: 1, credits: 1, amount: 5 } : undefined;
     assert.equal((await call(m, `/api/admin${p}`, null, body)).status, 401, p);
@@ -182,12 +182,80 @@ test("invites: everyone gets their own code; emails go out with it; a failed ema
   } finally { email.resetCustomResendClient(); }
 });
 
+test("main admins can add and remove admins; added admins can do the rest, but not that", async () => {
+  const helper = await newUser("helper@admin.example");
+  const asHelper = (method, p, body) => call(method, `/api/admin${p}`, helper.token, body);
+  assert.equal((await asHelper("GET", "/overview")).status, 404);
+  assert.equal((await asOwner("POST", "/admins", { email: " Helper@Admin.example " })).status, 200);
+  assert.equal((await asOwner("POST", "/admins", { email: "helper@admin.example" })).status, 400, "already one");
+  assert.equal((await asOwner("POST", "/admins", { email: "helper" })).status, 400);
+  assert.equal((await asOwner("POST", "/admins", { email: "later@admin.example" })).status, 200, "before they have an account");
+  assert.equal((await asHelper("GET", "/overview")).body.admin.main, false);
+  assert.equal((await asHelper("POST", "/codes", { howMany: 1, credits: 1 })).status, 200);
+  assert.equal((await asHelper("POST", "/admins", { email: "friend@admin.example" })).status, 403);
+  assert.equal((await asHelper("POST", "/admins/remove", { email: "owner@admin.example" })).status, 403);
+  assert.equal((await asHelper("POST", `/accounts/${owner.user.id}/block`)).status, 400);
+  assert.equal((await asOwner("POST", `/accounts/${helper.user.id}/block`)).status, 400, "remove access first");
+  const later = await newUser("later@admin.example", false);
+  assert.equal((await call("GET", "/api/admin/overview", later.token)).status, 404, "not until the email is verified");
+  const { admins, canChange } = (await asOwner("GET", "/admins")).body;
+  assert.equal(canChange, true);
+  assert.deepEqual(admins.map((a) => [a.email, a.main, a.state]), [["owner@admin.example", true, "ready"], ["unverified@admin.example", true, "unverified"], ["helper@admin.example", false, "ready"], ["later@admin.example", false, "unverified"]]);
+  assert.equal((await asOwner("POST", "/admins/remove", { email: "owner@admin.example" })).status, 400);
+  const list = process.env.ADMIN_EMAILS;
+  process.env.ADMIN_EMAILS = "";
+  assert.equal((await asHelper("GET", "/overview")).status, 404, "emptying ADMIN_EMAILS shuts the page for everyone");
+  process.env.ADMIN_EMAILS = list;
+  assert.equal((await asOwner("POST", "/admins/remove", { email: "helper@admin.example" })).status, 200);
+  assert.equal((await asHelper("GET", "/overview")).status, 404, "at once, without signing out");
+  assert.equal((await asOwner("POST", `/accounts/${helper.user.id}/block`)).status, 200);
+});
+
+test("settings are changed on the page and work at once", async () => {
+  const get = async () => (await asOwner("GET", "/settings")).body.settings;
+  const start = await get();
+  assert.deepEqual([start.dailyLimit, start.totalDailyLimit, start.creditsOn, start.freeCredits, start.prices], [3, 50, true, 0, { 15: 1, 20: 1, 30: 1 }]);
+  const save = (part, as = owner.token) => call("POST", "/api/admin/settings", as, { ...start, ...part });
+  const { token } = await newUser("setter@shop.example");
+  const summary = async () => (await call("GET", "/api/credits", token)).body;
+  try {
+    assert.equal((await save({ freeCredits: 7, prices: { 15: 2, 20: 3, 30: 4 }, dailyLimit: "5" })).status, 200);
+    assert.equal((await summary()).balance, 7);
+    assert.deepEqual((await summary()).prices, [{ seconds: 15, credits: 2 }, { seconds: 20, credits: 3 }, { seconds: 30, credits: 4 }]);
+    assert.equal((await get()).dailyLimit, 5);
+    assert.deepEqual(await db.getAppSettings().then((s) => [s.FREE_CREDITS, s.DAILY_VIDEO_LIMIT]), ["7", "5"], "saved, so a restart keeps them");
+
+    await save({ videosPaused: true });
+    const paused = await call("POST", "/api/run", token, { scenes: ["A shop."], businessName: "X", productName: "Y" });
+    assert.equal(paused.status, 429);
+    assert.match(paused.body.error, /paused/);
+
+    await save({ unlimitedEmails: ["setter@shop.example", "@team.example"] });
+    assert.equal((await summary()).unlimited, true);
+    await save({ creditsOn: false });
+    assert.deepEqual(await summary(), { enabled: false });
+
+    const before = await get();
+    for (const wrong of [{ dailyLimit: -1 }, { dailyLimit: "" }, { totalDailyLimit: 1.5 }, { freeCredits: "many" }, { prices: { 15: 0, 20: 1, 30: 1 } }, { prices: {} }, { creditsOn: "yes" }, { unlimitedEmails: ["everyone"] }, { unlimitedEmails: ["@"] }]) {
+      assert.equal((await save(wrong)).status, 400, JSON.stringify(wrong));
+    }
+    assert.deepEqual(await get(), before, "a refused change changes nothing");
+
+    const helper = await newUser("viewer@admin.example");
+    await asOwner("POST", "/admins", { email: "viewer@admin.example" });
+    assert.equal((await call("GET", "/api/admin/settings", helper.token)).body.canChange, false);
+    assert.equal((await save({ dailyLimit: 999 }, helper.token)).status, 403);
+  } finally { assert.equal((await save({})).status, 200); }
+  assert.deepEqual(await get(), start);
+  assert.match((await asOwner("GET", "/log")).body.log.map((l) => l.detail).join("\n"), /videos per person: 3 → 5/);
+});
+
 test("every change is in the log, with who did it", async () => {
   const { log } = (await asOwner("GET", "/log")).body;
-  for (const [action, target] of [["Blocked", "trouble@shop.example"], ["Unblocked", "trouble@shop.example"], ["Made 100 codes", ""], ["Gave 5 credits", "lucky@shop.example"]]) {
+  for (const [action, target] of [["Blocked", "trouble@shop.example"], ["Unblocked", "trouble@shop.example"], ["Made 100 codes", ""], ["Gave admin access", "helper@admin.example"], ["Removed admin access", "helper@admin.example"], ["Gave 5 credits", "lucky@shop.example"]]) {
     assert.ok(log.some((l) => l.action === action && l.target === target && l.by === "owner@admin.example"), action);
   }
-  assert.equal(log.find((l) => l.action === "Blocked").detail, "Spam");
+  assert.equal(log.find((l) => l.action === "Blocked" && l.target === "trouble@shop.example").detail, "Spam");
   assert.equal(log.filter((l) => /a code$/.test(l.action)).length, 2);
 });
 

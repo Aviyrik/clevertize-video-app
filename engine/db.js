@@ -2219,10 +2219,9 @@ async function changePassword(userId, currentPassword, newPassword, keepSessionT
 // ----------------------------------------------------
 // CREDITS (engine/credits.js holds the rules)
 // ----------------------------------------------------
-// Like feedback_submissions, these tables are NOT created automatically (database changes are approved first):
-// the admin page's setup button, or
-// `npm run credits -- setup`, creates them. Credits stay off until CREDITS_ENABLED=true, and without the table a render
-// is refused rather than given away. (kind, ref) is unique, so no payment, free grant or refund can count twice.
+// The server makes these tables when it starts (server.js), adding what is missing and changing nothing that exists.
+// Without them a render is refused rather than given away. (kind, ref) is unique, so no payment, free grant or refund
+// can count twice.
 const CREDITS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS credit_ledger (
   id VARCHAR(255) PRIMARY KEY,
   user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2263,6 +2262,18 @@ CREATE TABLE IF NOT EXISTS account_blocks (
   blocked_by TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS app_settings (
+  name VARCHAR(80) PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS admin_users (
+  email VARCHAR(255) PRIMARY KEY,
+  added_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE admin_users ENABLE ROW LEVEL SECURITY;
 CREATE TABLE IF NOT EXISTS admin_log (
   id VARCHAR(255) PRIMARY KEY,
   admin_email TEXT NOT NULL,
@@ -2278,8 +2289,8 @@ ALTER TABLE credit_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE promo_codes ENABLE ROW LEVEL SECURITY;
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, promo_switched_off FROM anon; END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, promo_switched_off FROM authenticated; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, admin_users, app_settings, promo_switched_off FROM anon; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, admin_users, app_settings, promo_switched_off FROM authenticated; END IF;
 END $$;`;
 
 const LEDGER = 'credit_ledger.json';
@@ -2569,8 +2580,8 @@ async function hasSoftLaunchTables() {
   const pool = getPgPool();
   if (!pool) return true;
   await ensurePgTables();
-  const r = (await pool.query("SELECT to_regclass('credit_ledger') AS a, to_regclass('promo_codes') AS b, to_regclass('account_blocks') AS c, to_regclass('admin_log') AS d, to_regclass('promo_switched_off') AS e")).rows[0];
-  return Boolean(r.a && r.b && r.c && r.d && r.e);
+  const r = (await pool.query("SELECT to_regclass('credit_ledger') AS a, to_regclass('promo_codes') AS b, to_regclass('account_blocks') AS c, to_regclass('admin_log') AS d, to_regclass('promo_switched_off') AS e, to_regclass('admin_users') AS f, to_regclass('app_settings') AS g")).rows[0];
+  return Boolean(r.a && r.b && r.c && r.d && r.e && r.f && r.g);
 }
 
 /** Every account with its numbers, newest first. Read whole: the page is for a soft launch, not for millions. */
@@ -2714,6 +2725,58 @@ async function setCodeOnAccount(userId, code, on) {
   return { changed: true, amount };
 }
 
+/** Admins added on the admin page. The main admins are in ADMIN_EMAILS, not here. Empty before the setup. */
+async function listAddedAdmins() {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    if (!(await pool.query("SELECT to_regclass('admin_users') AS t")).rows[0].t) return [];
+    return (await pool.query('SELECT email, added_by, created_at FROM admin_users ORDER BY created_at')).rows.map((r) => ({ email: r.email, addedBy: r.added_by || '', at: isoTime(r.created_at) }));
+  }
+  return readJsonFile('admin_users.json', []);
+}
+
+/** False when that email was already added. */
+async function addAdmin(email, addedBy) {
+  const pool = getPgPool();
+  if (pool) return (await pool.query('INSERT INTO admin_users (email, added_by) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING', [email, addedBy])).rowCount > 0;
+  const list = readJsonFile('admin_users.json', []);
+  if (list.some((a) => a.email === email)) return false;
+  writeJsonFile('admin_users.json', [...list, { email, addedBy, at: new Date().toISOString() }]);
+  return true;
+}
+
+async function removeAdmin(email) {
+  const pool = getPgPool();
+  if (pool) return (await pool.query('DELETE FROM admin_users WHERE email = $1', [email])).rowCount > 0;
+  const list = readJsonFile('admin_users.json', []);
+  writeJsonFile('admin_users.json', list.filter((a) => a.email !== email));
+  return list.some((a) => a.email === email);
+}
+
+/** Settings saved on the admin page (engine/settings.js): { NAME: text }. Empty before the setup. */
+async function getAppSettings() {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    if (!(await pool.query("SELECT to_regclass('app_settings') AS t")).rows[0].t) return {};
+    return Object.fromEntries((await pool.query('SELECT name, value FROM app_settings')).rows.map((r) => [r.name, r.value]));
+  }
+  return readJsonFile('app_settings.json', {});
+}
+
+async function saveAppSettings(changes) {
+  const entries = Object.entries(changes);
+  if (!entries.length) return;
+  const pool = getPgPool();
+  if (pool) {
+    // one statement, so the settings change together or not at all
+    await pool.query('INSERT INTO app_settings (name, value) SELECT * FROM UNNEST($1::text[], $2::text[]) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()', [entries.map((e) => e[0]), entries.map((e) => e[1])]);
+    return;
+  }
+  writeJsonFile('app_settings.json', { ...readJsonFile('app_settings.json', {}), ...changes });
+}
+
 module.exports = {
   isPostgresConfigured,
   ensurePgTables,
@@ -2774,6 +2837,11 @@ module.exports = {
   adminFeedback,
   addAdminLog,
   listAdminLog,
+  listAddedAdmins,
+  addAdmin,
+  removeAdmin,
+  getAppSettings,
+  saveAppSettings,
   getVideoRun,
   userOwnsVideoRun,
   updateVideoRun,

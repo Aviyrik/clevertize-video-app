@@ -31,9 +31,9 @@ services:
         sync: false
       - key: VIDEO_COST_RUPEES
         value: "400"
-      # credits: press Set up on /admin once, then set to "true" at launch (see .env.example)
+      # starting values; all of these are changed on /admin (Settings)
       - key: CREDITS_ENABLED
-        value: "false"
+        value: "true"
       - key: FREE_CREDITS
         value: "1"
       - key: VIDEO_CREDIT_COST

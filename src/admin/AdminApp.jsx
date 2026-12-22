@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Ban, Check, Copy, Download, Film, History, LayoutDashboard, LogOut, Mail, MessageCircle, MessageSquare, RefreshCw, Search, Send, Share2, Ticket, Users } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Ban, Check, Copy, Download, Film, History, LayoutDashboard, LogOut, Mail, MessageCircle, MessageSquare, RefreshCw, Search, Send, Settings as Cog, Share2, ShieldCheck, Ticket, Users } from 'lucide-react';
 import BrandMark from '../components/v2/BrandMark.jsx';
+import { readGoogleReturn, googleSignInErrorMessage, startGoogleSignIn } from '../utils/googleSignIn.js';
 
 // The admin page (/admin). It uses the same sign-in as the app; the server decides who is an admin (engine/admin.js).
 
 const TOKEN = 'clevertize_token';
+let googleReturn = readGoogleReturn('/admin'); // read once, before the first render
 const readToken = () => { try { return localStorage.getItem(TOKEN) || ''; } catch { return ''; } };
 
 async function api(path, { method = 'GET', body } = {}) {
@@ -135,17 +137,18 @@ function Overview({ goTo }) {
   const tile = (label, value, note, tab) => (
     <div className="adm-card" key={label}>
       <div className="adm-dim">{label}</div><div className="adm-num">{value}</div><div className="adm-dim">{note}</div>
-      {tab && <button type="button" className="cc-btn cc-btn--ghost cc-btn--sm" style={{ marginTop: 8, marginLeft: -14 }} onClick={() => goTo(...tab)}>See them</button>}
+      {tab && <button type="button" className="cc-btn cc-btn--ghost cc-btn--sm" style={{ marginTop: 8, marginLeft: -14 }} onClick={() => goTo(...tab)}>{tab[0] === 'settings' ? 'Change' : 'See them'}</button>}
     </div>
   );
   return (
     <>
       <Head title="Overview" loading={loading} onReload={reload} />
       <Message error={error} />
+      {settings.paused && <div className="adm-card adm-tag warn" style={{ whiteSpace: 'normal' }}><AlertTriangle size={14} aria-hidden="true" />Videos are paused for everyone. Start them again under Settings.</div>}
       {!settings.setupDone && (
         <div className="adm-card adm-row" style={{ justifyContent: 'space-between', borderColor: 'var(--cc-warning)' }}>
-          <div style={{ maxWidth: 640 }}><h2>One-time setup</h2><div className="adm-dim" style={{ marginTop: 4 }}>Adds the database tables for credits, invites, blocked accounts and the admin log. Nothing that exists is changed.</div><Message error={setup.error} /></div>
-          <button type="button" className="cc-btn cc-btn--primary cc-btn--sm" onClick={runSetup} disabled={setup.busy}>{setup.busy ? 'Setting up…' : 'Set up'}</button>
+          <div style={{ maxWidth: 640 }}><h2>The database is not ready yet</h2><div className="adm-dim" style={{ marginTop: 4 }}>This normally happens by itself when the app starts. Credits, invites and settings wait for it.</div><Message error={setup.error} /></div>
+          <button type="button" className="cc-btn cc-btn--primary cc-btn--sm" onClick={runSetup} disabled={setup.busy}>{setup.busy ? 'Trying…' : 'Try now'}</button>
         </div>
       )}
       <div className="adm-grid">
@@ -153,10 +156,10 @@ function Overview({ goTo }) {
         {tile('Signed in now', num(accounts.signedIn), 'Accounts with an open sign-in on any device')}
         {tile('Videos today', num(videos.today), `${num(videos.thisWeek)} in 7 days, ${num(videos.total)} in all`)}
         {tile('Estimated cost, 7 days', `₹${num(cost.thisWeek)}`, `At ₹${num(cost.perVideo)} a video. ₹${num(cost.total)} in all`)}
-        {tile('Credits people still have', num(data.creditsLeft), settings.creditsOn ? 'Credits are on' : 'Credits are switched off')}
+        {tile('Credits people still have', num(data.creditsLeft), settings.creditsOn ? 'Credits are on' : 'Credits are switched off', ['settings'])}
         {tile('Accounts with issues', num(accounts.withIssues), `${num(videos.failedThisWeek)} failed videos in 7 days, ${num(videos.stuck)} stuck`, accounts.withIssues ? ['accounts', 'issues'] : null)}
         {tile('Blocked accounts', num(accounts.blocked), 'They can’t sign in', accounts.blocked ? ['accounts', 'blocked'] : null)}
-        {tile('Daily limit', num(settings.dailyLimit), `Videos per account per day, ${num(settings.totalDailyLimit)} for the whole app. New accounts start with ${num(settings.freeCredits)} free ${settings.freeCredits === 1 ? 'credit' : 'credits'}`)}
+        {tile('Daily limit', num(settings.dailyLimit), `Videos per account per day, ${num(settings.totalDailyLimit)} for the whole app. New accounts start with ${num(settings.freeCredits)} free ${settings.freeCredits === 1 ? 'credit' : 'credits'}`, ['settings'])}
       </div>
       <div className="adm-card">
         <h2>Videos per day</h2>
@@ -352,9 +355,9 @@ function Invite() {
   return (
     <>
       <Head title="Invite people" note="Everyone gets their own code. Their link adds the credits when they sign up." loading={false} onReload={() => setMade([])} hideReload />
-      {settings && !settings.setupDone ? <div className="adm-card">Run the one-time setup on the Overview first.</div> : (
+      {settings && !settings.setupDone ? <div className="adm-card">The database is not ready yet. See the Overview.</div> : (
         <>
-          {settings && !settings.creditsOn && <div className="adm-card adm-tag warn" style={{ whiteSpace: 'normal' }}><AlertTriangle size={14} aria-hidden="true" />Credits are switched off, so invite codes can’t be used yet. Set CREDITS_ENABLED to true in Render before you invite people.</div>}
+          {settings && !settings.creditsOn && <div className="adm-card adm-tag warn" style={{ whiteSpace: 'normal' }}><AlertTriangle size={14} aria-hidden="true" />Credits are switched off, so invite codes can’t be used yet. Turn them on under Settings before you invite people.</div>}
           <form className="adm-card" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="adm-row" role="group" aria-label="Send by">
               {[['whatsapp', 'WhatsApp', MessageCircle], ['email', 'Email', Mail], ['link', 'Link', Share2]].map(([id, label, Icon]) => (
@@ -465,7 +468,7 @@ function Codes() {
   return (
     <>
       <Head title="Invite codes" note="Anyone with a code can use it, so share them one by one." loading={loading} onReload={reload} />
-      {data && data.setupNeeded ? <div className="adm-card">Run the one-time setup on the Overview first.</div> : (
+      {data && data.setupNeeded ? <div className="adm-card">The database is not ready yet. See the Overview.</div> : (
         <>
           <form className="adm-card" onSubmit={make} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <h2>Make codes</h2>
@@ -532,13 +535,130 @@ function Feedback() {
   );
 }
 
+function Switch({ on, onChange, label, note, disabled }) {
+  return (
+    <div className="adm-row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+      <div><div style={{ fontWeight: 500 }}>{label}</div><div className="adm-dim">{note}</div></div>
+      <button type="button" role="switch" aria-checked={on} aria-label={label} className="adm-switch" disabled={disabled} onClick={() => onChange(!on)}><i /><span>{on ? 'On' : 'Off'}</span></button>
+    </div>
+  );
+}
+
+function SettingsPage() {
+  const { data, error, loading, reload } = useLoad('/settings');
+  const [form, setForm] = useState(null);
+  const [status, setStatus] = useState({ busy: false, error: '', ok: '' });
+  const toForm = (s) => ({ ...s, prices: { ...s.prices }, unlimitedEmails: s.unlimitedEmails.join('\n') });
+  useEffect(() => { if (data) setForm(toForm(data.settings)); }, [data]);
+  const locked = !data || !data.canChange || data.setupNeeded || status.busy;
+  const change = (part) => { setForm((f) => ({ ...f, ...part })); setStatus({ busy: false, error: '', ok: '' }); };
+  const dirty = Boolean(form && data && JSON.stringify(form) !== JSON.stringify(toForm(data.settings)));
+  const save = async (e) => {
+    e.preventDefault();
+    setStatus({ busy: true, error: '', ok: '' });
+    try {
+      await api('/settings', { method: 'POST', body: { ...form, unlimitedEmails: form.unlimitedEmails.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean) } });
+      setStatus({ busy: false, error: '', ok: 'Saved. It works from now on.' });
+      reload();
+    } catch (err) { setStatus({ busy: false, error: err.message, ok: '' }); }
+  };
+  const field = (key, label, min, max) => <label className="adm-label">{label}<input className="adm-field" type="number" required min={min} max={max} disabled={locked} value={form[key]} onChange={(e) => change({ [key]: e.target.value })} /></label>;
+  return (
+    <>
+      <Head title="Settings" note="Changes work straight away. No need to open Render." loading={loading} onReload={reload} />
+      {data && data.setupNeeded && <div className="adm-card">The database is not ready yet. See the Overview.</div>}
+      {data && !data.canChange && <div className="adm-dim">Only a main admin can change these.</div>}
+      <Message error={error} />
+      {form && (
+        <form onSubmit={save} style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 760 }}>
+          <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2>Videos</h2>
+            <Switch label="Pause all videos" note="Nobody can start a new video, your team included. Videos already being made will finish." on={form.videosPaused} disabled={locked} onChange={(v) => change({ videosPaused: v })} />
+            <div className="adm-grid">{field('dailyLimit', 'Videos per person per day', 0, 1000)}{field('totalDailyLimit', 'Videos per day for the whole app', 0, 100000)}{field('costPerVideo', 'What one video costs you (₹)', 1, 100000)}</div>
+            <div className="adm-dim">At most ₹{num(Number(form.totalDailyLimit) * Number(form.costPerVideo))} a day, plus anything people on the no-limit list make. Days start at midnight, India time. The cost is only for estimates.</div>
+          </div>
+          <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2>Credits</h2>
+            <Switch label="Use credits" note="On: people need credits to make videos, and invite codes work." on={form.creditsOn} disabled={locked} onChange={(v) => change({ creditsOn: v })} />
+            <div className="adm-grid">
+              {field('freeCredits', 'Free credits for new accounts', 0, 1000)}
+              {[15, 20, 30].map((s) => <label className="adm-label" key={s}>Credits for {s} seconds<input className="adm-field" type="number" required min={1} max={100} disabled={locked} value={form.prices[s]} onChange={(e) => change({ prices: { ...form.prices, [s]: e.target.value } })} /></label>)}
+            </div>
+          </div>
+          <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <h2>People with no limit</h2>
+            <label className="adm-label">One email per line. Use @company.com for everyone at a company.<textarea className="adm-field" rows={3} disabled={locked} value={form.unlimitedEmails} onChange={(e) => change({ unlimitedEmails: e.target.value })} style={{ height: 'auto', padding: 12, resize: 'vertical' }} /></label>
+            <div className="adm-dim">They need no credits and skip the daily limits.</div>
+          </div>
+          <Message error={status.error} ok={status.ok} />
+          {data.canChange && <div className="adm-row"><button type="submit" className="cc-btn cc-btn--primary" disabled={locked || !dirty}>{status.busy ? 'Saving…' : 'Save changes'}</button>{dirty && <button type="button" className="cc-btn cc-btn--ghost" onClick={() => change(toForm(data.settings))}>Undo</button>}</div>}
+        </form>
+      )}
+    </>
+  );
+}
+
+const ADMIN_STATES = { ready: ['ok', 'Can sign in'], unverified: ['warn', 'Email not verified yet'], no_account: ['', 'No CleverCut account yet'] };
+function Admins() {
+  const { data, error, loading, reload } = useLoad('/admins');
+  const [email, setEmail] = useState('');
+  const [removing, setRemoving] = useState('');
+  const [status, setStatus] = useState({ busy: false, error: '', ok: '' });
+  const close = useCallback(() => setRemoving(''), []);
+  const send = async (path, who, done) => {
+    setStatus({ busy: true, error: '', ok: '' });
+    try { await api(path, { method: 'POST', body: { email: who } }); setStatus({ busy: false, error: '', ok: done }); setEmail(''); reload(); } catch (e) { setStatus({ busy: false, error: e.message, ok: '' }); }
+    setRemoving('');
+  };
+  return (
+    <>
+      <Head title="Admins" note="People who can open this page. They sign in with their own CleverCut account." loading={loading} onReload={reload} />
+      {data && data.setupNeeded && <div className="adm-card">The database is not ready yet. See the Overview.</div>}
+      {data && data.canChange && !data.setupNeeded && (
+        <form className="adm-card" onSubmit={(e) => { e.preventDefault(); send('/admins', email.trim(), `${email.trim()} is now an admin.`); }} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="adm-row" style={{ alignItems: 'end' }}>
+            <label className="adm-label" style={{ flex: '1 1 240px', maxWidth: 420 }}>Email<input className="adm-field" type="email" required maxLength={200} placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <button type="submit" className="cc-btn cc-btn--primary cc-btn--sm" disabled={status.busy}>{status.busy ? 'Saving…' : 'Give admin access'}</button>
+          </div>
+          <div className="adm-dim">They will see every account and can block people, give credits and send invites. They can’t change the settings or who is an admin.</div>
+        </form>
+      )}
+      {data && !data.canChange && <div className="adm-dim">Only a main admin can change this list.</div>}
+      <Message error={error || status.error} ok={status.ok} />
+      {data && (
+        <div className="adm-card adm-table"><table>
+          <thead><tr><th>Email</th><th>Access</th><th>Status</th><th>Added by</th><th>Added</th><th /></tr></thead>
+          <tbody>
+            {data.admins.map((a) => (
+              <tr key={a.email}>
+                <td style={{ fontWeight: 500 }}>{a.email}</td><td>{a.main ? 'Main admin' : 'Admin'}</td><td><span className={`adm-tag ${ADMIN_STATES[a.state][0]}`}>{ADMIN_STATES[a.state][1]}</span></td>
+                <td className="adm-dim">{a.main ? 'Server settings' : a.addedBy}</td><td style={{ whiteSpace: 'nowrap' }}>{day(a.at)}</td>
+                <td style={{ textAlign: 'right' }}>{data.canChange && !a.main && <button type="button" className="cc-btn cc-btn--danger cc-btn--sm" disabled={status.busy} onClick={() => setRemoving(a.email)}>Remove</button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+      {removing && (
+        <Dialog title="Remove admin access?" onClose={close}>
+          <div className="adm-dim" style={{ fontSize: 13 }}>{removing} will not be able to open this page any more. Their CleverCut account stays.</div>
+          <div className="adm-row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="cc-btn cc-btn--ghost cc-btn--sm" onClick={close}>Cancel</button>
+            <button type="button" className="cc-btn cc-btn--danger cc-btn--sm" disabled={status.busy} onClick={() => send('/admins/remove', removing, `${removing} is no longer an admin.`)}>Remove</button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
 function Log() {
   const { data, error, loading, reload } = useLoad('/log');
   return (
     <>
       <Head title="Admin log" note="The latest 200 things admins did here." loading={loading} onReload={reload} />
       <Message error={error} />
-      {data && (data.setupNeeded ? <div className="adm-card">Run the one-time setup on the Overview first.</div> : (
+      {data && (data.setupNeeded ? <div className="adm-card">The database is not ready yet. See the Overview.</div> : (
         <div className="adm-card adm-table"><table>
           <thead><tr><th>When</th><th>Admin</th><th>What</th><th>For</th><th>Details</th></tr></thead>
           <tbody>
@@ -551,9 +671,9 @@ function Log() {
   );
 }
 
-function SignIn({ onDone, notAdmin }) {
+function SignIn({ onDone, notAdmin, startError }) {
   const [form, setForm] = useState({ email: '', password: '' });
-  const [state, setState] = useState({ busy: false, error: '' });
+  const [state, setState] = useState({ busy: false, error: startError || '' });
   const submit = async (e) => {
     e.preventDefault();
     setState({ busy: true, error: '' });
@@ -571,31 +691,46 @@ function SignIn({ onDone, notAdmin }) {
       <form className="adm-dialog" onSubmit={submit}>
         <h1>CleverCut admin</h1>
         <div className="adm-dim" style={{ fontSize: 13 }}>{notAdmin ? 'The account you are signed in with is not an admin. Sign in with an admin account.' : 'Sign in with your admin account.'}</div>
-        <label className="adm-label">Email<input className="adm-field" type="email" autoComplete="username" required autoFocus value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+        <button type="button" className="cc-btn cc-btn--primary" onClick={() => startGoogleSignIn('admin')}>Continue with Google</button>
+        <div className="adm-dim" style={{ textAlign: 'center' }}>or use your password</div>
+        <label className="adm-label">Email<input className="adm-field" type="email" autoComplete="username" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
         <label className="adm-label">Password<input className="adm-field" type="password" autoComplete="current-password" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
         <Message error={state.error} />
-        <button type="submit" className="cc-btn cc-btn--primary" disabled={state.busy}>{state.busy ? 'Signing in…' : 'Sign in'}</button>
-        <div className="adm-dim">Use Google to sign in? Sign in on the <a href="/" style={{ color: 'var(--cc-text-1)' }}>main site</a> first, then come back here.</div>
+        <button type="submit" className="cc-btn cc-btn--secondary" disabled={state.busy}>{state.busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
     </div>
   );
 }
 
-const TABS = [['overview', 'Overview', LayoutDashboard], ['accounts', 'Accounts', Users], ['videos', 'Videos', Film], ['invite', 'Invite people', Send], ['codes', 'Invite codes', Ticket], ['feedback', 'Feedback', MessageSquare], ['log', 'Admin log', History]];
+const TABS = [['overview', 'Overview', LayoutDashboard], ['accounts', 'Accounts', Users], ['videos', 'Videos', Film], ['invite', 'Invite people', Send], ['codes', 'Invite codes', Ticket], ['feedback', 'Feedback', MessageSquare], ['settings', 'Settings', Cog], ['admins', 'Admins', ShieldCheck], ['log', 'Admin log', History]];
 
 export default function AdminApp() {
   const [access, setAccess] = useState('checking'); // checking | in | signedout | notadmin | error
   const [email, setEmail] = useState('');
+  const [signInError, setSignInError] = useState('');
   const [tab, setTab] = useState(['overview', null]);
   const check = useCallback(async () => {
     setAccess('checking');
+    const { ticket, error } = googleReturn;
+    googleReturn = { ticket: '', error: '' }; // the ticket works once
+    if (error) setSignInError(googleSignInErrorMessage(error));
+    if (ticket) {
+      try {
+        const res = await fetch('/api/auth/google/exchange', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket }) });
+        const data = await res.json();
+        if (!res.ok || !data.token) throw new Error('no session');
+        localStorage.setItem(TOKEN, data.token);
+        localStorage.setItem('clevertize_user', JSON.stringify(data.user));
+      } catch { setSignInError(googleSignInErrorMessage('failed')); setAccess('signedout'); return; }
+    }
     if (!readToken()) { setAccess('signedout'); return; }
     try {
       setEmail((await api('/overview')).admin.email);
       setAccess('in');
     } catch (e) { setAccess(e.status === 401 ? 'signedout' : e.code === 'NOT_ADMIN' ? 'notadmin' : 'error'); }
   }, []);
-  useEffect(() => { document.title = 'CleverCut admin'; check(); }, [check]);
+  const startedRef = useRef(false); // once: a second run would find the Google ticket already used
+  useEffect(() => { document.title = 'CleverCut admin'; if (!startedRef.current) { startedRef.current = true; check(); } }, [check]);
   const signOut = async () => {
     await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${readToken()}` } }).catch(() => {});
     try { localStorage.removeItem(TOKEN); localStorage.removeItem('clevertize_user'); } catch {}
@@ -604,9 +739,9 @@ export default function AdminApp() {
   let page;
   if (access === 'checking') page = <div className="adm" style={{ padding: 40 }}><span className="adm-dim">Loading…</span></div>;
   else if (access === 'error') page = <div className="adm" style={{ padding: 40 }}><Message error="The admin page couldn't load. Please try again." /><button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" style={{ marginTop: 14 }} onClick={check}>Try again</button></div>;
-  else if (access !== 'in') page = <SignIn onDone={check} notAdmin={access === 'notadmin'} />;
+  else if (access !== 'in') page = <SignIn onDone={check} startError={signInError} notAdmin={access === 'notadmin'} />;
   else {
-    const View = { overview: Overview, accounts: Accounts, videos: Videos, invite: Invite, codes: Codes, feedback: Feedback, log: Log }[tab[0]];
+    const View = { overview: Overview, accounts: Accounts, videos: Videos, invite: Invite, codes: Codes, feedback: Feedback, settings: SettingsPage, admins: Admins, log: Log }[tab[0]];
     page = (
       <div className="adm">
         <header className="adm-top">
