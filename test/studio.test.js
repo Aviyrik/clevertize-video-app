@@ -2186,8 +2186,9 @@ test('Business Onboarding: Adding a new business starts afresh with empty input 
 
   // Verify App.jsx passes editingBusiness or empty object, never leaking userContext into new business modal
   assert.ok(
-    appSrc.includes('initialData={editingBusiness || {}}'),
-    'App.jsx must pass editingBusiness || {} so new businesses start with empty inputs'
+    appSrc.includes('initialData={onboardingInitialData}')
+      && appSrc.includes("() => editingBusiness || (landingStart?.kind === 'url' ? { websiteUrl: landingStart.text } : {})"),
+    'App.jsx must pass editingBusiness or a blank form (plus a website link given on the landing page)'
   );
   assert.ok(
     !appSrc.includes('initialData={\n          editingBusiness || {\n            businessName:'),

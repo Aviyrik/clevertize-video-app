@@ -336,6 +336,7 @@ export default function ExistingScriptModal({
   brandTone = 'Warm & Authentic',
   targetDuration = '20s',
   aspectRatio = '9:16',
+  initialScript = '', // a script pasted on the landing page before signing in
 }) {
   const [modalStep, setModalStep] = useState(1); // 1 = Input & Options, 2 = Review & Edit Scenes
   const [scriptText, setScriptText] = useState('');
@@ -357,6 +358,14 @@ export default function ExistingScriptModal({
   const [loadedSampleName, setLoadedSampleName] = useState(null);
   const validateAbortRef = React.useRef(null);
   const validateSeqRef = React.useRef(0);
+
+  React.useEffect(() => {
+    if (!isOpen || !initialScript) return;
+    setModalStep(1);
+    setScriptText(initialScript);
+    setSelectedLang(detectScriptLanguage(initialScript));
+    setSelectedStyle(detectScriptFormat(initialScript));
+  }, [isOpen, initialScript]);
 
   if (!isOpen) return null;
 

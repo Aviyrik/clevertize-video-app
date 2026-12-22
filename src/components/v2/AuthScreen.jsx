@@ -32,6 +32,7 @@ export default function AuthScreen({
   onAuthSuccess,
   initialMode = 'signup', // 'signup' | 'signin' | 'login'
   notice = '', // e.g. "Your session has expired" after an automatic sign-out
+  onBackToHome, // back to the landing page
 }) {
   const normalizeMode = (m) => (m === 'login' || m === 'signin' ? 'signin' : 'signup');
   const [mode, setMode] = useState(() => normalizeMode(initialMode));
@@ -501,8 +502,15 @@ export default function AuthScreen({
       )}
 
       {/* 2. INDEPENDENT CLEVERCUT LOGO: Floats in the top-left directly over full-screen video */}
-      <div
+      <a
+        href="/"
+        aria-label="CleverCut home"
         className="auth-independent-logo"
+        onClick={(e) => {
+          if (!onBackToHome || e.metaKey || e.ctrlKey || e.shiftKey) return;
+          e.preventDefault();
+          onBackToHome();
+        }}
         style={{
           position: 'fixed',
           top: 32,
@@ -527,7 +535,7 @@ export default function AuthScreen({
         >
           CleverCut
         </span>
-      </div>
+      </a>
 
       {/* 3. SHOWCASE EDITORIAL CAPTION: Anchored in bottom-left over the background video */}
       <div className="auth-showcase-caption">

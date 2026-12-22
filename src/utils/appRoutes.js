@@ -20,7 +20,7 @@ const VIEW_PATHS = {
 // Screens opened from emailed links; handled by their own components
 const LINK_PATHS = ['/verify-email', '/reset-password'];
 
-const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', '/credits', '/admin', ...LINK_PATHS];
+const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', '/credits', '/admin', '/login', ...LINK_PATHS];
 
 function normalizePath(pathname) {
   const p = String(pathname || '/').split('?')[0].split('#')[0];
@@ -37,6 +37,11 @@ function isAdminPath(pathname) {
   return normalizePath(pathname) === '/admin';
 }
 
+// The log-in screen, for someone signed out. Signed in, it is the hub.
+function isLoginPath(pathname) {
+  return normalizePath(pathname) === '/login';
+}
+
 // Address for a view. The studio's entry step renders the hub, so it lives at '/'.
 function pathForView(view, studioStage) {
   if (view === 'studio' && studioStage === 'entry') return '/';
@@ -46,7 +51,7 @@ function pathForView(view, studioStage) {
 // View for an address (null for link screens and unknown addresses)
 function viewForPath(pathname) {
   const p = normalizePath(pathname);
-  if (p === '/') return 'hub';
+  if (p === '/' || p === '/login') return 'hub';
   if (p === '/studio') return 'studio';
   if (p === '/projects') return 'projects';
   if (p === '/businesses') return 'businesses';
@@ -62,5 +67,5 @@ function initialViewForPath(pathname) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { VIEW_PATHS, KNOWN_PATHS, normalizePath, isKnownAppPath, isAdminPath, pathForView, viewForPath, initialViewForPath };
+  module.exports = { VIEW_PATHS, KNOWN_PATHS, normalizePath, isKnownAppPath, isAdminPath, isLoginPath, pathForView, viewForPath, initialViewForPath };
 }
