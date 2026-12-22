@@ -20,7 +20,7 @@ const VIEW_PATHS = {
 // Screens opened from emailed links; handled by their own components
 const LINK_PATHS = ['/verify-email', '/reset-password'];
 
-const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', '/credits', ...LINK_PATHS];
+const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', '/credits', '/admin', ...LINK_PATHS];
 
 function normalizePath(pathname) {
   const p = String(pathname || '/').split('?')[0].split('#')[0];
@@ -30,6 +30,11 @@ function normalizePath(pathname) {
 
 function isKnownAppPath(pathname) {
   return KNOWN_PATHS.includes(normalizePath(pathname));
+}
+
+// The admin page is its own small app (src/admin), loaded only at this address
+function isAdminPath(pathname) {
+  return normalizePath(pathname) === '/admin';
 }
 
 // Address for a view. The studio's entry step renders the hub, so it lives at '/'.
@@ -57,5 +62,5 @@ function initialViewForPath(pathname) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { VIEW_PATHS, KNOWN_PATHS, normalizePath, isKnownAppPath, pathForView, viewForPath, initialViewForPath };
+  module.exports = { VIEW_PATHS, KNOWN_PATHS, normalizePath, isKnownAppPath, isAdminPath, pathForView, viewForPath, initialViewForPath };
 }

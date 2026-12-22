@@ -107,6 +107,42 @@ async function redeem(user, rawCode) {
   return { credits: r.credits, balance: await db.getCreditBalance(user.id) };
 }
 
+// no 0/O, 1/I/L: people type these from a message or a poster
+const randomCode = () => `CLEVER-${Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[crypto.randomInt(31)]).join("")}`;
+
+/**
+ * Make invite codes: `howMany` of them, each worth `credits` to up to `maxUses` people, until the end of the day
+ * `expires` (YYYY-MM-DD, India time; optional). `wanted` picks the wording of a single code. Returns the codes;
+ * throws an error with badInput for a value that can't be used.
+ */
+async function createCodes({ howMany = 1, credits, maxUses = 1, expires = "", note = "", wanted = "" }) {
+  const refuse = (message) => { throw Object.assign(new Error(message), { badInput: true }); };
+  const count = (v, max, what) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 && n <= max ? n : refuse(`${what} must be a whole number from 1 to ${max}.`);
+  };
+  const total = count(howMany, 1000, "The number of codes");
+  const entry = { credits: count(credits, 1000, "Credits"), maxUses: count(maxUses, 100000, "The number of people"), expiresAt: null, note };
+  if (expires) {
+    const end = /^\d{4}-\d{2}-\d{2}$/.test(expires) ? new Date(`${expires}T23:59:59+05:30`) : new Date(NaN);
+    if (Number.isNaN(end.getTime()) || end < new Date()) refuse("The end date must be today or later, like 2027-01-31.");
+    entry.expiresAt = end.toISOString();
+  }
+  if (wanted) {
+    const code = normalizeCode(wanted);
+    if (total !== 1) refuse("Choose your own wording for one code at a time.");
+    if (!/^[A-Z0-9-]{6,40}$/.test(code)) refuse("A code is 6 to 40 letters, numbers or dashes.");
+    if (!(await db.createPromoCode({ ...entry, code }))) refuse(`${code} already exists.`);
+    return [code];
+  }
+  const made = [];
+  while (made.length < total) {
+    const code = randomCode();
+    if (await db.createPromoCode({ ...entry, code })) made.push(code);
+  }
+  return made;
+}
+
 // These never throw: the render's outcome matters more to the caller, and sweep() tries again.
 const quietly = (what, fn) => async (...args) => {
   if (!isEnabled() || !args[0]) return false;
@@ -162,4 +198,4 @@ function startSweeping(runStatus, everyMs = 5 * 60 * 1000) {
   return timer;
 }
 
-module.exports = { isEnabled, prices, costOf, summary, hold, redeem, normalizeCode, attachRun, refundHold, refundRun, settleRun, sweep, startSweeping };
+module.exports = { isEnabled, prices, costOf, summary, hold, redeem, normalizeCode, createCodes, freeCredits, attachRun, refundHold, refundRun, settleRun, sweep, startSweeping };

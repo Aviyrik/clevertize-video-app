@@ -1,0 +1,486 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Ban, Check, Copy, Download, Film, History, LayoutDashboard, LogOut, MessageSquare, RefreshCw, Search, Ticket, Users } from 'lucide-react';
+import BrandMark from '../components/v2/BrandMark.jsx';
+
+// The admin page (/admin). It uses the same sign-in as the app; the server decides who is an admin (engine/admin.js).
+
+const TOKEN = 'clevertize_token';
+const readToken = () => { try { return localStorage.getItem(TOKEN) || ''; } catch { return ''; } };
+
+async function api(path, { method = 'GET', body } = {}) {
+  let res;
+  try {
+    res = await fetch(`/api/admin${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${readToken()}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  } catch {
+    throw new Error("We couldn't reach CleverCut. Check your connection and try again.");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: res.status, code: data.code });
+  return data;
+}
+
+const when = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '—');
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '—');
+const num = (n) => Number(n || 0).toLocaleString('en-IN');
+
+const css = `
+.adm { min-height: 100vh; background: var(--cc-bg); color: var(--cc-text-1); font-family: var(--cc-font-text); font-size: 13px; }
+.adm h1, .adm h2 { font-family: var(--cc-font-display); font-weight: 600; margin: 0; }
+.adm h1 { font-size: 24px; } .adm h2 { font-size: 15px; }
+.adm-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 24px; border-bottom: 1px solid var(--cc-line-1); background: var(--cc-surface); }
+.adm-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 10px 24px; border-bottom: 1px solid var(--cc-line-1); }
+.adm-tab { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--cc-text-2); font: inherit; font-weight: 500; cursor: pointer; }
+.adm-tab[aria-selected=true] { background: var(--cc-active); color: var(--cc-text-1); }
+.adm-main { max-width: 1240px; margin: 0 auto; padding: 28px 24px 60px; display: flex; flex-direction: column; gap: 22px; }
+.adm-card { background: var(--cc-raised); border: 1px solid var(--cc-line-1); border-radius: var(--cc-radius-md); padding: 16px 18px; }
+.adm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
+.adm-num { font-family: var(--cc-font-display); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 6px 0 4px; }
+.adm-dim { color: var(--cc-text-3); font-size: 12px; line-height: 1.5; }
+.adm-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.adm-field { height: 36px; padding: 0 12px; min-width: 0; font: inherit; color: var(--cc-text-1); background: var(--cc-surface); border: 1px solid var(--cc-line-2); border-radius: var(--cc-radius-sm); color-scheme: dark; }
+.adm-label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--cc-text-2); }
+.adm-table { overflow-x: auto; padding: 0; }
+.adm-table table { width: 100%; border-collapse: collapse; }
+.adm-table th { text-align: left; font-size: 12px; font-weight: 500; color: var(--cc-text-3); padding: 12px 14px; white-space: nowrap; border-bottom: 1px solid var(--cc-line-2); }
+.adm-table td { padding: 11px 14px; border-bottom: 1px solid var(--cc-line-1); vertical-align: middle; font-variant-numeric: tabular-nums; }
+.adm-table tr:last-child td { border-bottom: 0; }
+.adm-table .n { text-align: right; }
+.adm-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; color: var(--cc-text-2); }
+.adm-tag.ok { color: var(--cc-success); } .adm-tag.warn { color: var(--cc-warning); } .adm-tag.bad { color: var(--cc-danger); }
+.adm-bars { display: flex; align-items: flex-end; gap: 6px; height: 120px; margin-top: 16px; }
+.adm-bars > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; height: 100%; min-width: 0; }
+.adm-bars i { display: block; width: 100%; max-width: 34px; border-radius: 4px 4px 0 0; background: var(--cc-text-2); min-height: 2px; }
+.adm-back { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 20; }
+.adm-dialog { width: 100%; max-width: 420px; background: var(--cc-surface); border: 1px solid var(--cc-line-2); border-radius: var(--cc-radius-lg); padding: 22px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--cc-shadow-modal); }
+.adm-mono { font-family: var(--cc-font-mono); }
+@media (max-width: 640px) { .adm-top, .adm-tabs { padding-left: 16px; padding-right: 16px; } .adm-main { padding: 20px 16px 48px; } .adm-field { font-size: 16px; } }
+`;
+
+function Message({ error, ok }) {
+  if (!error && !ok) return null;
+  const Icon = error ? AlertTriangle : Check;
+  return <div role={error ? 'alert' : 'status'} className={`adm-tag ${error ? 'bad' : 'ok'}`} style={{ fontSize: 13, whiteSpace: 'normal' }}><Icon size={14} aria-hidden="true" /><span>{error || ok}</span></div>;
+}
+
+const STATES = { ready: ['ok', Check, 'Ready'], making: ['', RefreshCw, 'Being made'], failed: ['bad', AlertTriangle, 'Failed'], stuck: ['warn', AlertTriangle, 'Stuck over an hour'] };
+function State({ state }) {
+  const [tone, Icon, label] = STATES[state] || STATES.making;
+  return <span className={`adm-tag ${tone}`}><Icon size={13} aria-hidden="true" />{label}</span>;
+}
+
+function Choice({ value, onChange, options, label }) {
+  return (
+    <select className="adm-field" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      {options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+    </select>
+  );
+}
+
+function Dialog({ title, onClose, children }) {
+  useEffect(() => {
+    const esc = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+  return (
+    <div className="adm-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="adm-dialog" role="dialog" aria-modal="true" aria-label={title}><h2>{title}</h2>{children}</div>
+    </div>
+  );
+}
+
+/** Load a list from the admin API: { data, error, loading, reload }. */
+function useLoad(path) {
+  const [state, setState] = useState({ data: null, error: '', loading: true });
+  const reload = useCallback(async () => {
+    setState((s) => ({ ...s, loading: true, error: '' }));
+    try {
+      const data = await api(path);
+      setState({ data, error: '', loading: false });
+    } catch (e) {
+      setState((s) => ({ ...s, error: e.message, loading: false }));
+    }
+  }, [path]);
+  useEffect(() => { reload(); }, [reload]);
+  return { ...state, reload };
+}
+
+function Head({ title, note, loading, onReload, children }) {
+  return (
+    <div className="adm-row" style={{ justifyContent: 'space-between' }}>
+      <div><h1>{title}</h1>{note && <div className="adm-dim" style={{ marginTop: 4 }}>{note}</div>}</div>
+      <div className="adm-row">
+        {children}
+        <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={onReload} disabled={loading}><RefreshCw size={13} aria-hidden="true" /><span>{loading ? 'Loading…' : 'Refresh'}</span></button>
+      </div>
+    </div>
+  );
+}
+
+function Overview({ goTo }) {
+  const { data, error, loading, reload } = useLoad('/overview');
+  const [setup, setSetup] = useState({ busy: false, error: '' });
+  const runSetup = async () => {
+    setSetup({ busy: true, error: '' });
+    try { await api('/setup', { method: 'POST' }); setSetup({ busy: false, error: '' }); reload(); } catch (e) { setSetup({ busy: false, error: e.message }); }
+  };
+  if (!data) return <><Head title="Overview" loading={loading} onReload={reload} /><Message error={error} /></>;
+  const { accounts, videos, cost, settings, days } = data;
+  const top = Math.max(1, ...days.map((d) => d.videos));
+  const tile = (label, value, note, tab) => (
+    <div className="adm-card" key={label}>
+      <div className="adm-dim">{label}</div><div className="adm-num">{value}</div><div className="adm-dim">{note}</div>
+      {tab && <button type="button" className="cc-btn cc-btn--ghost cc-btn--sm" style={{ marginTop: 8, marginLeft: -14 }} onClick={() => goTo(...tab)}>See them</button>}
+    </div>
+  );
+  return (
+    <>
+      <Head title="Overview" loading={loading} onReload={reload} />
+      <Message error={error} />
+      {!settings.setupDone && (
+        <div className="adm-card adm-row" style={{ justifyContent: 'space-between', borderColor: 'var(--cc-warning)' }}>
+          <div style={{ maxWidth: 640 }}><h2>One-time setup</h2><div className="adm-dim" style={{ marginTop: 4 }}>Adds the database tables for credits, invite codes, blocked accounts and the admin log. Nothing that exists is changed.</div><Message error={setup.error} /></div>
+          <button type="button" className="cc-btn cc-btn--primary cc-btn--sm" onClick={runSetup} disabled={setup.busy}>{setup.busy ? 'Setting up…' : 'Set up'}</button>
+        </div>
+      )}
+      <div className="adm-grid">
+        {tile('Accounts', num(accounts.total), `${num(accounts.thisWeek)} new in 7 days, ${num(accounts.verified)} verified`)}
+        {tile('Signed in now', num(accounts.signedIn), 'Accounts with an open sign-in on any device')}
+        {tile('Videos today', num(videos.today), `${num(videos.thisWeek)} in 7 days, ${num(videos.total)} in all`)}
+        {tile('Estimated cost, 7 days', `₹${num(cost.thisWeek)}`, `At ₹${num(cost.perVideo)} a video. ₹${num(cost.total)} in all`)}
+        {tile('Credits people still have', num(data.creditsLeft), settings.creditsOn ? 'Credits are on' : 'Credits are switched off')}
+        {tile('Accounts with issues', num(accounts.withIssues), `${num(videos.failedThisWeek)} failed videos in 7 days, ${num(videos.stuck)} stuck`, accounts.withIssues ? ['accounts', 'issues'] : null)}
+        {tile('Blocked accounts', num(accounts.blocked), 'They can’t sign in', accounts.blocked ? ['accounts', 'blocked'] : null)}
+        {tile('Daily limit', num(settings.dailyLimit), `Videos per account per day, ${num(settings.totalDailyLimit)} for the whole app. New accounts start with ${num(settings.freeCredits)} free ${settings.freeCredits === 1 ? 'credit' : 'credits'}`)}
+      </div>
+      <div className="adm-card">
+        <h2>Videos per day</h2>
+        <div className="adm-bars">
+          {days.map((d) => (
+            <div key={d.day} title={`${day(d.day)}: ${d.videos}`}>
+              <span className="adm-dim">{d.videos || ''}</span><i style={{ height: `${(d.videos / top) * 70}%`, opacity: d.videos ? 1 : 0.3 }} />
+              <span className="adm-dim">{new Date(d.day).toLocaleDateString('en-IN', { day: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
+            </div>
+          ))}
+        </div>
+        <div className="adm-dim" style={{ marginTop: 8 }}>Last 14 days, India time. Failed videos are left out.</div>
+      </div>
+    </>
+  );
+}
+
+function Accounts({ startFilter }) {
+  const { data, error, loading, reload } = useLoad('/accounts');
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState(startFilter || 'all');
+  const [shown, setShown] = useState(100);
+  const [open, setOpen] = useState(null); // { type: 'block' | 'credits', account }
+  const [form, setForm] = useState({ value: '', note: '', busy: false, error: '' });
+  const [ok, setOk] = useState('');
+  const close = useCallback(() => setOpen(null), []);
+  const start = (type, account) => { setForm({ value: type === 'credits' ? '1' : '', note: '', busy: false, error: '' }); setOk(''); setOpen({ type, account }); };
+  const list = useMemo(() => {
+    const tests = { all: () => true, issues: (a) => a.hasIssue, blocked: (a) => a.blocked, signedin: (a) => a.lastSignIn, unverified: (a) => !a.emailVerified, active: (a) => a.videos > 0 };
+    const words = q.trim().toLowerCase();
+    return ((data && data.accounts) || []).filter((a) => tests[filter](a) && (!words || `${a.email} ${a.name}`.toLowerCase().includes(words)));
+  }, [data, q, filter]);
+  const act = async (path, body, done) => {
+    setForm((f) => ({ ...f, busy: true, error: '' }));
+    try { await api(path, { method: 'POST', body }); setOpen(null); setOk(done); reload(); } catch (e) { setForm((f) => ({ ...f, busy: false, error: e.message })); }
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    const { type, account } = open;
+    if (type === 'block') act(`/accounts/${encodeURIComponent(account.id)}/block`, { reason: form.note }, `${account.email} is blocked and signed out.`);
+    else if (type === 'unblock') act(`/accounts/${encodeURIComponent(account.id)}/unblock`, {}, `${account.email} can sign in again.`);
+    else act(`/accounts/${encodeURIComponent(account.id)}/credits`, { amount: Number(form.value), note: form.note }, `${form.value} added to ${account.email}.`);
+  };
+  return (
+    <>
+      <Head title="Accounts" note={data ? `${num(list.length)} of ${num(data.accounts.length)}` : ''} loading={loading} onReload={reload} />
+      <div className="adm-row">
+        <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: 360 }}>
+          <Search size={14} aria-hidden="true" style={{ position: 'absolute', left: 12, top: 11, color: 'var(--cc-text-3)' }} />
+          <input className="adm-field" style={{ width: '100%', paddingLeft: 34, boxSizing: 'border-box' }} type="search" placeholder="Name or email" aria-label="Search accounts" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <Choice label="Show" value={filter} onChange={setFilter} options={[['all', 'All accounts'], ['issues', 'With issues'], ['signedin', 'Signed in now'], ['active', 'Made a video'], ['unverified', 'Email not verified'], ['blocked', 'Blocked']]} />
+      </div>
+      <Message error={error} ok={ok} />
+      {data && (
+        <div className="adm-card adm-table">
+          <table>
+            <thead><tr><th>Account</th><th>Joined</th><th>Last sign-in</th><th className="n">Businesses</th><th className="n">Projects</th><th className="n">Videos</th><th className="n">Failed</th><th className="n">Credits</th><th>Status</th><th /></tr></thead>
+            <tbody>
+              {list.slice(0, shown).map((a) => (
+                <tr key={a.id}>
+                  <td><div style={{ fontWeight: 500 }}>{a.name || a.email}</div>{a.name && <div className="adm-dim">{a.email}</div>}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{day(a.createdAt)}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{a.lastSignIn ? when(a.lastSignIn) : 'Signed out'}</td>
+                  <td className="n">{a.businesses}</td><td className="n">{a.projects}</td><td className="n">{a.videos}</td><td className="n">{a.failed}</td><td className="n">{a.credits}</td>
+                  <td>
+                    {a.blocked ? <span className="adm-tag bad" title={a.blocked.why}><Ban size={13} aria-hidden="true" />Blocked</span>
+                      : a.stuck ? <span className="adm-tag warn"><AlertTriangle size={13} aria-hidden="true" />{a.stuck} stuck</span>
+                        : a.failedThisWeek ? <span className="adm-tag warn"><AlertTriangle size={13} aria-hidden="true" />{a.failedThisWeek} failed this week</span>
+                          : !a.emailVerified ? <span className="adm-tag">Email not verified</span>
+                            : <span className="adm-tag ok"><Check size={13} aria-hidden="true" />{a.isAdmin ? 'Admin' : 'Fine'}</span>}
+                  </td>
+                  <td>
+                    <div className="adm-row" style={{ flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
+                      <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={() => start('credits', a)}>Give credits</button>
+                      {a.blocked ? <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={() => start('unblock', a)}>Unblock</button>
+                        : <button type="button" className="cc-btn cc-btn--danger cc-btn--sm" disabled={a.isAdmin} onClick={() => start('block', a)}>Block</button>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {!list.length && <tr><td colSpan={10} className="adm-dim">No accounts match.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {list.length > shown && <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" style={{ alignSelf: 'center' }} onClick={() => setShown(shown + 100)}>Show more</button>}
+      {open && (
+        <Dialog title={open.type === 'credits' ? 'Give credits' : open.type === 'block' ? 'Block this account?' : 'Unblock this account?'} onClose={close}>
+          <form onSubmit={submit} style={{ display: 'contents' }}>
+            <div className="adm-dim" style={{ fontSize: 13 }}>
+              {open.type === 'block' ? `${open.account.email} will be signed out everywhere and can't sign in until you unblock them. Their projects are kept.`
+                : open.type === 'unblock' ? `${open.account.email} will be able to sign in again.` : `For ${open.account.email}, who has ${open.account.credits} now.`}
+            </div>
+            {open.type === 'credits' && <label className="adm-label">Credits<input className="adm-field" type="number" min="1" max="1000" required autoFocus value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} /></label>}
+            {open.type !== 'unblock' && <label className="adm-label">{open.type === 'block' ? 'Reason (only admins see it)' : 'Note (the user sees it in their history)'}<input className="adm-field" maxLength={200} autoFocus={open.type === 'block'} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label>}
+            <Message error={form.error} />
+            <div className="adm-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="cc-btn cc-btn--ghost cc-btn--sm" onClick={close}>Cancel</button>
+              <button type="submit" className={`cc-btn cc-btn--sm ${open.type === 'block' ? 'cc-btn--danger' : 'cc-btn--primary'}`} disabled={form.busy}>{form.busy ? 'Saving…' : open.type === 'credits' ? 'Give credits' : open.type === 'block' ? 'Block' : 'Unblock'}</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function Videos() {
+  const { data, error, loading, reload } = useLoad('/videos');
+  const [filter, setFilter] = useState('all');
+  const list = ((data && data.videos) || []).filter((v) => filter === 'all' || v.state === filter);
+  return (
+    <>
+      <Head title="Videos" note={data ? `${num(list.length)} shown, from the latest 500` : ''} loading={loading} onReload={reload}>
+        <Choice label="Show" value={filter} onChange={setFilter} options={[['all', 'All videos'], ['ready', 'Ready'], ['making', 'Being made'], ['failed', 'Failed'], ['stuck', 'Stuck']]} />
+      </Head>
+      <Message error={error} />
+      {data && (
+        <div className="adm-card adm-table"><table>
+          <thead><tr><th>Started</th><th>Account</th><th>Status</th><th>Render ID</th></tr></thead>
+          <tbody>
+            {list.map((v) => <tr key={v.runId}><td style={{ whiteSpace: 'nowrap' }}>{when(v.createdAt)}</td><td>{v.email || 'Deleted account'}</td><td><State state={v.state} /></td><td className="adm-mono adm-dim">{v.runId}</td></tr>)}
+            {!list.length && <tr><td colSpan={4} className="adm-dim">No videos here.</td></tr>}
+          </tbody>
+        </table></div>
+      )}
+    </>
+  );
+}
+
+const codeState = (c) => (!c.active ? 'stopped' : c.used >= c.maxUses ? 'used' : c.expiresAt && new Date(c.expiresAt) <= new Date() ? 'expired' : 'open');
+const CODE_STATES = { open: ['ok', 'Can be used'], used: ['', 'Used up'], stopped: ['bad', 'Stopped'], expired: ['warn', 'Expired'] };
+
+function Codes() {
+  const { data, error, loading, reload } = useLoad('/codes');
+  const [form, setForm] = useState({ howMany: '100', credits: '1', maxUses: '1', expires: '', note: 'Soft launch' });
+  const [status, setStatus] = useState({ busy: false, error: '', ok: '' });
+  const [filter, setFilter] = useState('open');
+  const codes = (data && data.codes) || [];
+  const list = codes.filter((c) => filter === 'all' || codeState(c) === filter);
+  const most = Number(form.howMany) * Number(form.credits) * Number(form.maxUses);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const make = async (e) => {
+    e.preventDefault();
+    setStatus({ busy: true, error: '', ok: '' });
+    try {
+      const { codes: made } = await api('/codes', { method: 'POST', body: { ...form, howMany: Number(form.howMany), credits: Number(form.credits), maxUses: Number(form.maxUses) } });
+      setStatus({ busy: false, error: '', ok: `${made.length} ${made.length === 1 ? 'code' : 'codes'} made.` });
+      setFilter('open');
+      reload();
+    } catch (err) { setStatus({ busy: false, error: err.message, ok: '' }); }
+  };
+  const toggle = async (c) => {
+    setStatus({ busy: true, error: '', ok: '' });
+    try { await api(`/codes/${encodeURIComponent(c.code)}/active`, { method: 'POST', body: { active: !c.active } }); setStatus({ busy: false, error: '', ok: `${c.code} is ${c.active ? 'stopped' : 'active again'}.` }); reload(); } catch (err) { setStatus({ busy: false, error: err.message, ok: '' }); }
+  };
+  const copy = async (text, what) => {
+    try { await navigator.clipboard.writeText(text); setStatus({ busy: false, error: '', ok: `${what} copied.` }); } catch { setStatus({ busy: false, error: 'Copying is blocked in this browser. Use Download instead.', ok: '' }); }
+  };
+  const download = () => {
+    // a leading ' keeps a spreadsheet from running a note as a formula
+    const cell = (v) => `"${String(v == null ? '' : v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+    const rows = [['Code', 'Credits', 'Used', 'Uses allowed', 'Status', 'Ends', 'Note', 'Used by'], ...list.map((c) => [c.code, c.credits, c.used, c.maxUses, CODE_STATES[codeState(c)][1], c.expiresAt ? day(c.expiresAt) : '', c.note, c.usedBy.map((u) => u.email).join(', ')])];
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([`\ufeff${rows.map((r) => r.map(cell).join(',')).join('\r\n')}`], { type: 'text/csv' }));
+    a.download = 'clevercut-invite-codes.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  return (
+    <>
+      <Head title="Invite codes" note="Anyone with a code can use it, so share them one by one." loading={loading} onReload={reload} />
+      {data && data.setupNeeded ? <div className="adm-card">Run the one-time setup on the Overview first.</div> : (
+        <>
+          <form className="adm-card" onSubmit={make} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2>Make codes</h2>
+            <div className="adm-grid" style={{ alignItems: 'end' }}>
+              <label className="adm-label">How many codes<input className="adm-field" type="number" min="1" max="1000" required value={form.howMany} onChange={set('howMany')} /></label>
+              <label className="adm-label">Credits per code<input className="adm-field" type="number" min="1" max="1000" required value={form.credits} onChange={set('credits')} /></label>
+              <label className="adm-label">People per code<input className="adm-field" type="number" min="1" max="100000" required value={form.maxUses} onChange={set('maxUses')} /></label>
+              <label className="adm-label">Last day (optional)<input className="adm-field" type="date" value={form.expires} onChange={set('expires')} /></label>
+              <label className="adm-label">Note<input className="adm-field" maxLength={200} value={form.note} onChange={set('note')} /></label>
+            </div>
+            <div className="adm-row" style={{ justifyContent: 'space-between' }}>
+              <span className="adm-dim">{most > 0 ? `If every code is used: ${num(most)} ${most === 1 ? 'credit' : 'credits'}.` : ''}</span>
+              <button type="submit" className="cc-btn cc-btn--primary cc-btn--sm" disabled={status.busy}>{status.busy ? 'Working…' : 'Make codes'}</button>
+            </div>
+          </form>
+          <Message error={error || status.error} ok={status.ok} />
+          <div className="adm-row" style={{ justifyContent: 'space-between' }}>
+            <div className="adm-row"><Choice label="Show" value={filter} onChange={setFilter} options={[['open', 'Can be used'], ['used', 'Used up'], ['stopped', 'Stopped'], ['expired', 'Expired'], ['all', 'All codes']]} /><span className="adm-dim">{num(list.length)} of {num(codes.length)}</span></div>
+            <div className="adm-row">
+              <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" disabled={!list.length} onClick={() => copy(list.map((c) => c.code).join('\n'), `${list.length} codes`)}><Copy size={13} aria-hidden="true" /><span>Copy these</span></button>
+              <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" disabled={!list.length} onClick={download}><Download size={13} aria-hidden="true" /><span>Download</span></button>
+            </div>
+          </div>
+          {data && (
+            <div className="adm-card adm-table"><table>
+              <thead><tr><th>Code</th><th className="n">Credits</th><th className="n">Used</th><th>Status</th><th>Last day</th><th>Note</th><th>Used by</th><th /></tr></thead>
+              <tbody>
+                {list.map((c) => {
+                  const [tone, label] = CODE_STATES[codeState(c)];
+                  return (
+                    <tr key={c.code}>
+                      <td><button type="button" className="adm-mono" title="Copy this code" onClick={() => copy(c.code, c.code)} style={{ background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', fontFamily: 'var(--cc-font-mono)', cursor: 'copy', whiteSpace: 'nowrap' }}>{c.code}</button></td>
+                      <td className="n">{c.credits}</td><td className="n">{c.used} of {num(c.maxUses)}</td><td><span className={`adm-tag ${tone}`}>{label}</span></td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{day(c.expiresAt)}</td><td>{c.note}</td>
+                      <td className="adm-dim" title={c.usedBy.map((u) => u.email).join(', ')}>{c.usedBy.slice(0, 2).map((u) => u.email || 'Deleted account').join(', ')}{c.usedBy.length > 2 ? ` and ${c.usedBy.length - 2} more` : ''}</td>
+                      <td style={{ textAlign: 'right' }}><button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" disabled={status.busy} onClick={() => toggle(c)}>{c.active ? 'Stop' : 'Activate'}</button></td>
+                    </tr>
+                  );
+                })}
+                {!list.length && <tr><td colSpan={8} className="adm-dim">{codes.length ? 'No codes here.' : 'No codes yet. Make some above.'}</td></tr>}
+              </tbody>
+            </table></div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function Feedback() {
+  const { data, error, loading, reload } = useLoad('/feedback');
+  return (
+    <>
+      <Head title="Feedback" note="The latest 100 messages sent from the app." loading={loading} onReload={reload} />
+      <Message error={error} />
+      {data && data.feedback.map((f) => (
+        <div className="adm-card" key={f.id}>
+          <div className="adm-row adm-dim" style={{ justifyContent: 'space-between' }}><span>{f.email} · {f.category}</span><span>{when(f.createdAt)}</span></div>
+          <div style={{ marginTop: 8, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.5 }}>{f.message}</div>
+        </div>
+      ))}
+      {data && !data.feedback.length && <div className="adm-dim">No feedback yet.</div>}
+    </>
+  );
+}
+
+function Log() {
+  const { data, error, loading, reload } = useLoad('/log');
+  return (
+    <>
+      <Head title="Admin log" note="The latest 200 things admins did here." loading={loading} onReload={reload} />
+      <Message error={error} />
+      {data && (data.setupNeeded ? <div className="adm-card">Run the one-time setup on the Overview first.</div> : (
+        <div className="adm-card adm-table"><table>
+          <thead><tr><th>When</th><th>Admin</th><th>What</th><th>For</th><th>Details</th></tr></thead>
+          <tbody>
+            {data.log.map((l, i) => <tr key={`${l.at}-${i}`}><td style={{ whiteSpace: 'nowrap' }}>{when(l.at)}</td><td>{l.by}</td><td style={{ whiteSpace: 'nowrap' }}>{l.action}</td><td>{l.target}</td><td className="adm-dim">{l.detail}</td></tr>)}
+            {!data.log.length && <tr><td colSpan={5} className="adm-dim">Nothing yet.</td></tr>}
+          </tbody>
+        </table></div>
+      ))}
+    </>
+  );
+}
+
+function SignIn({ onDone, notAdmin }) {
+  const [form, setForm] = useState({ email: '', password: '' });
+  const [state, setState] = useState({ busy: false, error: '' });
+  const submit = async (e) => {
+    e.preventDefault();
+    setState({ busy: true, error: '' });
+    try {
+      const res = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) throw new Error(data.error || "We couldn't sign you in. Please try again.");
+      localStorage.setItem(TOKEN, data.token);
+      localStorage.setItem('clevertize_user', JSON.stringify(data.user));
+      onDone();
+    } catch (err) { setState({ busy: false, error: err.message }); }
+  };
+  return (
+    <div className="adm" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <form className="adm-dialog" onSubmit={submit}>
+        <h1>CleverCut admin</h1>
+        <div className="adm-dim" style={{ fontSize: 13 }}>{notAdmin ? 'The account you are signed in with is not an admin. Sign in with an admin account.' : 'Sign in with your admin account.'}</div>
+        <label className="adm-label">Email<input className="adm-field" type="email" autoComplete="username" required autoFocus value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+        <label className="adm-label">Password<input className="adm-field" type="password" autoComplete="current-password" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
+        <Message error={state.error} />
+        <button type="submit" className="cc-btn cc-btn--primary" disabled={state.busy}>{state.busy ? 'Signing in…' : 'Sign in'}</button>
+        <div className="adm-dim">Use Google to sign in? Sign in on the <a href="/" style={{ color: 'var(--cc-text-1)' }}>main site</a> first, then come back here.</div>
+      </form>
+    </div>
+  );
+}
+
+const TABS = [['overview', 'Overview', LayoutDashboard], ['accounts', 'Accounts', Users], ['videos', 'Videos', Film], ['codes', 'Invite codes', Ticket], ['feedback', 'Feedback', MessageSquare], ['log', 'Admin log', History]];
+
+export default function AdminApp() {
+  const [access, setAccess] = useState('checking'); // checking | in | signedout | notadmin | error
+  const [email, setEmail] = useState('');
+  const [tab, setTab] = useState(['overview', null]);
+  const check = useCallback(async () => {
+    setAccess('checking');
+    if (!readToken()) { setAccess('signedout'); return; }
+    try {
+      setEmail((await api('/overview')).admin.email);
+      setAccess('in');
+    } catch (e) { setAccess(e.status === 401 ? 'signedout' : e.code === 'NOT_ADMIN' ? 'notadmin' : 'error'); }
+  }, []);
+  useEffect(() => { document.title = 'CleverCut admin'; check(); }, [check]);
+  const signOut = async () => {
+    await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${readToken()}` } }).catch(() => {});
+    try { localStorage.removeItem(TOKEN); localStorage.removeItem('clevertize_user'); } catch {}
+    setAccess('signedout');
+  };
+  let page;
+  if (access === 'checking') page = <div className="adm" style={{ padding: 40 }}><span className="adm-dim">Loading…</span></div>;
+  else if (access === 'error') page = <div className="adm" style={{ padding: 40 }}><Message error="The admin page couldn't load. Please try again." /><button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" style={{ marginTop: 14 }} onClick={check}>Try again</button></div>;
+  else if (access !== 'in') page = <SignIn onDone={check} notAdmin={access === 'notadmin'} />;
+  else {
+    const View = { overview: Overview, accounts: Accounts, videos: Videos, codes: Codes, feedback: Feedback, log: Log }[tab[0]];
+    page = (
+      <div className="adm">
+        <header className="adm-top">
+          <BrandMark size={28} /><strong style={{ fontSize: 15 }}>CleverCut admin</strong><span style={{ flex: 1 }} />
+          <span className="adm-dim">{email}</span>
+          <a className="cc-btn cc-btn--ghost cc-btn--sm" href="/">Open the app</a>
+          <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={signOut}><LogOut size={13} aria-hidden="true" /><span>Sign out</span></button>
+        </header>
+        <div className="adm-tabs" role="tablist" aria-label="Admin sections">
+          {TABS.map(([id, label, Icon]) => <button key={id} type="button" role="tab" className="adm-tab" aria-selected={tab[0] === id} onClick={() => setTab([id, null])}><Icon size={15} aria-hidden="true" />{label}</button>)}
+        </div>
+        <main className="adm-main"><View key={tab.join('-')} goTo={(id, filter) => setTab([id, filter])} startFilter={tab[1]} /></main>
+      </div>
+    );
+  }
+  return <><style>{css}</style>{page}</>;
+}
