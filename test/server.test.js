@@ -6,6 +6,8 @@ const os = require("os");
 const path = require("path");
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "adfilm-"));
+process.env.TOTAL_DAILY_VIDEO_LIMIT = "1000";
+process.env.DAILY_VIDEO_LIMIT = "1000"; // many renders here; the limit has its own tests
 process.env.ANTHROPIC_API_KEY = "test";
 process.env.MAGNIFIC_API_KEY = "test";
 process.env.FESTIVAL_LIVE = "off";

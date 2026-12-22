@@ -138,6 +138,7 @@ const ERROR_MESSAGES = {
   unavailable: "Google sign-in isn't available right now. Please sign in with your email and password.",
   expired: "That Google sign-in took too long or was already used. Please try again.",
   unverified: "Your Google account's email address isn't verified with Google, so we can't sign you in with it.",
+  blocked: "This account has been blocked. Please contact support if you think this is a mistake.",
   failed: "We couldn't sign you in with Google. Please try again, or sign in with your email and password.",
 };
 

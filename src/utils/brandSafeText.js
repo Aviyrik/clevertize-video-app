@@ -29,6 +29,9 @@ const OUTAGE_PATTERN = new RegExp(
   'i'
 );
 
+// CleverCut's own credits, in the one sentence engine/credits.js writes: about the user's balance, not a provider's
+const OWN_CREDITS_MESSAGE = /^This video needs \d+ CleverCut credits? and you have -?\d+\. Your script is saved\. Have an invite code\? Add it on the Credits page\.$/;
+
 // Internal wording, identifiers and technical exception text
 const INTERNAL_PATTERN = new RegExp(
   [
@@ -66,6 +69,7 @@ function mentionsProvider(text) {
  */
 function leakKind(text) {
   if (typeof text !== 'string' || !text) return '';
+  if (OWN_CREDITS_MESSAGE.test(text)) return '';
   if (OUTAGE_PATTERN.test(text)) return 'outage';
   if (NETWORK_PATTERN.test(text)) return 'network';
   if (TIMEOUT_PATTERN.test(text)) return 'timeout';

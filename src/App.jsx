@@ -53,6 +53,7 @@ import ResetPasswordScreen from './components/v2/ResetPasswordScreen.jsx';
 import BusinessOnboardingModal from './components/v2/BusinessOnboardingModal.jsx';
 import ScriptLibraryView from './components/v2/ScriptLibraryView.jsx';
 import BusinessProfileView from './components/v2/BusinessProfileView.jsx';
+import CreditsView from './components/v2/CreditsView.jsx';
 import AccountModal from './components/v2/AccountModal.jsx';
 import FeedbackModal from './components/v2/FeedbackModal.jsx';
 import ModeSelectionScreen from './components/v2/ModeSelectionScreen.jsx';
@@ -127,6 +128,7 @@ import {
   Screen08Video,
 } from './components/GuidedStudio';
 import { AuthSessionLoader } from './components/v2/WorkflowLoadingScreen.jsx';
+import { keepInviteFromLink, waitingInvite, forgetInvite } from './utils/inviteLink.js';
 import { readGoogleReturn, googleSignInErrorMessage } from './utils/googleSignIn.js';
 
 class WorkspaceErrorBoundary extends React.Component {
@@ -245,6 +247,7 @@ const CREATIVE_STYLE_PRESETS = CREATIVE_STYLE_OPTIONS;
 const RETURNING_USER_KEY = 'clevertize_returning_user';
 // What Google sign-in sent back (read once, before the first render, and taken out of the address bar)
 const GOOGLE_RETURN = readGoogleReturn();
+keepInviteFromLink(); // /?invite=CODE: remembered until the person has an account to add it to
 
 // Fast Generation Pipeline Stages (Script & Storyboard preparation)
 const FAST_PIPELINE_STAGES = [
@@ -2117,6 +2120,74 @@ export default function App() {
     if (!res.ok || !data.success) {
       throw Object.assign(new Error(data.error || 'Unable to change your password right now.'), { code: data.code });
     }
+    return data;
+  };
+
+  // Account settings → Credits: the balance, and adding a promo code
+  const loadCredits = async () => {
+    const res = await fetch('/api/credits', { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Could not load credits.');
+    const data = await res.json();
+    setCreditsSummary(data);
+    if (data.enabled && !data.unlimited) addWaitingInvite();
+    return data;
+  };
+  // Someone who came through an invite link gets its code added for them, once they are signed in
+  const addingInviteRef = useRef(false);
+  const addWaitingInvite = async () => {
+    const code = waitingInvite();
+    if (!code || addingInviteRef.current) return;
+    addingInviteRef.current = true;
+    try {
+      const res = await fetch('/api/credits/redeem', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ code }) });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        forgetInvite();
+        setToastMessage(`Welcome! Your invite added ${data.credits} ${data.credits === 1 ? 'credit' : 'credits'}.`);
+        setTimeout(() => setToastMessage(''), 6000);
+        loadCredits().catch(() => {});
+      } else if (/^PROMO_(UNKNOWN|ALREADY_USED|EXPIRED|USED_UP)$/.test(data.code || '')) {
+        forgetInvite(); // it can never work: don't try again on every visit
+        if (data.code !== 'PROMO_ALREADY_USED') {
+          setToastMessage(`Your invite couldn't be added. ${userFacingMessage(data.error, 'Please ask for a new one.')}`);
+          setTimeout(() => setToastMessage(''), 8000);
+        }
+      }
+    } catch { /* offline: the invite waits for the next visit */ } finally {
+      addingInviteRef.current = false;
+    }
+  };
+  // Kept fresh for the sidebar and the Credits page: at sign-in, when the page opens, and as a render starts or ends
+  const [creditsSummary, setCreditsSummary] = useState(null);
+  useEffect(() => {
+    if (!authToken) {
+      setCreditsSummary(null);
+      return;
+    }
+    loadCredits().catch(() => {});
+  }, [authToken, activeAppView, videoUrl, isRendering, isBusy]);
+  // The Credits page only exists while credits are switched on
+  useEffect(() => {
+    if (activeAppView === 'credits' && creditsSummary && !creditsSummary.enabled) setIsNotFound(true);
+  }, [activeAppView, creditsSummary]);
+  // The Admin link: the server says whether this person gets it
+  const [hasAdminAccess, setHasAdminAccess] = useState(false);
+  useEffect(() => {
+    setHasAdminAccess(false);
+    if (!authToken) return undefined;
+    let current = true;
+    fetch('/api/auth/access', { headers: getAuthHeaders() })
+      .then((res) => (res.ok ? res.json() : {}))
+      .then((data) => { if (current) setHasAdminAccess(data.admin === true); })
+      .catch(() => {});
+    return () => { current = false; };
+  }, [authToken]);
+  const redeemCreditCode = async (code) => {
+    const res = await fetch('/api/credits/redeem', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ code }) })
+      .catch((e) => { throw new Error(userFacingMessage(e)); });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(userFacingMessage(data.error, 'Could not add your code. Please try again in a moment.'));
+    loadCredits().catch(() => {});
     return data;
   };
 
@@ -5967,6 +6038,8 @@ export default function App() {
       <StudioDispatchContext.Provider value={studioDispatch}>
         <AppShell
           activeView={activeAppView}
+          credits={creditsSummary}
+          showAdminLink={hasAdminAccess}
           onSelectView={setActiveAppView}
           studioMode={studioMode}
           onToggleStudioMode={() => requestModeSwitch(studioMode === 'simple' ? 'advanced' : 'simple')}
@@ -6103,6 +6176,8 @@ export default function App() {
               currentUser={currentUser}
               isLoadingProjects={Boolean(authToken && !projectsLoaded)}
             />
+          ) : activeAppView === 'credits' ? (
+            <CreditsView summary={creditsSummary} onReload={loadCredits} onRedeem={redeemCreditCode} />
           ) : (activeAppView === 'businesses' || activeAppView === 'business') ? (
             <BusinessProfileView
               businesses={userBusinesses}
@@ -7263,6 +7338,8 @@ export default function App() {
         onDeleteAccount={handleDeleteAccount}
         onUpdateProfile={handleUpdateProfile}
         onChangePassword={handleChangePassword}
+        onLoadCredits={loadCredits}
+        onRedeemCode={redeemCreditCode}
         onOpenProjects={() => setActiveAppView('projects')}
         onOpenBusinesses={() => setActiveAppView('businesses')}
         onReplayTour={handleReplayTour}

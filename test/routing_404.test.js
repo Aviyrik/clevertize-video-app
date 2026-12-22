@@ -53,6 +53,8 @@ test('appRoutes: views and addresses map both ways', () => {
   assert.equal(routes.viewForPath('/verify-email'), null);
   assert.equal(routes.initialViewForPath('/studio'), 'hub', 'a reload mid-film opens the hub, not an empty studio');
   assert.equal(routes.initialViewForPath('/businesses'), 'businesses');
+  assert.equal(routes.initialViewForPath('/credits'), 'credits');
+  assert.equal(routes.pathForView('credits'), '/credits');
   assert.ok(routes.isKnownAppPath('/reset-password?token=x'));
   assert.ok(!routes.isKnownAppPath('/pricing'));
 });

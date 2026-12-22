@@ -30,6 +30,8 @@ import {
   Compass,
   RefreshCw,
   AlertCircle,
+  Ticket,
+  ShieldCheck,
 } from 'lucide-react';
 import { resolveLogoUrl, getInitials, getAvatarGradient } from './BusinessProfileView.jsx';
 import BrandMark from './BrandMark.jsx';
@@ -76,6 +78,8 @@ export default function AppShell({
   onLogout,
   onOpenOnboarding,
   projectCount = 0,
+  credits = null,
+  showAdminLink = false,
   studioMode = 'simple',
   onToggleStudioMode,
   onSetStudioMode,
@@ -716,6 +720,57 @@ export default function AppShell({
                 {businesses.length}
               </span>
             </div>
+            {/* Credits Link (only while credits are on) */}
+            {credits && credits.enabled && (
+              <div
+                role="button"
+                tabIndex={0}
+                aria-current={activeView === 'credits' ? 'page' : undefined}
+                onClick={() => {
+                  onSelectView('credits');
+                  setMobileMenuOpen(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault();
+                  onSelectView('credits');
+                  setMobileMenuOpen(false);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  backgroundColor: activeView === 'credits' ? 'var(--bg-active)' : 'transparent',
+                  color: activeView === 'credits' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  fontWeight: activeView === 'credits' ? 600 : 500,
+                  marginTop: 3,
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Ticket size={16} style={{ color: activeView === 'credits' ? 'var(--cc-emphasis)' : 'inherit' }} />
+                  <span>Credits</span>
+                </div>
+                <span style={{ fontSize: 12, padding: '2px 4px', color: 'var(--text-tertiary)', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>
+                  {credits.unlimited ? 'No limit' : credits.balance}
+                </span>
+              </div>
+            )}
+            {/* Admin link (only for admins: the server decides) */}
+            {showAdminLink && (
+              <a
+                href="/admin"
+                className="cc-ghost-hover"
+                style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 8, color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 13, fontWeight: 500, marginTop: 3 }}
+              >
+                <ShieldCheck size={16} aria-hidden="true" />
+                <span>Admin</span>
+              </a>
+            )}
           </div>
 
           {/* Sidebar Mobile Mode Switcher (Accessible inside drawer on mobile & tablet) */}
@@ -1078,6 +1133,8 @@ export default function AppShell({
                 ? 'My Projects'
                 : (activeView === 'businesses' || activeView === 'business')
                 ? 'My Businesses'
+                : activeView === 'credits'
+                ? 'Credits'
                 : (activeView === 'home' || activeView === 'hub' || currentStage === 'entry')
                 ? 'Creation Hub'
                 : 'Creative Studio'}
@@ -1088,6 +1145,8 @@ export default function AppShell({
                 ? 'Video Commercials & Projects'
                 : (activeView === 'businesses' || activeView === 'business')
                 ? 'Brand Profiles & Context'
+                : activeView === 'credits'
+                ? 'Balance & Invite Codes'
                 : (activeView === 'home' || activeView === 'hub' || currentStage === 'entry')
                 ? 'Choose Entry Point'
                 : studioMode === 'simple'

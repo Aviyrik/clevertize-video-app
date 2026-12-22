@@ -2,6 +2,9 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App.jsx';
+import AdminGate from './admin/AdminGate.jsx';
+import { isAdminPath } from './utils/appRoutes.js';
+
 
 class GlobalErrorBoundary extends React.Component {
   constructor(props) {
@@ -98,7 +101,7 @@ class GlobalErrorBoundary extends React.Component {
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <GlobalErrorBoundary>
-      <App />
+      {isAdminPath(window.location.pathname) ? <AdminGate /> : <App />}
     </GlobalErrorBoundary>
   </React.StrictMode>
 );

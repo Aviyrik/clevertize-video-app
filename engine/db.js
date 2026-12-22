@@ -630,6 +630,9 @@ async function deleteUser(userId) {
   writeJsonFile('email_verification_tokens.json', tokens.filter((t) => t.userId !== userId));
   const resetTokens = readJsonFile('password_reset_tokens.json', []);
   writeJsonFile('password_reset_tokens.json', resetTokens.filter((t) => t.userId !== userId));
+  if (readJsonFile('account_blocks.json', []).length) writeJsonFile('account_blocks.json', readJsonFile('account_blocks.json', []).filter((b) => b.userId !== userId));
+  const ledger = readJsonFile('credit_ledger.json', null);
+  if (Array.isArray(ledger)) writeJsonFile('credit_ledger.json', ledger.filter((c) => c.userId !== userId));
   // feedback submissions hold the user's name and email: they go with the account (Postgres: ON DELETE CASCADE)
   const feedbackList = readJsonFile('feedback.json', null);
   if (Array.isArray(feedbackList)) writeJsonFile('feedback.json', feedbackList.filter((f) => f.userId !== userId));
@@ -706,6 +709,9 @@ async function updateUserOnboarding(userId, onboardingPatch) {
 // ----------------------------------------------------
 
 async function createSession(userId) {
+  if (await isAccountBlocked(userId)) {
+    throw Object.assign(new Error('This account has been blocked. Please contact support if you think this is a mistake.'), { status: 403, code: 'ACCOUNT_BLOCKED' });
+  }
   const token = crypto.randomBytes(32).toString('hex');
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000); // 30 days
@@ -1445,6 +1451,20 @@ async function saveVideoRun(runId, userId, initialData = {}) {
   }
   writeJsonFile('video_runs.json', runs);
   return record;
+}
+
+/** Videos started since a moment (ISO time), leaving out renders that failed: this user's, or everyone's (null). */
+async function countVideoRunsSince(userId, sinceISO) {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    const res = await pool.query(
+      "SELECT COUNT(*)::int AS n FROM video_runs WHERE ($1::varchar IS NULL OR user_id = $1) AND created_at >= $2 AND status IS DISTINCT FROM 'FAILED'",
+      [userId, sinceISO]
+    );
+    return res.rows[0].n;
+  }
+  return readJsonFile('video_runs.json', []).filter((r) => (userId === null || r.userId === userId) && r.createdAt >= sinceISO && r.status !== 'FAILED').length;
 }
 
 async function getVideoRun(runId) {
@@ -2196,6 +2216,567 @@ async function changePassword(userId, currentPassword, newPassword, keepSessionT
   return true;
 }
 
+// ----------------------------------------------------
+// CREDITS (engine/credits.js holds the rules)
+// ----------------------------------------------------
+// The server makes these tables when it starts (server.js), adding what is missing and changing nothing that exists.
+// Without them a render is refused rather than given away. (kind, ref) is unique, so no payment, free grant or refund
+// can count twice.
+const CREDITS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS credit_ledger (
+  id VARCHAR(255) PRIMARY KEY,
+  user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind VARCHAR(32) NOT NULL CHECK (kind IN ('signup', 'purchase', 'grant', 'promo', 'code_off', 'code_on', 'hold', 'refund')),
+  amount INTEGER NOT NULL CHECK (amount <> 0),
+  ref VARCHAR(255) NOT NULL,
+  run_id VARCHAR(255),
+  note TEXT,
+  settled_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (kind, ref)
+);
+CREATE INDEX IF NOT EXISTS idx_credit_ledger_user ON credit_ledger(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_credit_ledger_run ON credit_ledger(run_id) WHERE run_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_credit_ledger_open ON credit_ledger(created_at) WHERE kind = 'hold' AND settled_at IS NULL;
+CREATE TABLE IF NOT EXISTS promo_codes (
+  code VARCHAR(40) PRIMARY KEY,
+  credits INTEGER NOT NULL CHECK (credits > 0),
+  max_uses INTEGER NOT NULL CHECK (max_uses > 0),
+  used INTEGER NOT NULL DEFAULT 0 CHECK (used <= max_uses),
+  expires_at TIMESTAMPTZ,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  note TEXT,
+  sent_to TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS promo_switched_off (
+  user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code VARCHAR(40) NOT NULL,
+  taken INTEGER NOT NULL CHECK (taken >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, code)
+);
+ALTER TABLE promo_switched_off ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS account_blocks (
+  user_id VARCHAR(255) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT,
+  blocked_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS app_settings (
+  name VARCHAR(80) PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS admin_users (
+  email VARCHAR(255) PRIMARY KEY,
+  added_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE admin_users ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS admin_log (
+  id VARCHAR(255) PRIMARY KEY,
+  admin_email TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT,
+  detail TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_admin_log_time ON admin_log(created_at);
+ALTER TABLE admin_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE account_blocks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE credit_ledger ENABLE ROW LEVEL SECURITY;
+ALTER TABLE promo_codes ENABLE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, admin_users, app_settings, promo_switched_off FROM anon; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, admin_users, app_settings, promo_switched_off FROM authenticated; END IF;
+END $$;`;
+
+const LEDGER = 'credit_ledger.json';
+const PROMO_CODES = 'promo_codes.json';
+const newLedgerId = () => `crd_${crypto.randomBytes(12).toString('hex')}`;
+const isoTime = (v) => (v instanceof Date ? v.toISOString() : v);
+
+async function createCreditsTable() {
+  const pool = getPgPool();
+  if (!pool) return false; // the file store needs no setup
+  await ensurePgTables();
+  await pool.query(CREDITS_TABLE_SQL);
+  return true;
+}
+
+// One user's credits change one at a time: the user's row is locked until the change is saved
+async function withUserLocked(pool, userId, fn) {
+  await ensurePgTables();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/** Add credits. Returns false, adding nothing, when this (kind, ref) was already added. */
+async function addCredits({ userId, kind, amount, ref, note = '' }) {
+  if (!['signup', 'purchase', 'grant'].includes(kind) || !userId || !ref || !Number.isInteger(amount) || amount === 0) throw new Error('addCredits: invalid entry');
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    const res = await pool.query(
+      'INSERT INTO credit_ledger (id, user_id, kind, amount, ref, note) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (kind, ref) DO NOTHING',
+      [newLedgerId(), userId, kind, amount, ref, note]
+    );
+    return res.rowCount > 0;
+  }
+  const rows = readJsonFile(LEDGER, []);
+  if (rows.some((r) => r.kind === kind && r.ref === ref)) return false;
+  rows.push({ id: newLedgerId(), userId, kind, amount, ref, runId: null, note, settledAt: null, createdAt: new Date().toISOString() });
+  writeJsonFile(LEDGER, rows);
+  return true;
+}
+
+const PG_BALANCE = 'SELECT COALESCE(SUM(amount), 0)::int AS n FROM credit_ledger WHERE user_id = $1';
+const fileBalance = (rows, userId) => rows.reduce((n, r) => (r.userId === userId ? n + r.amount : n), 0);
+
+async function getCreditBalance(userId) {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    return (await pool.query(PG_BALANCE, [userId])).rows[0].n;
+  }
+  return fileBalance(readJsonFile(LEDGER, []), userId);
+}
+
+/** The user's latest entries, newest first. */
+async function getCreditHistory(userId, limit = 50) {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    const res = await pool.query('SELECT kind, amount, note, created_at FROM credit_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2', [userId, limit]);
+    return res.rows.map((r) => ({ kind: r.kind, amount: r.amount, note: r.note || '', createdAt: isoTime(r.created_at) }));
+  }
+  return readJsonFile(LEDGER, []).filter((r) => r.userId === userId).reverse().slice(0, limit)
+    .map(({ kind, amount, note, createdAt }) => ({ kind, amount, note, createdAt }));
+}
+
+/** Take `amount` if the user has it: { ok, balance }, the balance being what they had (not enough) or have left. */
+async function holdCredits({ userId, amount, ref, note = '' }) {
+  if (!Number.isInteger(amount) || amount <= 0) throw new Error('holdCredits: invalid amount');
+  const pool = getPgPool();
+  if (pool) {
+    return withUserLocked(pool, userId, async (client) => {
+      const balance = (await client.query(PG_BALANCE, [userId])).rows[0].n;
+      if (balance < amount) return { ok: false, balance };
+      await client.query("INSERT INTO credit_ledger (id, user_id, kind, amount, ref, note) VALUES ($1, $2, 'hold', $3, $4, $5)", [newLedgerId(), userId, -amount, ref, note]);
+      return { ok: true, balance: balance - amount };
+    });
+  }
+  // file store: read, check and write with no await in between, so one process can't spend a credit twice
+  const rows = readJsonFile(LEDGER, []);
+  const balance = fileBalance(rows, userId);
+  if (balance < amount) return { ok: false, balance };
+  rows.push({ id: newLedgerId(), userId, kind: 'hold', amount: -amount, ref, runId: null, note, settledAt: null, createdAt: new Date().toISOString() });
+  writeJsonFile(LEDGER, rows);
+  return { ok: true, balance: balance - amount };
+}
+
+/** Remember which render a hold paid for. */
+async function linkCreditHold(ref, runId) {
+  const pool = getPgPool();
+  if (pool) return (await pool.query("UPDATE credit_ledger SET run_id = $2 WHERE kind = 'hold' AND ref = $1", [ref, runId])).rowCount > 0;
+  const rows = readJsonFile(LEDGER, []);
+  const h = rows.find((r) => r.kind === 'hold' && r.ref === ref);
+  if (!h) return false;
+  h.runId = runId;
+  writeJsonFile(LEDGER, rows);
+  return true;
+}
+
+/** The video arrived: the hold is final and can no longer be refunded. */
+async function settleCreditHold(runId) {
+  const pool = getPgPool();
+  if (pool) return (await pool.query("UPDATE credit_ledger SET settled_at = NOW() WHERE kind = 'hold' AND run_id = $1 AND settled_at IS NULL", [runId])).rowCount > 0;
+  const rows = readJsonFile(LEDGER, []);
+  const h = rows.find((r) => r.kind === 'hold' && r.runId === runId && !r.settledAt);
+  if (!h) return false;
+  h.settledAt = new Date().toISOString();
+  writeJsonFile(LEDGER, rows);
+  return true;
+}
+
+/** Give a hold back, found by its ref or its render. False when there is no open hold: refunded or delivered already. */
+async function refundCreditHold({ ref = null, runId = null }, note = '') {
+  if (!ref && !runId) return false;
+  const pool = getPgPool();
+  if (pool) {
+    // one statement: whichever of a refund and a settle closes the hold first wins, and the other does nothing
+    const res = await pool.query(
+      `WITH closed AS (
+         UPDATE credit_ledger SET settled_at = NOW()
+         WHERE kind = 'hold' AND settled_at IS NULL AND (ref = $1 OR run_id = $2)
+         RETURNING user_id, amount, ref, run_id
+       )
+       INSERT INTO credit_ledger (id, user_id, kind, amount, ref, run_id, note)
+       SELECT $3, user_id, 'refund', -amount, ref, run_id, $4 FROM closed`,
+      [ref, runId, newLedgerId(), note]
+    );
+    return res.rowCount > 0;
+  }
+  const rows = readJsonFile(LEDGER, []);
+  const h = rows.find((r) => r.kind === 'hold' && !r.settledAt && (ref ? r.ref === ref : r.runId === runId));
+  if (!h) return false;
+  const now = new Date().toISOString();
+  h.settledAt = now;
+  rows.push({ id: newLedgerId(), userId: h.userId, kind: 'refund', amount: -h.amount, ref: h.ref, runId: h.runId, note, settledAt: null, createdAt: now });
+  writeJsonFile(LEDGER, rows);
+  return true;
+}
+
+/** Holds made before a moment that are neither delivered nor refunded, oldest first. */
+async function getOpenCreditHolds(beforeISO, limit = 100) {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    const res = await pool.query("SELECT ref, run_id, created_at FROM credit_ledger WHERE kind = 'hold' AND settled_at IS NULL AND created_at <= $1 ORDER BY created_at LIMIT $2", [beforeISO, limit]);
+    return res.rows.map((r) => ({ ref: r.ref, runId: r.run_id, createdAt: isoTime(r.created_at) }));
+  }
+  return readJsonFile(LEDGER, []).filter((r) => r.kind === 'hold' && !r.settledAt && r.createdAt <= beforeISO).slice(0, limit)
+    .map(({ ref, runId, createdAt }) => ({ ref, runId, createdAt }));
+}
+
+// ---------- promo codes ----------
+// `used` is kept on the code itself, not counted from the ledger, so deleting an account doesn't free up a use.
+
+async function createPromoCode({ code, credits, maxUses, expiresAt = null, note = '', sentTo = '' }) {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    const res = await pool.query('INSERT INTO promo_codes (code, credits, max_uses, expires_at, note, sent_to) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (code) DO NOTHING', [code, credits, maxUses, expiresAt, note, sentTo]);
+    return res.rowCount > 0;
+  }
+  const codes = readJsonFile(PROMO_CODES, []);
+  if (codes.some((c) => c.code === code)) return false;
+  codes.push({ code, credits, maxUses, used: 0, expiresAt, active: true, note, sentTo, createdAt: new Date().toISOString() });
+  writeJsonFile(PROMO_CODES, codes);
+  return true;
+}
+
+async function listPromoCodes() {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    return (await pool.query('SELECT * FROM promo_codes ORDER BY created_at')).rows
+      .map((r) => ({ code: r.code, credits: r.credits, maxUses: r.max_uses, used: r.used, expiresAt: isoTime(r.expires_at), active: r.active, note: r.note || '', sentTo: r.sent_to || '' }));
+  }
+  return readJsonFile(PROMO_CODES, []);
+}
+
+async function setPromoCodeActive(code, active) {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    return (await pool.query('UPDATE promo_codes SET active = $2 WHERE code = $1', [code, active])).rowCount > 0;
+  }
+  const codes = readJsonFile(PROMO_CODES, []);
+  const c = codes.find((x) => x.code === code);
+  if (!c) return false;
+  c.active = active;
+  writeJsonFile(PROMO_CODES, codes);
+  return true;
+}
+
+// 'unknown' covers a stopped code too: a guesser learns nothing from it
+function promoProblem(c, alreadyUsed) {
+  if (!c || !c.active) return 'unknown';
+  if (alreadyUsed) return 'already_used';
+  if (c.expiresAt && Date.parse(c.expiresAt) <= Date.now()) return 'expired';
+  if (c.used >= c.maxUses) return 'used_up';
+  return null;
+}
+
+/** Use a code, once per user and never past its limit: { credits } or { problem }. */
+async function redeemPromoCode(userId, code) {
+  const ref = `${code}:${userId}`;
+  const pool = getPgPool();
+  if (pool) {
+    return withUserLocked(pool, userId, async (client) => {
+      const r = (await client.query('SELECT * FROM promo_codes WHERE code = $1 FOR UPDATE', [code])).rows[0];
+      const c = r && { credits: r.credits, maxUses: r.max_uses, used: r.used, expiresAt: isoTime(r.expires_at), active: r.active };
+      const before = (await client.query("SELECT 1 FROM credit_ledger WHERE kind = 'promo' AND ref = $1", [ref])).rowCount > 0;
+      const problem = promoProblem(c, before);
+      if (problem) return { problem };
+      await client.query("INSERT INTO credit_ledger (id, user_id, kind, amount, ref, note) VALUES ($1, $2, 'promo', $3, $4, $5)", [newLedgerId(), userId, c.credits, ref, `Code ${code}`]);
+      await client.query('UPDATE promo_codes SET used = used + 1 WHERE code = $1', [code]);
+      return { credits: c.credits };
+    });
+  }
+  const codes = readJsonFile(PROMO_CODES, []);
+  const rows = readJsonFile(LEDGER, []);
+  const c = codes.find((x) => x.code === code);
+  const problem = promoProblem(c, rows.some((r) => r.kind === 'promo' && r.ref === ref));
+  if (problem) return { problem };
+  c.used += 1;
+  rows.push({ id: newLedgerId(), userId, kind: 'promo', amount: c.credits, ref, runId: null, note: `Code ${code}`, settledAt: null, createdAt: new Date().toISOString() });
+  writeJsonFile(PROMO_CODES, codes);
+  writeJsonFile(LEDGER, rows);
+  return { credits: c.credits };
+}
+
+// ---------- blocked accounts (engine/admin.js) ----------
+// A block is a row here plus the account's sessions deleted; createSession() is the one door back in, and it is shut.
+const ACCOUNT_BLOCKS = 'account_blocks.json';
+let pgBlocksTable = false; // remembered once seen: the table is made by the soft-launch setup
+async function pgHasBlocksTable(pool) {
+  if (!pgBlocksTable) pgBlocksTable = Boolean((await pool.query("SELECT to_regclass('account_blocks') AS t")).rows[0].t);
+  return pgBlocksTable;
+}
+
+async function isAccountBlocked(userId) {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    return (await pgHasBlocksTable(pool)) && (await pool.query('SELECT 1 FROM account_blocks WHERE user_id = $1', [userId])).rowCount > 0;
+  }
+  return readJsonFile(ACCOUNT_BLOCKS, []).some((b) => b.userId === userId);
+}
+
+async function blockAccount(userId, { reason = '', by = '' } = {}) {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    await pool.query('INSERT INTO account_blocks (user_id, reason, blocked_by) VALUES ($1, $2, $3) ON CONFLICT (user_id) DO UPDATE SET reason = EXCLUDED.reason, blocked_by = EXCLUDED.blocked_by', [userId, reason, by]);
+    await pool.query('DELETE FROM sessions WHERE user_id = $1', [userId]);
+    return;
+  }
+  const blocks = readJsonFile(ACCOUNT_BLOCKS, []).filter((b) => b.userId !== userId);
+  blocks.push({ userId, reason, blockedBy: by, createdAt: new Date().toISOString() });
+  writeJsonFile(ACCOUNT_BLOCKS, blocks);
+  writeJsonFile('sessions.json', readJsonFile('sessions.json', []).filter((s) => s.userId !== userId));
+}
+
+async function unblockAccount(userId) {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    await pool.query('DELETE FROM account_blocks WHERE user_id = $1', [userId]);
+    return;
+  }
+  writeJsonFile(ACCOUNT_BLOCKS, readJsonFile(ACCOUNT_BLOCKS, []).filter((b) => b.userId !== userId));
+}
+
+// ---------- what the admin page reads ----------
+// No briefs, scripts or videos: only who has an account and what it has used.
+
+/** Have the soft-launch tables (credits, codes, blocks) been made? The file store needs none. */
+async function hasSoftLaunchTables() {
+  const pool = getPgPool();
+  if (!pool) return true;
+  await ensurePgTables();
+  const r = (await pool.query("SELECT to_regclass('credit_ledger') AS a, to_regclass('promo_codes') AS b, to_regclass('account_blocks') AS c, to_regclass('admin_log') AS d, to_regclass('promo_switched_off') AS e, to_regclass('admin_users') AS f, to_regclass('app_settings') AS g")).rows[0];
+  return Boolean(r.a && r.b && r.c && r.d && r.e && r.f && r.g);
+}
+
+/** Every account with its numbers, newest first. Read whole: the page is for a soft launch, not for millions. */
+async function adminAccounts() {
+  const pool = getPgPool();
+  if (pool) {
+    const extra = await hasSoftLaunchTables();
+    const res = await pool.query(`
+      SELECT u.id, u.email, u.name, u.email_verified, u.created_at, s.last_sign_in,
+             COALESCE(b.n, 0)::int AS businesses, COALESCE(p.n, 0)::int AS projects,
+             ${extra ? 'COALESCE(c.balance, 0)::int AS credits, k.created_at AS blocked_at, k.reason AS blocked_reason' : '0 AS credits, NULL AS blocked_at, NULL AS blocked_reason'}
+      FROM users u
+      LEFT JOIN (SELECT user_id, MAX(created_at) AS last_sign_in FROM sessions WHERE expires_at > NOW() GROUP BY user_id) s ON s.user_id = u.id
+      LEFT JOIN (SELECT user_id, COUNT(*) AS n FROM businesses GROUP BY user_id) b ON b.user_id = u.id
+      LEFT JOIN (SELECT user_id, COUNT(*) AS n FROM projects GROUP BY user_id) p ON p.user_id = u.id
+      ${extra ? 'LEFT JOIN (SELECT user_id, SUM(amount) AS balance FROM credit_ledger GROUP BY user_id) c ON c.user_id = u.id LEFT JOIN account_blocks k ON k.user_id = u.id' : ''}
+      ORDER BY u.created_at DESC`);
+    return res.rows.map((r) => ({
+      id: r.id, email: r.email, name: r.name || '', emailVerified: Boolean(r.email_verified), createdAt: isoTime(r.created_at), lastSignIn: isoTime(r.last_sign_in),
+      businesses: r.businesses, projects: r.projects, credits: r.credits, blocked: r.blocked_at ? { at: isoTime(r.blocked_at), why: r.blocked_reason || '' } : null,
+    }));
+  }
+  const now = new Date().toISOString();
+  const sessions = readJsonFile('sessions.json', []).filter((s) => s.expiresAt > now);
+  const businesses = readJsonFile('businesses.json', []);
+  const projects = readJsonFile('projects.json', []);
+  const ledger = readJsonFile(LEDGER, []);
+  const blocks = readJsonFile(ACCOUNT_BLOCKS, []);
+  return readJsonFile('users.json', []).map((u) => {
+    const block = blocks.find((b) => b.userId === u.id);
+    return {
+      id: u.id, email: u.email, name: u.name || '', emailVerified: Boolean(u.emailVerified), createdAt: u.createdAt,
+      lastSignIn: sessions.filter((s) => s.userId === u.id).map((s) => s.createdAt).sort().pop() || null,
+      businesses: businesses.filter((b) => b.userId === u.id).length, projects: projects.filter((p) => p.userId === u.id).length,
+      credits: fileBalance(ledger, u.id), blocked: block ? { at: block.createdAt, why: block.reason || '' } : null,
+    };
+  }).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+
+/** Every render: whose, when, and how it stands. */
+async function adminVideoRuns() {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    const res = await pool.query('SELECT run_id, user_id, status, video_url IS NOT NULL AS has_video, created_at FROM video_runs ORDER BY created_at DESC');
+    return res.rows.map((r) => ({ runId: r.run_id, userId: r.user_id, status: r.status || '', hasVideo: r.has_video, createdAt: isoTime(r.created_at) }));
+  }
+  return readJsonFile('video_runs.json', []).map((r) => ({ runId: r.runId, userId: r.userId, status: r.status || '', hasVideo: Boolean(r.videoUrl), createdAt: r.createdAt }))
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+
+/** Who used which code: [{ code, userId, at, credits, off }]; off: switched off for that account. */
+async function adminCodeUses() {
+  const pool = getPgPool();
+  const row = (r, off) => {
+    const code = String(r.ref).slice(0, String(r.ref).lastIndexOf(':'));
+    return { code, userId: r.userId, at: isoTime(r.createdAt), credits: r.amount, off: off.has(`${code}:${r.userId}`) };
+  };
+  if (pool) {
+    const off = new Set((await pool.query('SELECT user_id, code FROM promo_switched_off')).rows.map((o) => `${o.code}:${o.user_id}`));
+    return (await pool.query("SELECT ref, amount, user_id AS \"userId\", created_at AS \"createdAt\" FROM credit_ledger WHERE kind = 'promo' ORDER BY created_at")).rows.map((r) => row(r, off));
+  }
+  const off = new Set(readJsonFile(CODES_OFF, []).map((o) => `${o.code}:${o.userId}`));
+  return readJsonFile(LEDGER, []).filter((r) => r.kind === 'promo').map((r) => row(r, off));
+}
+
+/** The latest feedback people sent, newest first, wherever it was stored. */
+async function adminFeedback(limit = 100) {
+  const pool = getPgPool();
+  let rows = readJsonFile('feedback.json', []).map((f) => ({ id: f.id, email: f.userEmail || '', category: f.category, message: f.message, createdAt: f.createdAt }));
+  if (pool && (await pgHasFeedbackTable(pool))) {
+    const res = await pool.query('SELECT id, user_email, category, message, created_at FROM feedback_submissions ORDER BY created_at DESC LIMIT $1', [limit]);
+    rows = rows.concat(res.rows.map((r) => ({ id: r.id, email: r.user_email || '', category: r.category, message: r.message, createdAt: isoTime(r.created_at) })));
+  }
+  return rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, limit);
+}
+
+/** Record what an admin did. Kept with the admin's email, so it outlives any account it mentions. */
+async function addAdminLog({ by, action, target = '', detail = '' }) {
+  const pool = getPgPool();
+  if (pool) {
+    await pool.query('INSERT INTO admin_log (id, admin_email, action, target, detail) VALUES ($1, $2, $3, $4, $5)', [`adm_${crypto.randomBytes(12).toString('hex')}`, by, action, target, detail]);
+    return;
+  }
+  const rows = readJsonFile('admin_log.json', []);
+  rows.push({ by, action, target, detail, at: new Date().toISOString() });
+  writeJsonFile('admin_log.json', rows);
+}
+
+/** The latest admin actions, newest first. */
+async function listAdminLog(limit = 200) {
+  const pool = getPgPool();
+  if (pool) {
+    const res = await pool.query('SELECT admin_email, action, target, detail, created_at FROM admin_log ORDER BY created_at DESC LIMIT $1', [limit]);
+    return res.rows.map((r) => ({ by: r.admin_email, action: r.action, target: r.target || '', detail: r.detail || '', at: isoTime(r.created_at) }));
+  }
+  return readJsonFile('admin_log.json', []).reverse().slice(0, limit);
+}
+
+// Switching a code off for one account takes back what is left of its credits, and never more than the account has;
+// switching it on gives back exactly what was taken. A row in promo_switched_off means "off", and holds that amount.
+const CODES_OFF = 'promo_switched_off.json';
+
+/** Switch a code someone has used on or off for them: { changed, amount } or { problem: 'not_used' }. */
+async function setCodeOnAccount(userId, code, on) {
+  const ref = `${code}:${userId}`;
+  const label = on ? `Code ${code} switched on` : `Code ${code} switched off`;
+  const kind = on ? 'code_on' : 'code_off';
+  const pool = getPgPool();
+  if (pool) {
+    return withUserLocked(pool, userId, async (client) => {
+      const used = (await client.query("SELECT amount FROM credit_ledger WHERE kind = 'promo' AND ref = $1", [ref])).rows[0];
+      if (!used) return { problem: 'not_used' };
+      let amount;
+      if (on) {
+        const row = (await client.query('DELETE FROM promo_switched_off WHERE user_id = $1 AND code = $2 RETURNING taken', [userId, code])).rows[0];
+        if (!row) return { changed: false, amount: 0 };
+        amount = row.taken;
+      } else {
+        const balance = (await client.query(PG_BALANCE, [userId])).rows[0].n;
+        amount = Math.min(used.amount, Math.max(0, balance));
+        const added = await client.query('INSERT INTO promo_switched_off (user_id, code, taken) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [userId, code, amount]);
+        if (!added.rowCount) return { changed: false, amount: 0 };
+      }
+      if (amount) await client.query('INSERT INTO credit_ledger (id, user_id, kind, amount, ref, note) VALUES ($1, $2, $3, $4, $5, $6)', [newLedgerId(), userId, kind, on ? amount : -amount, `${ref}:${crypto.randomUUID()}`, label]);
+      return { changed: true, amount };
+    });
+  }
+  const rows = readJsonFile(LEDGER, []);
+  const used = rows.find((r) => r.kind === 'promo' && r.ref === ref);
+  if (!used) return { problem: 'not_used' };
+  const off = readJsonFile(CODES_OFF, []);
+  const row = off.find((o) => o.userId === userId && o.code === code);
+  if (on ? !row : row) return { changed: false, amount: 0 };
+  const amount = on ? row.taken : Math.min(used.amount, Math.max(0, fileBalance(rows, userId)));
+  writeJsonFile(CODES_OFF, on ? off.filter((o) => o !== row) : [...off, { userId, code, taken: amount }]);
+  if (amount) {
+    rows.push({ id: newLedgerId(), userId, kind, amount: on ? amount : -amount, ref: `${ref}:${crypto.randomUUID()}`, runId: null, note: label, settledAt: null, createdAt: new Date().toISOString() });
+    writeJsonFile(LEDGER, rows);
+  }
+  return { changed: true, amount };
+}
+
+/** Admins added on the admin page. The main admins are in ADMIN_EMAILS, not here. Empty before the setup. */
+async function listAddedAdmins() {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    if (!(await pool.query("SELECT to_regclass('admin_users') AS t")).rows[0].t) return [];
+    return (await pool.query('SELECT email, added_by, created_at FROM admin_users ORDER BY created_at')).rows.map((r) => ({ email: r.email, addedBy: r.added_by || '', at: isoTime(r.created_at) }));
+  }
+  return readJsonFile('admin_users.json', []);
+}
+
+/** False when that email was already added. */
+async function addAdmin(email, addedBy) {
+  const pool = getPgPool();
+  if (pool) return (await pool.query('INSERT INTO admin_users (email, added_by) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING', [email, addedBy])).rowCount > 0;
+  const list = readJsonFile('admin_users.json', []);
+  if (list.some((a) => a.email === email)) return false;
+  writeJsonFile('admin_users.json', [...list, { email, addedBy, at: new Date().toISOString() }]);
+  return true;
+}
+
+async function removeAdmin(email) {
+  const pool = getPgPool();
+  if (pool) return (await pool.query('DELETE FROM admin_users WHERE email = $1', [email])).rowCount > 0;
+  const list = readJsonFile('admin_users.json', []);
+  writeJsonFile('admin_users.json', list.filter((a) => a.email !== email));
+  return list.some((a) => a.email === email);
+}
+
+/** Settings saved on the admin page (engine/settings.js): { NAME: text }. Empty before the setup. */
+async function getAppSettings() {
+  const pool = getPgPool();
+  if (pool) {
+    await ensurePgTables();
+    if (!(await pool.query("SELECT to_regclass('app_settings') AS t")).rows[0].t) return {};
+    return Object.fromEntries((await pool.query('SELECT name, value FROM app_settings')).rows.map((r) => [r.name, r.value]));
+  }
+  return readJsonFile('app_settings.json', {});
+}
+
+async function saveAppSettings(changes) {
+  const entries = Object.entries(changes);
+  if (!entries.length) return;
+  const pool = getPgPool();
+  if (pool) {
+    // one statement, so the settings change together or not at all
+    await pool.query('INSERT INTO app_settings (name, value) SELECT * FROM UNNEST($1::text[], $2::text[]) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()', [entries.map((e) => e[0]), entries.map((e) => e[1])]);
+    return;
+  }
+  writeJsonFile('app_settings.json', { ...readJsonFile('app_settings.json', {}), ...changes });
+}
+
 module.exports = {
   isPostgresConfigured,
   ensurePgTables,
@@ -2230,6 +2811,37 @@ module.exports = {
   FEEDBACK_TABLE_SQL,
   isVideoUrlRegistered,
   saveVideoRun,
+  countVideoRunsSince,
+  CREDITS_TABLE_SQL,
+  createCreditsTable,
+  addCredits,
+  getCreditBalance,
+  getCreditHistory,
+  holdCredits,
+  linkCreditHold,
+  settleCreditHold,
+  refundCreditHold,
+  getOpenCreditHolds,
+  createPromoCode,
+  listPromoCodes,
+  setPromoCodeActive,
+  redeemPromoCode,
+  isAccountBlocked,
+  blockAccount,
+  unblockAccount,
+  hasSoftLaunchTables,
+  adminAccounts,
+  adminVideoRuns,
+  adminCodeUses,
+  setCodeOnAccount,
+  adminFeedback,
+  addAdminLog,
+  listAdminLog,
+  listAddedAdmins,
+  addAdmin,
+  removeAdmin,
+  getAppSettings,
+  saveAppSettings,
   getVideoRun,
   userOwnsVideoRun,
   updateVideoRun,

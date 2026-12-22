@@ -14,6 +14,10 @@ const { getFestivals, todayIST } = require("./engine/festivals");
 const store = require("./engine/store");
 const magnific = require("./engine/magnific");
 const videoStore = require("./engine/videoStore"); // legacy Supabase copies: only recognised now, no new ones
+const renderLimit = require("./engine/renderLimit"); // videos per user per day
+const admin = require("./engine/admin"); // the admin page's API, for ADMIN_EMAILS only
+const settings = require("./engine/settings"); // limits, credits and prices, as set on the admin page
+const credits = require("./engine/credits"); // what a video costs a user (off unless CREDITS_ENABLED=true)
 const videoStorage = require("./engine/videoStorage"); // our copy of every video (R2), signed URLs only
 const { extractSceneParts, compileShotSpecification, compileShotPrompt } = require("./engine/compiler");
 const creative = require("./engine/creative");
@@ -1869,7 +1873,10 @@ app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
     publicErrors.sendError(res, e, { area: "script" });
   }
 });
-app.post("/api/run", authRequired, async (req, res) => {
+app.post("/api/run", authRequired, settings.middleware, async (req, res) => {
+  let releaseVideo = () => {};
+  let creditHold = null;
+  let started = false;
   try {
     const {
       character1,
@@ -2014,6 +2021,23 @@ app.post("/api/run", authRequired, async (req, res) => {
       }));
     }
 
+    // last check before anything is spent: the user's videos for today
+    try {
+      releaseVideo = await renderLimit.reserve(req.user, db.countVideoRunsSince);
+    } catch (e) {
+      if (e.code !== "DAILY_VIDEO_LIMIT" && e.code !== "TOTAL_VIDEO_LIMIT") throw e;
+      console.log(`[run] user ${req.user.id} refused: ${e.code}`);
+      return res.status(e.status).json({ error: e.userMessage, code: e.code, limit: e.limit });
+    }
+
+    // then the credits, taken before the render starts and given back below if it doesn't
+    try {
+      creditHold = await credits.hold(req.user, processedScenes.length);
+    } catch (e) {
+      if (e.code !== "NOT_ENOUGH_CREDITS") throw e;
+      return res.status(e.status).json({ error: e.userMessage, code: e.code, cost: e.cost, balance: e.balance });
+    }
+
     const runId = await magnific.startRun({
       scenes: processedScenes,
       character1: resolvedChar1,
@@ -2025,12 +2049,38 @@ app.post("/api/run", authRequired, async (req, res) => {
       logoDataUrl: logoImg ? `data:${logoImg.mime};base64,${logoImg.data}` : null,
       aspectRatio: ratio,
     });
+    started = true;
+    await credits.attachRun(creditHold, runId);
     // Persist runId association with authenticated user immediately
     await db.saveVideoRun(runId, req.user.id, { status: "PENDING" });
     res.json({ runId, shotCount: processedScenes.length, guardrailReport: preRenderGuardrailReport });
   } catch (e) {
     console.error("[run]", e.message);
+    if (creditHold && !started) await credits.refundHold(creditHold, "The video did not start");
     publicErrors.sendError(res, e, { area: "video" });
+  } finally {
+    releaseVideo();
+  }
+});
+
+// ---- the user's credits: balance, prices and history ({ enabled: false } while credits are off) ----
+app.get("/api/credits", authRequired, settings.middleware, async (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.json(await credits.summary(req.user));
+  } catch (e) {
+    publicErrors.sendError(res, e, { area: "general" });
+  }
+});
+
+app.use("/api/admin", settings.middleware, admin.createAdminRouter({ authRequired }));
+
+app.post("/api/credits/redeem", authRequired, settings.middleware, async (req, res) => {
+  try {
+    res.json(await credits.redeem(req.user, req.body?.code));
+  } catch (e) {
+    if (e.userMessage) return res.status(e.status).json({ error: e.userMessage, code: e.code });
+    publicErrors.sendError(res, e, { area: "general" });
   }
 });
 
@@ -2097,6 +2147,12 @@ function scheduleVideoCopy(project, userId) {
     const type = String((src.headers && src.headers["content-type"]) || "").split(";")[0].trim();
     const stored = await videoStorage.storeVideo({ userId, projectId: project.id, body: src.body, contentType: /^video\/[\w.+-]+$/.test(type) ? type : "video/mp4" });
     const recorded = await db.setProjectVideoStorage(project.id, userId, stored);
+    // the project (or the whole account) was deleted while its video was being copied: don't leave the file behind
+    if (!recorded && !(await db.projectExists(project.id))) {
+      await videoStorage.deleteVideo(stored.key);
+      console.log(`[video copy] project ${project.id} was deleted during the copy: stored file removed`);
+      return null;
+    }
     console.log(`[video copy] project ${project.id}: ${stored.bytes} bytes stored in ${Math.round((Date.now() - started) / 100) / 10}s${recorded ? "" : " (not recorded: no storage column)"}`);
     return stored;
   })()
@@ -2109,6 +2165,16 @@ function scheduleVideoCopy(project, userId) {
   return job;
 }
 
+// The file to remove when a project goes: the recorded key, or, for a project with a video whose copy was never
+// recorded (Postgres without projects.video_storage_key), the key its copy is always stored under. Deleting a file
+// that isn't there is harmless.
+function storedVideoKeyOf(p, userId) {
+  if (!p || !videoStorage.isConfigured()) return null;
+  if (p.videoStorageKey) return videoStorage.keyBelongsTo(p.videoStorageKey, userId) ? p.videoStorageKey : null;
+  if (!p.videoUrl) return null;
+  try { return videoStorage.videoKey(userId, p.id); } catch { return null; }
+}
+
 // What the browser sees of a project: whether our copy exists, never where it is
 function publicProject(p) {
   if (!p || typeof p !== "object") return p;
@@ -2116,7 +2182,7 @@ function publicProject(p) {
   return { ...rest, videoStored: Boolean(videoStorageKey) };
 }
 
-app.get("/api/status/:runId", authRequired, async (req, res) => {
+app.get("/api/status/:runId", authRequired, settings.middleware, async (req, res) => {
   try {
     const runRecord = await db.getVideoRun(req.params.runId);
     if (!runRecord) {
@@ -2131,6 +2197,9 @@ app.get("/api/status/:runId", authRequired, async (req, res) => {
       // The provider's own words (and the alert) are in the log; the user gets plain language and the run ends
       const pub = publicErrors.publicMessage(s.failure, { area: "video" });
       console.error(`[render] run ${req.params.runId} failed for user ${req.user.id} (${s.status}): ${s.error} -> ${pub.code}`);
+      // a failed render doesn't use up one of the user's videos for today (engine/renderLimit.js)
+      await db.updateVideoRun(req.params.runId, { status: "FAILED" }).catch((e) => console.error(`[render] could not mark ${req.params.runId} failed: ${e.message}`));
+      await credits.refundRun(req.params.runId, "The video could not be made");
       res.locals.publicErrorChecked = true;
       return res.json({ status: s.status, failed: true, videoUrl: "", error: pub.error, code: pub.code });
     }
@@ -2141,6 +2210,7 @@ app.get("/api/status/:runId", authRequired, async (req, res) => {
       videoUrls.add(videoUrl);
       videoOwnership.set(videoUrl, { userId: runRecord.userId, runId: req.params.runId, createdAt: Date.now() });
       await db.updateVideoRun(req.params.runId, { videoUrl, status: s.status });
+      await credits.settleRun(req.params.runId);
       return res.json({ status: s.status, failed: false, videoUrl, sourceVideoUrl: s.videoUrl, archived: false });
     }
     res.json({ status: s.status, failed: false, videoUrl: s.videoUrl || "" });
@@ -2726,7 +2796,7 @@ app.get(googleAuth.CALLBACK_PATH, async (req, res) => {
     return res.redirect(302, `/?google_ticket=${encodeURIComponent(googleAuth.issueTicket(sessionToken))}`);
   } catch (err) {
     console.error("[google-auth] sign-in failed:", err.code || "", err.message);
-    return back(err.code === "EMAIL_NOT_VERIFIED" ? "unverified" : "failed");
+    return back(err.code === "EMAIL_NOT_VERIFIED" ? "unverified" : err.code === "ACCOUNT_BLOCKED" ? "blocked" : "failed");
   }
 });
 
@@ -2793,6 +2863,16 @@ app.put("/api/auth/profile", authRequired, async (req, res) => {
   }
 });
 
+// Does the signed-in person get the Admin link? Says nothing about anyone else; the admin API checks again itself.
+app.get("/api/auth/access", authRequired, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    res.json({ admin: await admin.hasAccess(req.user) });
+  } catch (err) {
+    publicErrors.sendError(res, err, { area: "general" });
+  }
+});
+
 app.patch("/api/auth/onboarding", authRequired, async (req, res) => {
   try {
     const patch = req.body && typeof req.body === "object"
@@ -2809,6 +2889,27 @@ app.patch("/api/auth/onboarding", authRequired, async (req, res) => {
 app.delete("/api/auth/account", authRequired, async (req, res) => {
   try {
     const userId = req.user.id;
+    // The stored videos go first, while the projects still say where they are. If one can't be removed the account
+    // stays, so the user can try again: "permanently deleted" is only ever said when the files are gone too.
+    // (Removing a file that is already gone counts as success, so a second try is safe.)
+    const storedKeys = (await db.getProjectsForUser(userId))
+      .map((p) => storedVideoKeyOf(p, userId))
+      .filter(Boolean);
+    let failedVideos = 0;
+    for (let i = 0; i < storedKeys.length; i += 10) {
+      const results = await Promise.allSettled(storedKeys.slice(i, i + 10).map((key) => videoStorage.deleteVideo(key)));
+      for (const r of results) {
+        if (r.status !== "rejected") continue;
+        failedVideos++;
+        console.error(`[auth] account ${userId}: stored video not deleted: ${r.reason && r.reason.message}`);
+      }
+    }
+    if (failedVideos) {
+      return res.status(503).json({
+        error: "We couldn't remove all of your videos just now, so your account has not been deleted. Please try again in a few minutes.",
+        code: "ACCOUNT_VIDEOS_NOT_DELETED",
+      });
+    }
     const deleted = await db.deleteUser(userId);
     if (!deleted) {
       return res.status(404).json({ error: "User not found or already deleted." });
@@ -2912,8 +3013,9 @@ app.delete("/api/projects/:id", authRequired, async (req, res) => {
     const owned = await db.getProjectById(req.params.id, req.user.id);
     const ok = await db.deleteProject(req.params.id, req.user.id);
     if (!ok) return res.status(404).json({ error: "Project not found." });
-    if (owned && owned.videoStorageKey && videoStorage.keyBelongsTo(owned.videoStorageKey, req.user.id)) {
-      videoStorage.deleteVideo(owned.videoStorageKey).catch((e) => console.error(`[video copy] delete for ${owned.id}: ${e.message}`));
+    const storedKey = storedVideoKeyOf(owned, req.user.id);
+    if (storedKey) {
+      videoStorage.deleteVideo(storedKey).catch((e) => console.error(`[video copy] delete for ${owned.id}: ${e.message}`));
     }
     res.json({ status: "success", message: "Project deleted." });
   } catch (err) {
@@ -2942,8 +3044,8 @@ app.post("/api/projects/bulk-delete", authRequired, async (req, res) => {
     }
 
     const storedKeys = new Map((await db.getProjectsForUser(req.user.id))
-      .filter((p) => cleanIds.includes(p.id) && p.videoStorageKey && videoStorage.keyBelongsTo(p.videoStorageKey, req.user.id))
-      .map((p) => [p.id, p.videoStorageKey]));
+      .filter((p) => cleanIds.includes(p.id) && storedVideoKeyOf(p, req.user.id))
+      .map((p) => [p.id, storedVideoKeyOf(p, req.user.id)]));
     const { deletedIds, notDeletedIds } = await db.deleteProjects(cleanIds, req.user.id);
     for (const id of deletedIds) {
       if (storedKeys.has(id)) videoStorage.deleteVideo(storedKeys.get(id)).catch((e) => console.error(`[video copy] delete for ${id}: ${e.message}`));
@@ -3082,6 +3184,13 @@ function renderAppShell(req) {
   return html.replace(/(content|href)="\/(og-image\.png)"/g, `$1="${base}/$2"`);
 }
 
+// The Credits page only exists while credits are switched on
+app.get("/credits", async (req, res, next) => {
+  await settings.load().catch((e) => console.error("[settings] could not be read:", e.message));
+  res.locals.notFound = !credits.isEnabled();
+  next();
+});
+
 // SPA catch-all fallback for client routing
 app.get("*", (req, res) => {
   // A missing file (anything with an extension: .png, .mp4, .ico, robots.txt…) is a plain 404,
@@ -3093,7 +3202,9 @@ app.get("*", (req, res) => {
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Expires", "0");
   // Unknown addresses still get the app (it shows "Page not found"), but with a real 404 status
-  const status = appRoutes.isKnownAppPath(req.path) ? 200 : 404;
+  // (/admin is one of them, for everybody: a browser asking for a page doesn't say who is signed in)
+  const status = appRoutes.isKnownAppPath(req.path) && !res.locals.notFound ? 200 : 404;
+  if (status === 404) res.setHeader("X-Robots-Tag", "noindex");
   let html;
   try {
     html = renderAppShell(req);
@@ -3111,6 +3222,16 @@ if (require.main === module) {
     console.error(`\n  [startup] ${e.message}\n  The server will not start until they are set.\n`);
     process.exit(1);
   }
+  credits.startSweeping(magnific.runStatus);
+  // The tables behind credits, invites and the admin page are made here, so nobody has to run a setup. They are only
+  // ever added, never changed. If the database isn't reachable yet, keep trying: until then those features refuse.
+  const prepareDatabase = () => db.createCreditsTable()
+    .then((made) => made && console.log("[db] credits, invites and admin tables are ready"))
+    .catch((e) => {
+      console.error(`[db] could not prepare the credits, invites and admin tables, trying again in 30s: ${e.message}`);
+      setTimeout(prepareDatabase, 30 * 1000).unref();
+    });
+  prepareDatabase();
   app.listen(PORT, () => console.log(`\n  Dashboard running -> http://localhost:${PORT}\n`));
 }
 
