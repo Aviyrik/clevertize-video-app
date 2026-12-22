@@ -44,7 +44,7 @@ test.after(() => { server.close(); if (PG) setTimeout(() => process.exit(), 100)
 test("only a listed admin with a verified email gets in; everyone else is told nothing is here", async () => {
   const other = await newUser("someone@shop.example");
   const unverified = await newUser("unverified@admin.example", false);
-  const paths = [["GET", "/overview"], ["GET", "/accounts"], ["GET", "/videos"], ["GET", "/codes"], ["GET", "/feedback"], ["POST", "/codes"], ["POST", "/setup"], ["POST", `/accounts/${owner.user.id}/block`], ["POST", `/accounts/${other.user.id}/credits`]];
+  const paths = [["GET", "/overview"], ["GET", "/accounts"], ["GET", "/videos"], ["GET", "/codes"], ["GET", "/feedback"], ["GET", "/log"], ["POST", "/codes"], ["POST", "/setup"], ["POST", `/accounts/${owner.user.id}/block`], ["POST", `/accounts/${other.user.id}/credits`]];
   for (const [m, p] of paths) {
     const body = m === "POST" ? { howMany: 1, credits: 1, amount: 5 } : undefined;
     assert.equal((await call(m, `/api/admin${p}`, null, body)).status, 401, p);
@@ -130,6 +130,15 @@ test("credits can be given to an account, within reason", async () => {
   assert.equal((await asOwner("POST", `/accounts/${user.id}/credits`, { amount: 5, note: "Sorry about the failed video" })).body.credits, 5);
   for (const amount of [0, -3, 1.5, 99999, "x"]) assert.equal((await asOwner("POST", `/accounts/${user.id}/credits`, { amount })).status, 400);
   assert.equal((await call("GET", "/api/credits", token)).body.history[0].note, "Sorry about the failed video");
+});
+
+test("every change is in the log, with who did it", async () => {
+  const { log } = (await asOwner("GET", "/log")).body;
+  for (const [action, target] of [["Blocked", "trouble@shop.example"], ["Unblocked", "trouble@shop.example"], ["Made 100 codes", ""], ["Gave 5 credits", "lucky@shop.example"]]) {
+    assert.ok(log.some((l) => l.action === action && l.target === target && l.by === "owner@admin.example"), action);
+  }
+  assert.equal(log.find((l) => l.action === "Blocked").detail, "Spam");
+  assert.equal(log.filter((l) => /a code$/.test(l.action)).length, 2);
 });
 
 test("the page has its own address and is kept out of search engines", async () => {

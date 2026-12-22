@@ -2024,8 +2024,8 @@ app.post("/api/run", authRequired, async (req, res) => {
     try {
       releaseVideo = await renderLimit.reserve(req.user, db.countVideoRunsSince);
     } catch (e) {
-      if (e.code !== "DAILY_VIDEO_LIMIT") throw e;
-      console.log(`[run] user ${req.user.id} is at the daily limit (${e.limit})`);
+      if (e.code !== "DAILY_VIDEO_LIMIT" && e.code !== "TOTAL_VIDEO_LIMIT") throw e;
+      console.log(`[run] user ${req.user.id} refused: ${e.code}`);
       return res.status(e.status).json({ error: e.userMessage, code: e.code, limit: e.limit });
     }
 

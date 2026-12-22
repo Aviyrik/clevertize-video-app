@@ -100,6 +100,20 @@ test("the day starts at midnight in India; yesterday's videos don't count", asyn
   assert.equal((await render(token)).status, 200);
 });
 
+test("the whole app stops at its own limit, even with many users at once; the team can still work", async () => {
+  const used = await db.countVideoRunsSince(null, renderLimit.startOfDayIST());
+  process.env.TOTAL_DAILY_VIDEO_LIMIT = String(used + 2);
+  try {
+    const people = await Promise.all(["t1", "t2", "t3", "t4", "t5"].map((n) => newUser(`${n}@limit.example`)));
+    const results = await Promise.all(people.map((p) => render(p.token)));
+    assert.equal(results.filter((r) => r.status === 200).length, 2);
+    const refused = results.find((r) => r.status !== 200);
+    assert.deepEqual([refused.status, refused.body.code], [503, "TOTAL_VIDEO_LIMIT"]);
+    assert.equal(leakKind(refused.body.error), "");
+    (await renderLimit.reserve({ id: "boss", email: "boss@team.example", emailVerified: true }, db.countVideoRunsSince))();
+  } finally { delete process.env.TOTAL_DAILY_VIDEO_LIMIT; }
+});
+
 test("the setting: 0 pauses rendering, nonsense falls back to 3", async () => {
   const { token } = await newUser("setting@limit.example");
   try {

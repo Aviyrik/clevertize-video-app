@@ -7,7 +7,7 @@ const crypto = require("crypto");
 const express = require("express");
 const db = require("./db");
 const credits = require("./credits");
-const { dailyLimit, startOfDayIST } = require("./renderLimit");
+const { dailyLimit, totalDailyLimit, startOfDayIST } = require("./renderLimit");
 const publicErrors = require("./publicErrors");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -74,7 +74,12 @@ function createAdminRouter({ authRequired }) {
       publicErrors.sendError(res, e, { area: "general" });
     }
   };
-  const did = (req, what) => console.log(`[admin] ${req.user.email}: ${what}`);
+  // Every change goes into the log people can read on the page. If it can't be written the change has still happened,
+  // so say so in the server log rather than telling the admin it failed.
+  const did = async (req, action, target = "", detail = "") => {
+    console.log(`[admin] ${req.user.email}: ${action} ${target} ${detail}`.trim());
+    await db.addAdminLog({ by: req.user.email, action, target, detail }).catch((e) => console.error("[admin] action not logged:", e.message));
+  };
   const needsSetup = async () => {
     if (!(await db.hasSoftLaunchTables())) throw bad("Run the setup on the Overview first.", 409);
   };
@@ -97,7 +102,7 @@ function createAdminRouter({ authRequired }) {
       videos: { today: count(runs, (r) => paid(r) && r.createdAt >= today), thisWeek: count(runs, (r) => paid(r) && r.createdAt >= weekAgo), total: count(runs, paid), failedThisWeek: count(runs, (r) => r.state === "failed" && r.createdAt >= weekAgo), making: count(runs, (r) => r.state === "making"), stuck: count(runs, (r) => r.state === "stuck") },
       cost: { perVideo: cost, thisWeek: cost * count(runs, (r) => paid(r) && r.createdAt >= weekAgo), total: cost * count(runs, paid) },
       creditsLeft: accounts.reduce((n, a) => n + Math.max(0, a.credits), 0),
-      settings: { setupDone: await db.hasSoftLaunchTables(), creditsOn: credits.isEnabled(), dailyLimit: dailyLimit(), freeCredits: credits.freeCredits() },
+      settings: { setupDone: await db.hasSoftLaunchTables(), creditsOn: credits.isEnabled(), dailyLimit: dailyLimit(), totalDailyLimit: totalDailyLimit(), freeCredits: credits.freeCredits() },
       days: Array.from({ length: 14 }, (_, i) => {
         const from = new Date(Date.parse(today) - (13 - i) * DAY_MS).toISOString();
         const to = new Date(Date.parse(from) + DAY_MS).toISOString();
@@ -108,7 +113,7 @@ function createAdminRouter({ authRequired }) {
 
   router.post("/setup", route(async (req) => {
     await db.createCreditsTable();
-    did(req, "ran the soft-launch database setup");
+    await did(req, "Ran the one-time setup");
     return { ok: true };
   }));
 
@@ -118,14 +123,16 @@ function createAdminRouter({ authRequired }) {
     await needsSetup();
     const a = await accountOf(req.params.id);
     if (isAdmin(a)) throw bad("An admin account can't be blocked. Take it off the admin list first.");
-    await db.blockAccount(a.id, { reason: text(req.body && req.body.reason, 300), by: req.user.email });
-    did(req, `blocked ${a.id}`);
+    const reason = text(req.body && req.body.reason, 300);
+    await db.blockAccount(a.id, { reason, by: req.user.email });
+    await did(req, "Blocked", a.email, reason);
     return { ok: true };
   }));
   router.post("/accounts/:id/unblock", route(async (req) => {
     await needsSetup();
-    await db.unblockAccount((await accountOf(req.params.id)).id);
-    did(req, `unblocked ${req.params.id}`);
+    const a = await accountOf(req.params.id);
+    await db.unblockAccount(a.id);
+    await did(req, "Unblocked", a.email);
     return { ok: true };
   }));
   router.post("/accounts/:id/credits", route(async (req) => {
@@ -134,7 +141,7 @@ function createAdminRouter({ authRequired }) {
     const amount = Number(req.body && req.body.amount);
     if (!Number.isInteger(amount) || amount < 1 || amount > 1000) throw bad("Credits must be a whole number from 1 to 1000.");
     await db.addCredits({ userId: a.id, kind: "grant", amount, ref: crypto.randomUUID(), note: text(req.body.note, 200) });
-    did(req, `gave ${amount} credits to ${a.id}`);
+    await did(req, `Gave ${amount} ${amount === 1 ? "credit" : "credits"}`, a.email, text(req.body.note, 200));
     return { ok: true, credits: await db.getCreditBalance(a.id) };
   }));
 
@@ -159,17 +166,18 @@ function createAdminRouter({ authRequired }) {
     } catch (e) {
       throw e.badInput ? bad(e.message) : e;
     }
-    did(req, `made ${made.length} codes`);
+    await did(req, `Made ${made.length} ${made.length === 1 ? "code" : "codes"}`, made.length === 1 ? made[0] : "", `${b.credits} per use, ${b.maxUses || 1} ${Number(b.maxUses || 1) === 1 ? "use" : "uses"} each${b.note ? `. ${text(b.note, 200)}` : ""}`);
     return { codes: made };
   }));
   router.post("/codes/:code/active", route(async (req) => {
     await needsSetup();
     const active = Boolean(req.body && req.body.active);
     if (!(await db.setPromoCodeActive(credits.normalizeCode(req.params.code), active))) throw bad("That code no longer exists.", 404);
-    did(req, `${active ? "activated" : "stopped"} code ${req.params.code}`);
+    await did(req, active ? "Activated a code" : "Stopped a code", credits.normalizeCode(req.params.code));
     return { ok: true };
   }));
 
+  router.get("/log", route(async () => ((await db.hasSoftLaunchTables()) ? { log: await db.listAdminLog() } : { log: [], setupNeeded: true })));
   router.get("/feedback", route(async () => ({ feedback: await db.adminFeedback() })));
   router.use((req, res) => res.status(404).json({ error: "Not found." }));
   return router;

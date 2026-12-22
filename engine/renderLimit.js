@@ -2,16 +2,20 @@
 // edits don't, and neither does a render that failed. The day starts at midnight India time.
 //
 //   DAILY_VIDEO_LIMIT       videos per user per day (default 3; 0 pauses rendering for everyone not on the team)
+//   TOTAL_DAILY_VIDEO_LIMIT videos per day for the whole app, so one busy day can't run up the bill (default 50)
 //   UNLIMITED_VIDEO_EMAILS  the team, who have no limit: comma-separated emails, or @domain.com for a whole company.
 //                           The email must be verified, so nobody gets in by typing a team address at signup.
 const DEFAULT_LIMIT = 3;
+const DEFAULT_TOTAL_LIMIT = 50;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function dailyLimit() {
-  const raw = String(process.env.DAILY_VIDEO_LIMIT ?? "").trim();
-  return /^\d{1,6}$/.test(raw) ? Number(raw) : DEFAULT_LIMIT;
-}
+const setting = (name, fallback) => {
+  const raw = String(process.env[name] ?? "").trim();
+  return /^\d{1,6}$/.test(raw) ? Number(raw) : fallback;
+};
+const dailyLimit = () => setting("DAILY_VIDEO_LIMIT", DEFAULT_LIMIT);
+const totalDailyLimit = () => setting("TOTAL_DAILY_VIDEO_LIMIT", DEFAULT_TOTAL_LIMIT);
 
 function isUnlimited(user) {
   const email = String((user && user.email) || "").trim().toLowerCase();
@@ -32,6 +36,7 @@ function startOfDayIST(now = Date.now()) {
 // Renders being started right now. Without these, several clicks at once would all be counted before any is saved.
 // In this process only: running more than one server would need this in the database.
 const starting = new Map(); // userId -> count
+let startingInAll = 0;
 
 function limitError(limit) {
   const message = limit === 0
@@ -40,25 +45,38 @@ function limitError(limit) {
   return Object.assign(new Error(message), { status: 429, code: "DAILY_VIDEO_LIMIT", userMessage: message, limit });
 }
 
+function totalLimitError() {
+  const message = "CleverCut has made all its videos for today. Your script is saved. Please try again after midnight (India time).";
+  return Object.assign(new Error(message), { status: 503, code: "TOTAL_VIDEO_LIMIT", userMessage: message });
+}
+
 /**
  * Take one of the user's videos for today, or throw. Returns release(), to call once the run is saved or has
- * failed to start. countSince(userId, sinceISO) → the user's renders since then, failed ones left out.
+ * failed to start. countSince(userId, sinceISO) → the user's renders since then, or everyone's for null, failed ones
+ * left out.
  */
 async function reserve(user, countSince) {
   if (isUnlimited(user)) return () => {};
   const limit = dailyLimit();
   const ahead = starting.get(user.id) || 0;
+  const aheadInAll = startingInAll;
   starting.set(user.id, ahead + 1);
+  startingInAll += 1;
   let held = true;
   const release = () => {
     if (!held) return;
     held = false;
+    startingInAll -= 1;
     const left = (starting.get(user.id) || 1) - 1;
     if (left > 0) starting.set(user.id, left);
     else starting.delete(user.id);
   };
   try {
     if ((await countSince(user.id, startOfDayIST())) + ahead >= limit) throw limitError(limit);
+    if ((await countSince(null, startOfDayIST())) + aheadInAll >= totalDailyLimit()) {
+      console.warn(`[run] the whole app is at its daily limit (${totalDailyLimit()}): nobody can make a video until midnight India time`);
+      throw totalLimitError();
+    }
     return release;
   } catch (e) {
     release();
@@ -66,4 +84,4 @@ async function reserve(user, countSince) {
   }
 }
 
-module.exports = { reserve, dailyLimit, isUnlimited, startOfDayIST };
+module.exports = { reserve, dailyLimit, totalDailyLimit, isUnlimited, startOfDayIST };

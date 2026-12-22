@@ -11,6 +11,7 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || "";
 process.env.ANTHROPIC_API_KEY = "test";
 process.env.MAGNIFIC_API_KEY = "test";
 process.env.FESTIVAL_LIVE = "off";
+process.env.TOTAL_DAILY_VIDEO_LIMIT = "1000";
 process.env.DAILY_VIDEO_LIMIT = "1000";
 process.env.UNLIMITED_VIDEO_EMAILS = "boss@team.example";
 process.env.CREDITS_ENABLED = "true";

@@ -1453,18 +1453,18 @@ async function saveVideoRun(runId, userId, initialData = {}) {
   return record;
 }
 
-/** How many videos this user has started since a moment (ISO time), leaving out renders that failed. */
+/** Videos started since a moment (ISO time), leaving out renders that failed: this user's, or everyone's (null). */
 async function countVideoRunsSince(userId, sinceISO) {
   const pool = getPgPool();
   if (pool) {
     await ensurePgTables();
     const res = await pool.query(
-      "SELECT COUNT(*)::int AS n FROM video_runs WHERE user_id = $1 AND created_at >= $2 AND status IS DISTINCT FROM 'FAILED'",
+      "SELECT COUNT(*)::int AS n FROM video_runs WHERE ($1::varchar IS NULL OR user_id = $1) AND created_at >= $2 AND status IS DISTINCT FROM 'FAILED'",
       [userId, sinceISO]
     );
     return res.rows[0].n;
   }
-  return readJsonFile('video_runs.json', []).filter((r) => r.userId === userId && r.createdAt >= sinceISO && r.status !== 'FAILED').length;
+  return readJsonFile('video_runs.json', []).filter((r) => (userId === null || r.userId === userId) && r.createdAt >= sinceISO && r.status !== 'FAILED').length;
 }
 
 async function getVideoRun(runId) {
@@ -2254,13 +2254,23 @@ CREATE TABLE IF NOT EXISTS account_blocks (
   blocked_by TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS admin_log (
+  id VARCHAR(255) PRIMARY KEY,
+  admin_email TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT,
+  detail TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_admin_log_time ON admin_log(created_at);
+ALTER TABLE admin_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE account_blocks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE credit_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE promo_codes ENABLE ROW LEVEL SECURITY;
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks FROM anon; END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks FROM authenticated; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log FROM anon; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log FROM authenticated; END IF;
 END $$;`;
 
 const LEDGER = 'credit_ledger.json';
@@ -2550,8 +2560,8 @@ async function hasSoftLaunchTables() {
   const pool = getPgPool();
   if (!pool) return true;
   await ensurePgTables();
-  const r = (await pool.query("SELECT to_regclass('credit_ledger') AS a, to_regclass('promo_codes') AS b, to_regclass('account_blocks') AS c")).rows[0];
-  return Boolean(r.a && r.b && r.c);
+  const r = (await pool.query("SELECT to_regclass('credit_ledger') AS a, to_regclass('promo_codes') AS b, to_regclass('account_blocks') AS c, to_regclass('admin_log') AS d")).rows[0];
+  return Boolean(r.a && r.b && r.c && r.d);
 }
 
 /** Every account with its numbers, newest first. Read whole: the page is for a soft launch, not for millions. */
@@ -2624,6 +2634,28 @@ async function adminFeedback(limit = 100) {
   return rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, limit);
 }
 
+/** Record what an admin did. Kept with the admin's email, so it outlives any account it mentions. */
+async function addAdminLog({ by, action, target = '', detail = '' }) {
+  const pool = getPgPool();
+  if (pool) {
+    await pool.query('INSERT INTO admin_log (id, admin_email, action, target, detail) VALUES ($1, $2, $3, $4, $5)', [`adm_${crypto.randomBytes(12).toString('hex')}`, by, action, target, detail]);
+    return;
+  }
+  const rows = readJsonFile('admin_log.json', []);
+  rows.push({ by, action, target, detail, at: new Date().toISOString() });
+  writeJsonFile('admin_log.json', rows);
+}
+
+/** The latest admin actions, newest first. */
+async function listAdminLog(limit = 200) {
+  const pool = getPgPool();
+  if (pool) {
+    const res = await pool.query('SELECT admin_email, action, target, detail, created_at FROM admin_log ORDER BY created_at DESC LIMIT $1', [limit]);
+    return res.rows.map((r) => ({ by: r.admin_email, action: r.action, target: r.target || '', detail: r.detail || '', at: isoTime(r.created_at) }));
+  }
+  return readJsonFile('admin_log.json', []).reverse().slice(0, limit);
+}
+
 module.exports = {
   isPostgresConfigured,
   ensurePgTables,
@@ -2681,6 +2713,8 @@ module.exports = {
   adminVideoRuns,
   adminCodeUses,
   adminFeedback,
+  addAdminLog,
+  listAdminLog,
   getVideoRun,
   userOwnsVideoRun,
   updateVideoRun,

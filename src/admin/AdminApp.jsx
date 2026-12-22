@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Ban, Check, Copy, Download, Film, LayoutDashboard, LogOut, MessageSquare, RefreshCw, Search, Ticket, Users } from 'lucide-react';
+import { AlertTriangle, Ban, Check, Copy, Download, Film, History, LayoutDashboard, LogOut, MessageSquare, RefreshCw, Search, Ticket, Users } from 'lucide-react';
 import BrandMark from '../components/v2/BrandMark.jsx';
 
 // The admin page (/admin). It uses the same sign-in as the app; the server decides who is an admin (engine/admin.js).
@@ -139,7 +139,7 @@ function Overview({ goTo }) {
       <Message error={error} />
       {!settings.setupDone && (
         <div className="adm-card adm-row" style={{ justifyContent: 'space-between', borderColor: 'var(--cc-warning)' }}>
-          <div style={{ maxWidth: 640 }}><h2>One-time setup</h2><div className="adm-dim" style={{ marginTop: 4 }}>Adds the database tables for credits, invite codes and blocked accounts. Nothing that exists is changed.</div><Message error={setup.error} /></div>
+          <div style={{ maxWidth: 640 }}><h2>One-time setup</h2><div className="adm-dim" style={{ marginTop: 4 }}>Adds the database tables for credits, invite codes, blocked accounts and the admin log. Nothing that exists is changed.</div><Message error={setup.error} /></div>
           <button type="button" className="cc-btn cc-btn--primary cc-btn--sm" onClick={runSetup} disabled={setup.busy}>{setup.busy ? 'Setting up…' : 'Set up'}</button>
         </div>
       )}
@@ -151,7 +151,7 @@ function Overview({ goTo }) {
         {tile('Credits people still have', num(data.creditsLeft), settings.creditsOn ? 'Credits are on' : 'Credits are switched off')}
         {tile('Accounts with issues', num(accounts.withIssues), `${num(videos.failedThisWeek)} failed videos in 7 days, ${num(videos.stuck)} stuck`, accounts.withIssues ? ['accounts', 'issues'] : null)}
         {tile('Blocked accounts', num(accounts.blocked), 'They can’t sign in', accounts.blocked ? ['accounts', 'blocked'] : null)}
-        {tile('Daily limit', num(settings.dailyLimit), `Videos per account per day. New accounts start with ${num(settings.freeCredits)} free ${settings.freeCredits === 1 ? 'credit' : 'credits'}`)}
+        {tile('Daily limit', num(settings.dailyLimit), `Videos per account per day, ${num(settings.totalDailyLimit)} for the whole app. New accounts start with ${num(settings.freeCredits)} free ${settings.freeCredits === 1 ? 'credit' : 'credits'}`)}
       </div>
       <div className="adm-card">
         <h2>Videos per day</h2>
@@ -392,6 +392,25 @@ function Feedback() {
   );
 }
 
+function Log() {
+  const { data, error, loading, reload } = useLoad('/log');
+  return (
+    <>
+      <Head title="Admin log" note="The latest 200 things admins did here." loading={loading} onReload={reload} />
+      <Message error={error} />
+      {data && (data.setupNeeded ? <div className="adm-card">Run the one-time setup on the Overview first.</div> : (
+        <div className="adm-card adm-table"><table>
+          <thead><tr><th>When</th><th>Admin</th><th>What</th><th>For</th><th>Details</th></tr></thead>
+          <tbody>
+            {data.log.map((l, i) => <tr key={`${l.at}-${i}`}><td style={{ whiteSpace: 'nowrap' }}>{when(l.at)}</td><td>{l.by}</td><td style={{ whiteSpace: 'nowrap' }}>{l.action}</td><td>{l.target}</td><td className="adm-dim">{l.detail}</td></tr>)}
+            {!data.log.length && <tr><td colSpan={5} className="adm-dim">Nothing yet.</td></tr>}
+          </tbody>
+        </table></div>
+      ))}
+    </>
+  );
+}
+
 function SignIn({ onDone, notAdmin }) {
   const [form, setForm] = useState({ email: '', password: '' });
   const [state, setState] = useState({ busy: false, error: '' });
@@ -422,7 +441,7 @@ function SignIn({ onDone, notAdmin }) {
   );
 }
 
-const TABS = [['overview', 'Overview', LayoutDashboard], ['accounts', 'Accounts', Users], ['videos', 'Videos', Film], ['codes', 'Invite codes', Ticket], ['feedback', 'Feedback', MessageSquare]];
+const TABS = [['overview', 'Overview', LayoutDashboard], ['accounts', 'Accounts', Users], ['videos', 'Videos', Film], ['codes', 'Invite codes', Ticket], ['feedback', 'Feedback', MessageSquare], ['log', 'Admin log', History]];
 
 export default function AdminApp() {
   const [access, setAccess] = useState('checking'); // checking | in | signedout | notadmin | error
@@ -447,7 +466,7 @@ export default function AdminApp() {
   else if (access === 'error') page = <div className="adm" style={{ padding: 40 }}><Message error="The admin page couldn't load. Please try again." /><button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" style={{ marginTop: 14 }} onClick={check}>Try again</button></div>;
   else if (access !== 'in') page = <SignIn onDone={check} notAdmin={access === 'notadmin'} />;
   else {
-    const View = { overview: Overview, accounts: Accounts, videos: Videos, codes: Codes, feedback: Feedback }[tab[0]];
+    const View = { overview: Overview, accounts: Accounts, videos: Videos, codes: Codes, feedback: Feedback, log: Log }[tab[0]];
     page = (
       <div className="adm">
         <header className="adm-top">
