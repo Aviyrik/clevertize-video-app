@@ -251,7 +251,7 @@ const RETURNING_USER_KEY = 'clevertize_returning_user';
 // Shown on the log-in screen to someone who has just started an ad on the landing page
 function landingStartNotice(started) {
   if (!started) return '';
-  const what = { brief: 'brief', url: 'website link', script: 'script' }[started.kind];
+  const what = { brief: 'brief', url: 'product link', script: 'script' }[started.kind];
   return `Your ${what} is saved. Sign up or log in to carry on with it.`;
 }
 
