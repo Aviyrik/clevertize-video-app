@@ -1,4 +1,5 @@
 const express = require("express");
+require("./engine/asyncRoutes"); // a failed async route answers with an error instead of stopping the server
 const path = require("path");
 const fs = require("fs");
 const appRoutes = require("./src/utils/appRoutes.js");
@@ -2510,7 +2511,7 @@ app.post("/api/auth/verify-email", async (req, res) => {
         error: "This verification link is invalid or has already been used.",
       });
     }
-    if (message.includes("not found") || message.includes("not match") || message.includes("is required")) {
+    if (message.includes("token not found") || message.includes("not match") || message.includes("is required")) {
       return res.status(400).json({
         success: false,
         code: "TOKEN_INVALID",

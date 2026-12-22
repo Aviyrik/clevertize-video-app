@@ -47,6 +47,7 @@ export default function ResetPasswordScreen({ onResetSuccess, onReturnToLogin })
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ token: tokenRef.current }),
         });
+        if (!res.ok) throw new Error('The link could not be checked');
         const data = await res.json().catch(() => ({}));
         if (data.valid) setStatus('form');
         else setStatus(data.code === 'TOKEN_EXPIRED' ? 'expired' : data.code === 'TOKEN_ALREADY_USED' ? 'used' : 'invalid');
