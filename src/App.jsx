@@ -53,6 +53,7 @@ import ResetPasswordScreen from './components/v2/ResetPasswordScreen.jsx';
 import BusinessOnboardingModal from './components/v2/BusinessOnboardingModal.jsx';
 import ScriptLibraryView from './components/v2/ScriptLibraryView.jsx';
 import BusinessProfileView from './components/v2/BusinessProfileView.jsx';
+import CreditsView from './components/v2/CreditsView.jsx';
 import AccountModal from './components/v2/AccountModal.jsx';
 import FeedbackModal from './components/v2/FeedbackModal.jsx';
 import ModeSelectionScreen from './components/v2/ModeSelectionScreen.jsx';
@@ -2117,6 +2118,32 @@ export default function App() {
     if (!res.ok || !data.success) {
       throw Object.assign(new Error(data.error || 'Unable to change your password right now.'), { code: data.code });
     }
+    return data;
+  };
+
+  // Account settings → Credits: the balance, and adding a promo code
+  const loadCredits = async () => {
+    const res = await fetch('/api/credits', { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Could not load credits.');
+    const data = await res.json();
+    setCreditsSummary(data);
+    return data;
+  };
+  // Kept fresh for the sidebar and the Credits page: at sign-in, when the page opens, and as a render starts or ends
+  const [creditsSummary, setCreditsSummary] = useState(null);
+  useEffect(() => {
+    if (!authToken) {
+      setCreditsSummary(null);
+      return;
+    }
+    loadCredits().catch(() => {});
+  }, [authToken, activeAppView, videoUrl, isRendering, isBusy]);
+  const redeemCreditCode = async (code) => {
+    const res = await fetch('/api/credits/redeem', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ code }) })
+      .catch((e) => { throw new Error(userFacingMessage(e)); });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(userFacingMessage(data.error, 'Could not add your code. Please try again in a moment.'));
+    loadCredits().catch(() => {});
     return data;
   };
 
@@ -5967,6 +5994,7 @@ export default function App() {
       <StudioDispatchContext.Provider value={studioDispatch}>
         <AppShell
           activeView={activeAppView}
+          credits={creditsSummary}
           onSelectView={setActiveAppView}
           studioMode={studioMode}
           onToggleStudioMode={() => requestModeSwitch(studioMode === 'simple' ? 'advanced' : 'simple')}
@@ -6103,6 +6131,8 @@ export default function App() {
               currentUser={currentUser}
               isLoadingProjects={Boolean(authToken && !projectsLoaded)}
             />
+          ) : activeAppView === 'credits' ? (
+            <CreditsView summary={creditsSummary} onReload={loadCredits} onRedeem={redeemCreditCode} />
           ) : (activeAppView === 'businesses' || activeAppView === 'business') ? (
             <BusinessProfileView
               businesses={userBusinesses}
@@ -7263,6 +7293,8 @@ export default function App() {
         onDeleteAccount={handleDeleteAccount}
         onUpdateProfile={handleUpdateProfile}
         onChangePassword={handleChangePassword}
+        onLoadCredits={loadCredits}
+        onRedeemCode={redeemCreditCode}
         onOpenProjects={() => setActiveAppView('projects')}
         onOpenBusinesses={() => setActiveAppView('businesses')}
         onReplayTour={handleReplayTour}

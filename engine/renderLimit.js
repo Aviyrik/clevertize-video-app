@@ -1,0 +1,69 @@
+// How many videos one user may make per day. Rendering is what costs money, so only renders count: scripts and
+// edits don't, and neither does a render that failed. The day starts at midnight India time.
+//
+//   DAILY_VIDEO_LIMIT       videos per user per day (default 3; 0 pauses rendering for everyone not on the team)
+//   UNLIMITED_VIDEO_EMAILS  the team, who have no limit: comma-separated emails, or @domain.com for a whole company.
+//                           The email must be verified, so nobody gets in by typing a team address at signup.
+const DEFAULT_LIMIT = 3;
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function dailyLimit() {
+  const raw = String(process.env.DAILY_VIDEO_LIMIT ?? "").trim();
+  return /^\d{1,6}$/.test(raw) ? Number(raw) : DEFAULT_LIMIT;
+}
+
+function isUnlimited(user) {
+  const email = String((user && user.email) || "").trim().toLowerCase();
+  if (!email || !user.emailVerified) return false;
+  const domain = email.slice(email.lastIndexOf("@"));
+  return String(process.env.UNLIMITED_VIDEO_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+    .some((e) => (e.startsWith("@") ? e === domain : e === email));
+}
+
+/** The moment today began in India, as an ISO time. */
+function startOfDayIST(now = Date.now()) {
+  return new Date(Math.floor((now + IST_OFFSET_MS) / DAY_MS) * DAY_MS - IST_OFFSET_MS).toISOString();
+}
+
+// Renders being started right now. Without these, several clicks at once would all be counted before any is saved.
+// In this process only: running more than one server would need this in the database.
+const starting = new Map(); // userId -> count
+
+function limitError(limit) {
+  const message = limit === 0
+    ? "New videos are paused right now. Your script is saved. Please try again later."
+    : `You've used your ${limit} ${limit === 1 ? "video" : "videos"} for today. Your script is saved, and you can make more after midnight (India time).`;
+  return Object.assign(new Error(message), { status: 429, code: "DAILY_VIDEO_LIMIT", userMessage: message, limit });
+}
+
+/**
+ * Take one of the user's videos for today, or throw. Returns release(), to call once the run is saved or has
+ * failed to start. countSince(userId, sinceISO) → the user's renders since then, failed ones left out.
+ */
+async function reserve(user, countSince) {
+  if (isUnlimited(user)) return () => {};
+  const limit = dailyLimit();
+  const ahead = starting.get(user.id) || 0;
+  starting.set(user.id, ahead + 1);
+  let held = true;
+  const release = () => {
+    if (!held) return;
+    held = false;
+    const left = (starting.get(user.id) || 1) - 1;
+    if (left > 0) starting.set(user.id, left);
+    else starting.delete(user.id);
+  };
+  try {
+    if ((await countSince(user.id, startOfDayIST())) + ahead >= limit) throw limitError(limit);
+    return release;
+  } catch (e) {
+    release();
+    throw e;
+  }
+}
+
+module.exports = { reserve, dailyLimit, isUnlimited, startOfDayIST };

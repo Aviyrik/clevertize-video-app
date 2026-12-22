@@ -18,7 +18,7 @@ process.env.R2_SECRET_ACCESS_KEY = "secret-test-key-not-real";
 process.env.R2_BUCKET = "test-videos";
 const R2_HOST = `${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
 
-const r2 = { puts: [], deletes: [], failPuts: false };
+const r2 = { puts: [], deletes: [], failPuts: false, failDeletes: false, onPut: null };
 const realFetch = global.fetch;
 global.fetch = async (url, opts = {}) => {
   const u = String(url);
@@ -28,9 +28,11 @@ global.fetch = async (url, opts = {}) => {
     if (opts.method === "PUT") {
       if (r2.failPuts) return new Response("<Error><Code>InternalError</Code></Error>", { status: 500 });
       r2.puts.push({ key, bytes: Buffer.from(opts.body), headers: opts.headers });
+      if (r2.onPut) await r2.onPut(key);
       return new Response("", { status: 200 });
     }
-    if (opts.method === "DELETE") { r2.deletes.push(key); return new Response("", { status: 204 }); }
+    if (opts.method === "DELETE" && r2.failDeletes) return new Response("<Error><Code>InternalError</Code></Error>", { status: 500 });
+    if (opts.method === "DELETE") { r2.deletes.push(key); return new Response(null, { status: 204 }); }
   }
   if (u.includes("/flows/runs/")) {
     const id = u.split("/flows/runs/")[1];
@@ -182,6 +184,67 @@ test("deleting a project deletes its stored copy", async () => {
   await until(async () => (await call("GET", "/api/projects/proj_alice_3", { token: aliceToken })).body.project.videoStored);
   assert.equal((await call("DELETE", "/api/projects/proj_alice_3", { token: aliceToken })).status, 200);
   assert.ok(await until(() => r2.deletes.includes(`videos/${alice.id}/proj_alice_3.mp4`)));
+});
+
+test("deleting an account deletes its stored videos, and keeps the account if that fails", async () => {
+  const carol = await db.createUser({ email: "carol-storage@example.com", password: "password123", name: "Carol" });
+  const token = await db.createSession(carol.id);
+  for (const n of [1, 2]) {
+    await renderAndSave(token, carol, `run_carol_${n}`, `proj_carol_${n}`);
+    await until(async () => (await call("GET", `/api/projects/proj_carol_${n}`, { token })).body.project.videoStored);
+  }
+  r2.failDeletes = true;
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    const failed = await call("DELETE", "/api/auth/account", { token });
+    assert.equal(failed.status, 503);
+    assert.equal(failed.body.code, "ACCOUNT_VIDEOS_NOT_DELETED");
+    assert.equal((await call("GET", "/api/auth/me", { token })).status, 200, "the account is still there");
+  } finally {
+    r2.failDeletes = false;
+    console.error = origError;
+  }
+  r2.deletes.length = 0;
+  assert.equal((await call("DELETE", "/api/auth/account", { token })).status, 200);
+  assert.deepEqual([...r2.deletes].sort(), [1, 2].map((n) => `videos/${carol.id}/proj_carol_${n}.mp4`), "only this user's videos");
+  assert.equal((await call("GET", "/api/auth/me", { token })).status, 401);
+});
+
+test("a stored copy the database never recorded is still deleted, with its project or with the account", async () => {
+  const erin = await db.createUser({ email: "erin-storage@example.com", password: "password123", name: "Erin" });
+  const token = await db.createSession(erin.id);
+  const original = db.setProjectVideoStorage;
+  db.setProjectVideoStorage = async () => false; // Postgres without the video_storage_key column
+  try {
+    for (const n of [1, 2, 3]) {
+      await renderAndSave(token, erin, `run_erin_${n}`, `proj_erin_${n}`);
+      await until(() => r2.puts.some((p) => p.key === `videos/${erin.id}/proj_erin_${n}.mp4`));
+    }
+  } finally {
+    db.setProjectVideoStorage = original;
+  }
+  const gone = (n) => r2.deletes.includes(`videos/${erin.id}/proj_erin_${n}.mp4`);
+  assert.equal((await call("DELETE", "/api/projects/proj_erin_1", { token })).status, 200);
+  assert.ok(await until(() => gone(1)));
+  assert.equal((await call("POST", "/api/projects/bulk-delete", { token, body: { projectIds: ["proj_erin_2"] } })).status, 200);
+  assert.ok(await until(() => gone(2)));
+  assert.equal(gone(3), false);
+  assert.equal((await call("DELETE", "/api/auth/account", { token })).status, 200);
+  assert.ok(gone(3));
+});
+
+test("an account deleted while a video is being copied leaves no file behind", async () => {
+  const dave = await db.createUser({ email: "dave-storage@example.com", password: "password123", name: "Dave" });
+  const token = await db.createSession(dave.id);
+  r2.onPut = async () => { r2.onPut = null; await call("DELETE", "/api/auth/account", { token }); };
+  await renderAndSave(token, dave, "run_dave_1", "proj_dave_1");
+  assert.ok(await until(() => r2.deletes.includes(`videos/${dave.id}/proj_dave_1.mp4`)));
+});
+
+test("the Render blueprint asks for every variable the server needs to start", () => {
+  const blueprint = fs.readFileSync(path.join(__dirname, "..", "render.yaml"), "utf8");
+  for (const k of ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"]) assert.match(blueprint, new RegExp(`- key: ${k}\\s`));
 });
 
 test("the server refuses to start without the storage variables, naming them", () => {

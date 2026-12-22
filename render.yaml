@@ -18,6 +18,18 @@ services:
         sync: false
       - key: MAGNIFIC_API_KEY
         sync: false
+      # videos one user may make per day (0 pauses rendering), and the team emails that have no limit
+      - key: DAILY_VIDEO_LIMIT
+        value: "3"
+      - key: UNLIMITED_VIDEO_EMAILS
+        sync: false
+      # credits: run `npm run credits -- setup` once, then set to "true" at launch (see .env.example)
+      - key: CREDITS_ENABLED
+        value: "false"
+      - key: FREE_CREDITS
+        value: "1"
+      - key: VIDEO_CREDIT_COST
+        value: "1"
       - key: FLOW_916_PRODUCT_LOGO
         value: 0MQyTfWvQD
       - key: FLOW_916_PRODUCT_NOLOGO
@@ -48,6 +60,15 @@ services:
         sync: false
       - key: SUPABASE_VIDEO_BUCKET
         value: videos
+      # Cloudflare R2: our own copy of every finished video. The server will not start without all four.
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
       # feedback from the in-app form is stored, then emailed here through Resend (Reply-To: the sender)
       - key: FEEDBACK_EMAIL_TO
         value: viki@clevertize.com

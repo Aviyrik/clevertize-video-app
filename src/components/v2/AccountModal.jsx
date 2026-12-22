@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { userFacingMessage } from '../../utils/brandSafeText.js';
+import CreditsSection from './CreditsSection.jsx';
 import {
   X,
   User,
@@ -45,6 +46,8 @@ export default function AccountModal({
   onDeleteAccount,
   onUpdateProfile,
   onChangePassword,
+  onLoadCredits,
+  onRedeemCode,
   onOpenProjects,
   onOpenBusinesses,
   onReplayTour,
@@ -605,6 +608,9 @@ export default function AccountModal({
               </div>
             </div>
           </section>
+
+          {/* Credits and promo code (nothing while credits are off) */}
+          <CreditsSection isOpen={isOpen} onLoad={onLoadCredits} onRedeem={onRedeemCode} headingStyle={sectionHeadingStyle} cardStyle={cardStyle} />
 
           {/* Section 2: Product tour */}
           {(onReplayTour || (hasPausedTour && onResumeTour)) && (

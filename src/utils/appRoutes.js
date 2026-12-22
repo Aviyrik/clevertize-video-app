@@ -2,7 +2,7 @@
  * The app's addresses. Shared by the browser (address bar <-> view) and the server
  * (which answers unknown addresses with a real 404), so the two never disagree.
  *
- * Views: 'hub' (creation hub), 'studio', 'projects', 'businesses'. 'home', 'library' and
+ * Views: 'hub' (creation hub), 'studio', 'projects', 'businesses', 'credits'. 'home', 'library' and
  * 'business' are older aliases still used in places.
  */
 
@@ -14,12 +14,13 @@ const VIEW_PATHS = {
   library: '/projects',
   businesses: '/businesses',
   business: '/businesses',
+  credits: '/credits',
 };
 
 // Screens opened from emailed links; handled by their own components
 const LINK_PATHS = ['/verify-email', '/reset-password'];
 
-const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', ...LINK_PATHS];
+const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', '/credits', ...LINK_PATHS];
 
 function normalizePath(pathname) {
   const p = String(pathname || '/').split('?')[0].split('#')[0];
@@ -44,6 +45,7 @@ function viewForPath(pathname) {
   if (p === '/studio') return 'studio';
   if (p === '/projects') return 'projects';
   if (p === '/businesses') return 'businesses';
+  if (p === '/credits') return 'credits';
   return null;
 }
 
@@ -51,7 +53,7 @@ function viewForPath(pathname) {
 // so /studio opens the hub (where Recent Projects resumes drafts) rather than an empty studio.
 function initialViewForPath(pathname) {
   const v = viewForPath(pathname);
-  return v === 'projects' || v === 'businesses' ? v : 'hub';
+  return v === 'projects' || v === 'businesses' || v === 'credits' ? v : 'hub';
 }
 
 if (typeof module !== 'undefined' && module.exports) {
