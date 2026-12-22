@@ -24,8 +24,7 @@ const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', '/credits', '/l
 
 // The public website (src/site): separate pages anyone can read. The home page is '/', which is the hub once signed in.
 const SITE_PATHS = [
-  '/features', '/how-it-works', '/pricing', '/about', '/contact', '/help', '/terms', '/privacy', '/refunds', '/acceptable-use',
-  '/industries', ...['fashion', 'jewellery', 'food', 'skincare', 'fitness', 'real-estate'].map((s) => `/industries/${s}`),
+  '/product', '/industries', '/pricing', '/about', '/contact', '/terms', '/privacy', '/refunds', '/acceptable-use',
   '/guides', ...['how-to-write-a-video-ad-brief', 'video-ad-sizes-instagram-youtube', 'ai-ad-labels-india', 'festival-ad-calendar-2027'].map((s) => `/guides/${s}`),
 ];
 

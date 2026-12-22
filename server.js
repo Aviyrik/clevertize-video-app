@@ -920,7 +920,7 @@ function extractProductImageFromHtml(html, pageUrl) {
 app.post("/api/research/url", authRequired, async (req, res) => {
   const { url, businessName, businessType, town } = req.body || {};
   if (!url || typeof url !== "string" || !url.trim()) {
-    return res.status(400).json({ error: "Please enter a valid website URL." });
+    return res.status(400).json({ error: "Please paste a valid product link." });
   }
 
   let targetUrl = url.trim();

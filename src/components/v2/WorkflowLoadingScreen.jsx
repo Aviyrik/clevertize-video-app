@@ -789,7 +789,7 @@ export function UrlScannerLoader({ url, compact = true, style = {} }) {
       icon={Sparkles}
       badgeLabel=""
       title="Scanning website…"
-      subtitle={`Extracting brand details and images from ${url || 'your website'}.`}
+      subtitle={`Reading the product details and photo from ${url || 'the page'}.`}
       stages={[
         { title: 'Reading Page Content', desc: 'Extracting headlines and offerings' },
         { title: 'Finding Product Photos', desc: 'Detecting product images and brand cues' },

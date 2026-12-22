@@ -299,7 +299,7 @@ export default function CreationEntryHub({
           </span>
         </button>
 
-        {/* Entry Point 3: Start with a Website URL */}
+        {/* Entry Point 3: Start with a Product Link */}
         <button
           type="button"
           data-testid="hub-card-url"
@@ -322,16 +322,16 @@ export default function CreationEntryHub({
             <Globe size={18} />
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontSize: 15, fontWeight: 600, letterSpacing: '-0.005em' }}>Start with a Website URL</span>
+            <span style={{ display: 'block', fontSize: 15, fontWeight: 600, letterSpacing: '-0.005em' }}>Start with a Product Link</span>
             <span style={{ display: 'block', fontSize: 13, color: 'var(--text-tertiary)', marginTop: 2 }}>
-              Pull brand details and offerings straight from your website.
+              Paste one product page, from Amazon or your own store.
             </span>
             <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
-              Next step: Scan URL → review brief → pick mode.
+              Next step: Paste link → review brief → pick mode.
             </span>
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)', flexShrink: 0 }}>
-            <span className="hub-card-action-label">Scan Website</span>
+            <span className="hub-card-action-label">Paste Link</span>
             <ArrowRight size={15} />
           </span>
         </button>

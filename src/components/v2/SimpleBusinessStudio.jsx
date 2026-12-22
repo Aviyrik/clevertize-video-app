@@ -546,7 +546,7 @@ export default function SimpleBusinessStudio({
                           title="Scan your store or landing page to extract products & offers"
                         >
                           <Globe size={13} aria-hidden="true" />
-                          <span>Scan URL</span>
+                          <span>Product Link</span>
                         </button>
                       )}
                     </div>

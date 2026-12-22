@@ -1616,7 +1616,7 @@ test('V2 Entry Points: CreationEntryHub exposes Brief, Existing Script, and Webs
   const hubSrc = fs.readFileSync(path.join(__dirname, '../src/components/v2/CreationEntryHub.jsx'), 'utf8');
   assert.ok(hubSrc.includes('Start with a Brief'), 'Hub must feature Start with a Brief');
   assert.ok(hubSrc.includes('Start with an Existing Script'), 'Hub must feature Start with an Existing Script');
-  assert.ok(hubSrc.includes('Start with a Website URL'), 'Hub must feature Start with a Website URL');
+  assert.ok(hubSrc.includes('Start with a Product Link'), 'Hub must feature Start with a Product Link');
   assert.ok(hubSrc.includes('18-Point Continuity Gate'), 'Hub must highlight 18-point continuity gate');
   assert.ok(hubSrc.includes('Devanagari script support'), 'Hub must highlight regional script support');
   assert.ok(hubSrc.includes('Every Platform Format'), 'Hub must highlight multi-format output');
@@ -1688,7 +1688,7 @@ test('V2 Script Import Modal: 2-step review modal renders editable World Continu
 test('V2 Entry Point 3 (URL): UrlResearchModal handles URL extraction and pre-populates Stage 02 brief', () => {
   const urlModalSrc = fs.readFileSync(path.join(__dirname, '../src/components/v2/UrlResearchModal.jsx'), 'utf8');
   assert.ok(urlModalSrc.includes('/api/research/url'), 'Must call /api/research/url endpoint');
-  assert.ok(urlModalSrc.includes('Scan Website'), 'Must have scan website button');
+  assert.ok(urlModalSrc.includes('Read Page'), 'Must have a button that reads the page');
   assert.ok(urlModalSrc.includes('Proceed to Studio with Brief'), 'Must have proceed to studio action');
 
   let userContext = { businessName: '', brief: '', websiteUrl: '' };
@@ -1994,7 +1994,7 @@ test('V2 Single Starting Point: CreationEntryHub has exactly 3 creation entry po
   assert.ok(hubSrc.includes('Active Brand'), 'Must render active brand confirmation context');
   assert.ok(hubSrc.includes('Start with a Brief'), 'Must include Start with a Brief');
   assert.ok(hubSrc.includes('Start with an Existing Script'), 'Must include Start with an Existing Script');
-  assert.ok(hubSrc.includes('Start with a Website URL'), 'Must include Start with a Website URL');
+  assert.ok(hubSrc.includes('Start with a Product Link'), 'Must include Start with a Product Link');
   assert.ok(hubSrc.includes('★ Recommended'), 'Brief card must feature prominent Recommended badge');
 });
 

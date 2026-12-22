@@ -6,12 +6,12 @@ import { INDUSTRIES } from './industries.js';
 import { GUIDES } from './guides.jsx';
 import './site.css';
 
-const NAV = [['Features', '/features'], ['How it works', '/how-it-works'], ['Industries', '/industries'], ['Pricing', '/pricing'], ['Guides', '/guides']];
+const NAV = [['Product', '/product'], ['Industries', '/industries'], ['Pricing', '/pricing'], ['Guides', '/guides'], ['Help', '/contact']];
 const FOOTER = [
-  ['Product', [['Features', '/features'], ['How it works', '/how-it-works'], ['Pricing', '/pricing'], ['Start an ad', '/#start'], ['Log in', '/login']]],
-  ['Industries', INDUSTRIES.map((i) => [i.name, `/industries/${i.slug}`])],
-  ['Guides', [...GUIDES.map((g) => [g.title, `/guides/${g.slug}`]), ['Help and questions', '/help']]],
-  ['Company', [['About', '/about'], ['Contact', '/contact'], ['Clevertize', COMPANY.site]]],
+  ['Product', [['How it works', '/product'], ['Director Mode', '/product#director'], ['Pricing', '/pricing'], ['Start an ad', '/#start'], ['Log in', '/login']]],
+  ['Industries', INDUSTRIES.map((i) => [i.name, `/industries#${i.slug}`])],
+  ['Guides', GUIDES.map((g) => [g.title, `/guides/${g.slug}`])],
+  ['Company', [['About', '/about'], ['Help and contact', '/contact'], ['Clevertize', COMPANY.site]]],
   ['Policies', [['Terms of Service', '/terms'], ['Privacy Policy', '/privacy'], ['Refunds and cancellation', '/refunds'], ['Acceptable use', '/acceptable-use']]],
 ];
 const outside = (href) => (href.startsWith('http') ? { target: '_blank', rel: 'noopener' } : {});
@@ -32,7 +32,7 @@ export default function SiteLayout({ path = '/', onLogin, onSignup, children }) 
           <a className="cc-btn cc-btn--secondary" href="/login" onClick={go(onSignup)}>Sign up</a>
           <details className="st-menu">
             <summary aria-label="Menu"><Menu size={20} aria-hidden="true" className="st-open" /><X size={20} aria-hidden="true" className="st-shut" /></summary>
-            <nav aria-label="Main">{links}<a href="/help">Help</a><a href="/contact">Contact</a><a href="/login" onClick={go(onLogin)}>Log in</a></nav>
+            <nav aria-label="Main">{links}<a href="/about">About</a><a href="/login" onClick={go(onLogin)}>Log in</a></nav>
           </details>
         </div>
       </header>

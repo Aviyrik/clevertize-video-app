@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, FileText, Globe, PenLine } from 'lucide-react';
+import { Building2, CalendarDays, Check, FileText, Link as LinkIcon, ImagePlus, PenLine, ShieldCheck } from 'lucide-react';
 import SiteLayout from '../site/SiteLayout.jsx';
 import { COMPANY } from '../site/company.js';
 import { INDUSTRIES } from '../site/industries.js';
-import { GUIDES } from '../site/guides.jsx';
+import Story from './Story.jsx';
+import { Film, MotionButton, useInView, useRotation, useSteps } from '../site/motion.jsx';
 import { cleanWebsiteLink, keepLandingStart, waitingLandingStart } from '../utils/landingStart.js';
 
 const STARTS = [
@@ -18,12 +19,12 @@ const STARTS = [
   },
   {
     kind: 'url',
-    tab: 'My website',
-    Icon: Globe,
-    label: 'Your website link',
-    placeholder: 'yourshop.in',
-    button: 'Start with this website',
-    empty: 'Enter your website address, like yourshop.in.',
+    tab: 'Product link',
+    Icon: LinkIcon,
+    label: 'Link to the product page',
+    placeholder: 'Paste a product link from Amazon or your own store',
+    button: 'Start with this product',
+    empty: 'Paste the link to one product page first.',
   },
   {
     kind: 'script',
@@ -42,42 +43,29 @@ const EXAMPLES = [
   { name: 'Gym', text: 'New Year offer at our gym in Pune. Three months for the price of two. For office workers who keep putting it off.' },
 ];
 
-// One made-up shop, used all the way down the page. The lines are samples written for this page.
-const SAMPLE_SCRIPTS = [
-  {
-    idea: 'The mother who says no',
-    English: '“We are only looking today.” Forty minutes later, she is choosing a second one.',
-    Hindi: '“आज बस देखने आए हैं।” चालीस मिनट बाद, माँ दूसरी साड़ी चुन रही हैं।',
-    Hinglish: '“Aaj bas dekhne aaye hain.” Chaalis minute baad, Maa doosri saree chun rahi hain.',
-  },
-  {
-    idea: 'Eleven days to the wedding',
-    English: 'The hall is booked and the cards are out. The bride still has nothing to wear.',
-    Hindi: 'हॉल बुक है, कार्ड बँट गए हैं। दुल्हन की साड़ी अभी बाकी है।',
-    Hinglish: 'Hall book hai, cards bant gaye hain. Dulhan ki saree abhi baaki hai.',
-  },
-  {
-    idea: 'Ask the shopkeeper',
-    English: '“Which silk will still look new in twenty years?” He does not even look up. “This one.”',
-    Hindi: '“बीस साल बाद भी नई लगे, ऐसी सिल्क कौन सी है?” वे बिना देखे कहते हैं, “यह वाली।”',
-    Hinglish: '“Bees saal baad bhi nayi lage, aisi silk kaunsi hai?” Woh bina dekhe kehte hain, “Yeh wali.”',
-  },
+// "Offer ends Sunday", in the languages an ad can be in
+const TONGUES = [
+  ['English', 'en', 'Offer ends Sunday'], ['Hindi', 'hi', 'ऑफ़र रविवार तक'], ['Hinglish', 'hi-Latn', 'Offer Sunday tak'], ['Marathi', 'mr', 'ऑफर रविवारपर्यंत'],
+  ['Gujarati', 'gu', 'ઓફર રવિવાર સુધી'], ['Bengali', 'bn', 'অফার রবিবার পর্যন্ত'], ['Punjabi', 'pa', 'ਆਫ਼ਰ ਐਤਵਾਰ ਤੱਕ'], ['Tamil', 'ta', 'சலுகை ஞாயிறு வரை'],
+  ['Telugu', 'te', 'ఆఫర్ ఆదివారం వరకు'], ['Kannada', 'kn', 'ಆಫರ್ ಭಾನುವಾರದವರೆಗೆ'], ['Malayalam', 'ml', 'ഓഫർ ഞായറാഴ്ച വരെ'],
 ];
-
-const CONTROLS = [
-  ['Your product, your logo', 'Add a product photo and your logo, and they are used in the video.'],
-  ['Do’s and don’ts', 'List what must be said and what must never be. Every script is written around it.'],
-  ['Festivals and occasions', 'Tell it the ad is for Diwali, a wedding season or a store opening, and the story changes to suit.'],
-  ['Checks before the video', 'The script is checked for mismatched settings, characters and dialogue before any video is made.'],
-  ['More than one business', 'Keep a profile for each brand you run and switch between them.'],
-  ['Saved as you go', 'Drafts, scripts and finished videos stay in your projects, ready to reopen or download.'],
+const CHECKS = ['Dialogue is in the language you chose', 'Every claim comes from your brief', 'No fake testimonials', 'Your must-say points are in a scene', 'Lines sound like people, not brochures', 'The ending answers the opening', 'Settings and characters stay the same', 'The scenes fit the length'];
+const RULES = [['Say', 'Free alterations'], ['Say', 'Till Sunday only'], ['Don’t say', 'Cheapest in Pune'], ['Don’t show', 'Other brands']];
+const OCCASIONS = ['Diwali', 'Wedding season', 'Onam', 'Eid', 'Navratri', 'Monsoon', 'Pongal', 'Store opening', 'Durga Puja', 'New Year', 'Raksha Bandhan', 'Anniversary sale'];
+const SHAPES = [['tall', '9:16', 'Reels, Shorts and Stories'], ['square', '1:1', 'Instagram and Facebook feeds'], ['wide', '16:9', 'YouTube and your website']];
+const FIT = [
+  ['Use CleverCut when', ['The offer is this week, not next quarter', 'You want to compare three ideas before spending', 'You need the same ad in two languages', 'The product photo is all you have', 'You run ads often and the old one is tired']],
+  ['Hire a film crew when', ['Your real shop, chef or founder has to be on screen', 'A known face is part of the deal', 'The film will run on TV or in cinemas', 'You are filming a customer’s true story']],
 ];
 
 const QUESTIONS = [
   ['Do I need to know how to write a script?', 'No. Say what you sell in your own words and you get three finished scripts to pick from. You can change any line before the video is made.'],
   ['Can I use a script I already have?', 'Yes. Paste it in and it is split into scenes for you to review. You approve the scenes, then make the video.'],
+  ['What happens when I paste a product link?', 'CleverCut opens that one page, reads what the product is and what the page says about it, and takes the product photo. It drafts the brief from that, and you correct it before any script is written. It works best with a page for a single product.'],
   ['Which languages can the ad be in?', 'English, Hindi, Hinglish, Marathi, Gujarati, Bengali, Punjabi, Tamil, Telugu, Kannada and Malayalam.'],
   ['How long can the video be?', '15, 20 or 30 seconds, in vertical, square or wide.'],
+  ['Will the people in the ad be real?', 'No. The people and places are made by AI, so nobody has to be cast, paid or filmed. If you need your own staff or shop on screen, a crew is the better choice.'],
+  ['Can I use the ad anywhere?', 'Yes. The scripts and videos made for you are yours to use, including in paid ads on Instagram, Facebook and YouTube.'],
   ['When do I need an account?', 'When you start. It takes a minute, and whatever you typed here is waiting for you inside.'],
 ];
 
@@ -112,7 +100,7 @@ function StartBox({ onStart }) {
     const typed = texts[kind].trim();
     const text = kind === 'url' ? cleanWebsiteLink(typed) : typed;
     if (!text) {
-      setError(kind === 'url' && typed ? 'That doesn’t look like a website address. Try something like yourshop.in.' : start.empty);
+      setError(kind === 'url' && typed ? 'That doesn’t look like a link. Open the product page and copy its address.' : start.empty);
       fieldRef.current?.focus();
       return;
     }
@@ -166,7 +154,7 @@ function StartBox({ onStart }) {
               ))}
             </div>
           ) : (
-            <p className="lp-box-hint">{kind === 'url' ? 'We read your site for products, offers and brand details.' : 'We split it into scenes for you to review.'}</p>
+            <p className="lp-box-hint">{kind === 'url' ? 'We read that page for the product, its details and its photo.' : 'We split it into scenes for you to review.'}</p>
           )}
           <button type="submit" className="cc-btn cc-btn--primary cc-btn--lg lp-go">{start.button}</button>
         </div>
@@ -175,10 +163,128 @@ function StartBox({ onStart }) {
   );
 }
 
-export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = false }) {
-  const [language, setLanguage] = useState('English');
-  const [chosen, setChosen] = useState(0);
+const LINK = 'amazon.in/vitamin-c-face-serum-30ml/dp/…';
+const FOUND = [['Product', 'Vitamin C face serum, 30 ml'], ['What the page says', 'For oily skin. Light, dries in a minute.'], ['Offer', '₹499, free delivery'], ['Photo', 'Taken from the page']];
+const DRAFT = 'A light vitamin C serum for oily skin that dries in a minute. ₹499 with free delivery. For women aged 20 to 30 who shop online.';
 
+function LinkStart() {
+  const ref = useRef(null);
+  const on = useInView(ref, 0.35);
+  const n = useSteps(on, LINK.length + 40, 45);
+  const read = Math.max(0, n - LINK.length);
+  return (
+    <section className="lp-section" id="product-link" ref={ref}>
+      <div className="lk">
+        <div className="lk-text">
+          <h2>Already have a product page? Paste the link.</h2>
+          <p>Copy the address of one product, on Amazon or in your own store. CleverCut reads that page, takes the product photo and drafts the brief. You correct it, and the three scripts are written from there.</p>
+          <a className="cc-btn cc-btn--secondary cc-btn--lg" href="/product#start-with">Other ways to start</a>
+        </div>
+        <div className="lk-demo" aria-hidden="true">
+          <div className="lk-field"><LinkIcon size={16} /><span>{LINK.slice(0, n)}{n < LINK.length && <b className="ui-caret" />}</span></div>
+          <div className="lk-page">
+            <div className={`lk-photo${read > 4 ? ' on' : ''}`}><img src="/photos/skincare.webp" alt="" loading="lazy" /></div>
+            <dl>{FOUND.map(([k, v], i) => <div key={k} className={read > 6 + i * 5 ? 'on' : ''}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          </div>
+          <div className={`lk-brief${read > 30 ? ' on' : ''}`}><span>Draft brief</span><p>{DRAFT}</p></div>
+        </div>
+      </div>
+      <p className="lk-note">A made-up product, to show the steps.</p>
+    </section>
+  );
+}
+
+function Tongues() {
+  const { ref, at, pick } = useRotation(TONGUES.length, 1900);
+  const [name, lang, line] = TONGUES[at];
+  return (
+    <section className="lp-tongues" id="languages" ref={ref}>
+      <div className="lp-head lp-head--mid"><h2>Speaks the way your customers do</h2><p>Scripts are written in the language, not translated into it. Dialogue comes in that language’s own script, ready for the voice.</p></div>
+      <p className="lp-say" lang={lang} key={lang} aria-label={`Offer ends Sunday, in ${name}`}>{line}</p>
+      <div className="lp-langs" role="group" aria-label="Languages">
+        {TONGUES.map(([n], i) => <button key={n} type="button" aria-pressed={i === at} onClick={() => pick(i)}>{n}</button>)}
+      </div>
+    </section>
+  );
+}
+
+function Control() {
+  const ref = useRef(null);
+  const on = useInView(ref, 0.3);
+  const n = useSteps(on, CHECKS.length, 420);
+  return (
+    <section className="lp-section" id="control">
+      <div className="lp-head"><h2>You stay in charge of what gets said</h2><p>An ad with a wrong price or a promise you can’t keep is worse than no ad. These are the parts that keep it true to your business.</p></div>
+      <div className="lp-bento">
+        <article className="bn bn-check" ref={ref}>
+          <div><ShieldCheck size={20} aria-hidden="true" /><h3>Checked on 18 points before it is made</h3><p>Every script is read again before a video is started. If something is off, you are told what and where, and nothing is spent.</p></div>
+          <ul>{CHECKS.map((c, i) => <li key={c} className={i < n ? 'on' : ''}><i><Check size={12} strokeWidth={3} aria-hidden="true" /></i>{c}</li>)}</ul>
+        </article>
+        <article className="bn bn-rules">
+          <h3>Do’s and don’ts it has to follow</h3>
+          <ul>{RULES.map(([k, v]) => <li key={v} className={k === 'Say' ? 'yes' : 'no'}><span>{k}</span>{v}</li>)}</ul>
+          <p>Write the rules once for a video. Every script is written around them.</p>
+        </article>
+        <article className="bn bn-product">
+          <img src="/photos/skincare.webp" alt="" loading="lazy" />
+          <div><ImagePlus size={20} aria-hidden="true" /><h3>Your real product and logo</h3><p>Add a photo of the piece you are selling and your logo. They are used in the video, so the ad shows what is on your shelf.</p></div>
+        </article>
+        <article className="bn bn-days">
+          <div><CalendarDays size={20} aria-hidden="true" /><h3>Knows what day it is</h3><p>Set the occasion and choose how strongly it should show: the whole mood of the ad, or just a mention at the end.</p></div>
+          <div className="bn-roll" aria-hidden="true">{[0, 1].map((k) => <ul key={k}>{OCCASIONS.slice(0, 6).map((o) => <li key={o}>{o}</li>)}</ul>)}</div>
+          <div className="bn-roll bn-roll--back" aria-hidden="true">{[0, 1].map((k) => <ul key={k}>{OCCASIONS.slice(6).map((o) => <li key={o}>{o}</li>)}</ul>)}</div>
+        </article>
+        <article className="bn bn-brands">
+          <Building2 size={20} aria-hidden="true" /><h3>More than one business</h3><p>Keep a profile for each shop, brand or client. Switch, and the next brief starts with the right name, town and category.</p>
+        </article>
+      </div>
+    </section>
+  );
+}
+
+function Shapes() {
+  return (
+    <section className="lp-section" id="formats">
+      <div className="lp-shapes" aria-hidden="true">{SHAPES.map(([id, ratio]) => <div key={id} className={`sh sh--${id}`}><Film name="film-shop" /><span>{ratio}</span></div>)}</div>
+      <div className="lp-shape-text">
+        <h2>Framed for the place it will run</h2>
+        <div>
+          <p>A wide film cropped to a phone loses the face, the price or both. Here the shape comes first, and each scene is planned to fit it.</p>
+          <dl>
+            {SHAPES.map(([id, ratio, use]) => <div key={id}><dt>{ratio}</dt><dd>{use}</dd></div>)}
+            {[['15 seconds', 3, 'One idea, one offer'], ['20 seconds', 4, 'Room for a small turn'], ['30 seconds', 6, 'A short story']].map(([l, n, use]) => <div key={l}><dt>{l}</dt><dd>{use}<span className="lp-beats">{Array.from({ length: n }, (_, i) => <i key={i} />)}</span></dd></div>)}
+          </dl>
+          <p><a href="/guides/video-ad-sizes-instagram-youtube">Which size should I use?</a></p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Trades() {
+  const { ref, at, moving, pick } = useRotation(INDUSTRIES.length, 6000);
+  const i = INDUSTRIES[at];
+  return (
+    <section className="lp-section" id="industries" ref={ref}>
+      <div className="lp-head"><h2>A jeweller doesn’t sell like a gym</h2><p>People buy a necklace, a flat and a box of sweets for different reasons. Here is a sample brief for each, and the first idea it could turn into.</p></div>
+      <div className="tr">
+        <div className="tr-list" role="group" aria-label="Kind of business">
+          {INDUSTRIES.map((x, k) => <button key={x.slug} type="button" aria-pressed={k === at} className={moving && k === at ? 'moving' : ''} onClick={() => pick(k)}>{x.name}</button>)}
+        </div>
+        <div className="tr-stage">
+          {INDUSTRIES.map((x, k) => <img key={x.slug} src={`/photos/${x.photo}.webp`} alt="" loading="lazy" className={k === at ? 'on' : ''} />)}
+          <div className="tr-card" key={i.slug}>
+            <span>Sample brief</span><p>{i.brief}</p>
+            <span>{i.ideas[0][0]}</span><p className="tr-idea">{i.ideas[0][1]}</p>
+            <a href={`/industries#${i.slug}`}>More ideas for {i.name.toLowerCase()}</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = false }) {
   // "Start an ad" on another page links to /#start: put the cursor in the box when it brings someone here
   useEffect(() => {
     if (window.location.hash === '#start') document.getElementById('lp-start-field')?.focus({ preventScroll: true });
@@ -192,114 +298,65 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
   return (
     <SiteLayout path="/" onLogin={onLogin} onSignup={onSignup}>
       <section className="lp-hero" id="start">
-        <img className="lp-street" src="/photos/fashion.webp" srcSet="/photos/fashion-640.webp 640w, /photos/fashion.webp 1527w" sizes="100vw" alt="" fetchPriority="high" />
+        <Film name="film" className="lp-film" eager />
         <div className="lp-hero-in">
-          <h1><span>Tell us what you sell.</span> <span>Get a video ad.</span></h1>
-          <p className="lp-lede">Start with a few lines, your website, or a script you already have. CleverCut writes the ad, checks it, and makes the video.</p>
-          <StartBox onStart={onStart} />
-          <p className="lp-note" id="lp-start-note">
-            {hasInvite ? 'Your invite code is saved. Sign up and it is added to your account.' : 'You sign up on the next step. What you typed comes with you.'}
-          </p>
+          <div className="lp-hero-text">
+            <h1><span>Tell us what you sell.</span> <span>Get a video ad.</span></h1>
+            <p className="lp-lede">CleverCut writes three ads for your shop or brand, checks the one you pick, and makes the video. In English, Hindi and nine more Indian languages.</p>
+          </div>
+          <div>
+            <StartBox onStart={onStart} />
+            <p className="lp-note" id="lp-start-note">
+              {hasInvite ? 'Your invite code is saved. Sign up and it is added to your account.' : 'You sign up on the next step. What you typed comes with you.'}
+            </p>
+          </div>
         </div>
+        <div className="lp-hero-foot"><span>Film made with AI</span><MotionButton /></div>
       </section>
 
       <section className="lp-from">
-        <p>CleverCut is made by <a href="/about">Clevertize</a>, an advertising agency in Bengaluru and Mumbai whose clients include {COMPANY.agencyClients.slice(0, 4).join(', ')} and more.</p>
+        <p>From Clevertize, the agency that has worked with</p>
+        <ul>{COMPANY.agencyClients.map((c) => <li key={c}>{c}</li>)}</ul>
+        <p><a href="/about">About us</a></p>
       </section>
 
-      <section className="lp-section" id="scripts">
-        <div className="lp-head">
-          <h2>One brief in. Three ads to choose from.</h2>
-          <p>Each script takes a different idea and opens a different way. Here is what a saree shop in Jaipur might see.</p>
+      <section className="lp-section" id="how">
+        <div className="lp-head lp-head--mid"><h2>From a few lines to a finished ad</h2><p>Four steps, and you decide at each one. This is how it goes for a clothing store in Pune.</p></div>
+        <Story />
+      </section>
+
+      <LinkStart />
+      <Tongues />
+      <Control />
+      <Shapes />
+      <Trades />
+
+      <section className="lp-section" id="fit">
+        <div className="lp-head"><h2>When it’s the right tool, and when it isn’t</h2><p>We run an advertising agency too, so we know what a crew is for.</p></div>
+        <div className="lp-fit">{FIT.map(([title, items]) => <div key={title}><h3>{title}</h3><ul>{items.map((t) => <li key={t}>{t}</li>)}</ul></div>)}</div>
+      </section>
+
+      <section className="lp-section" id="price">
+        <div className="lp-price">
+          <div><h2>Pay per video, not per month</h2><p>Start free during early access. After that, buy credits when you need them. There is no subscription to cancel.</p><a className="cc-btn cc-btn--secondary cc-btn--lg" href="/pricing">See pricing</a></div>
+          <dl>
+            <div><dt>1 credit</dt><dd>One video of up to 30 seconds, in any shape and language</dd></div>
+            <div><dt>0 credits</dt><dd>Writing scripts, changing them, and asking for new ones</dd></div>
+            <div><dt>Returned</dt><dd>If a video fails, its credit goes back to your balance by itself</dd></div>
+          </dl>
         </div>
-        <div className="lp-desk">
-          <div className="lp-brief">
-            <span className="lp-small">Sample brief</span>
-            <p>{EXAMPLES[0].text}</p>
-            <div className="lp-lang" role="group" aria-label="Show the sample scripts in">
-              {['English', 'Hindi', 'Hinglish'].map((l) => (
-                <button key={l} type="button" aria-pressed={language === l} onClick={() => setLanguage(l)}>{l === 'Hindi' ? 'हिन्दी' : l}</button>
-              ))}
-            </div>
-            <p className="lp-small">Ads can also be in Marathi, Gujarati, Bengali, Punjabi, Tamil, Telugu, Kannada and Malayalam.</p>
-          </div>
-          <div className="lp-scripts" role="group" aria-label="Sample scripts">
-            {SAMPLE_SCRIPTS.map((s, i) => (
-              <button key={s.idea} type="button" className="lp-script" aria-pressed={chosen === i} onClick={() => setChosen(i)}>
-                <span className="lp-script-head"><span>{s.idea}</span><span className="lp-pick" aria-hidden="true">{chosen === i && <Check size={14} strokeWidth={2.6} />}</span></span>
-                <span className="lp-line" lang={language === 'Hindi' ? 'hi' : language === 'Hinglish' ? 'hi-Latn' : 'en'}>{s[language]}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="lp-section" id="control">
-        <div className="lp-head">
-          <h2>You approve the script before any video is made</h2>
-          <p>Simple Studio takes three steps. Director Mode lets you choose the idea, the opening and the scenes. <a href="/how-it-works">See how it works</a></p>
-        </div>
-        <picture className="lp-studio">
-          <source media="(max-width: 600px)" srcSet="/landing-studio-phone.webp" width="980" height="729" />
-          <img src="/landing-studio.webp" width="2040" height="1090" loading="lazy" alt="The CleverCut studio with the saree shop brief typed in, and choices for language, length and shape below it." />
-        </picture>
-        <dl className="lp-controls">
-          {CONTROLS.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}
-        </dl>
-        <p className="st-after"><a href="/features">See all features</a></p>
-      </section>
-
-      <section className="lp-section" id="industries">
-        <div className="lp-head"><h2>Built around how Indian businesses sell</h2><p>Every business has its own reasons to buy. Pick yours for a sample brief and three script ideas.</p></div>
-        <ul className="st-tiles">
-          {INDUSTRIES.map((i) => (
-            <li key={i.slug}><a href={`/industries/${i.slug}`}><img className="st-photo" src={`/photos/${i.photo}-640.webp`} alt="" loading="lazy" /><span>{i.name}</span></a></li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="lp-section" id="formats">
-        <div className="lp-formats">
-          <div className="lp-head">
-            <h2>Made for where it will run</h2>
-            <p>Choose the shape and the length before you make the video, and the scenes are planned to fit. <a href="/guides/video-ad-sizes-instagram-youtube">Which size should I use?</a></p>
-            <dl className="lp-specs">
-              <div><dt>Length</dt><dd>15, 20 or 30 seconds</dd></div>
-              <div><dt>Shape</dt><dd>Vertical, square or wide</dd></div>
-            </dl>
-          </div>
-          <div className="lp-frames" aria-hidden="true">
-            <figure className="lp-frame lp-frame--tall"><i /><figcaption>9:16 for Reels</figcaption></figure>
-            <div>
-              <figure className="lp-frame lp-frame--wide"><i /><figcaption>16:9 for YouTube</figcaption></figure>
-              <figure className="lp-frame lp-frame--square"><i /><figcaption>1:1 for feeds</figcaption></figure>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="lp-section st-money">
-        <div className="lp-head"><h2>Pay for videos, not for a subscription</h2></div>
-        <div><p>One credit makes one video of up to 30 seconds. Writing scripts doesn’t use credits, and a failed video gives the credit back. Early access starts free.</p><p><a href="/pricing">See pricing</a></p></div>
-      </section>
-
-      <section className="lp-section">
-        <div className="lp-head"><h2>Guides to making better ads</h2></div>
-        <ul className="st-guides">{GUIDES.slice(0, 4).map((g) => <li key={g.slug}><a href={`/guides/${g.slug}`}><h3>{g.title}</h3><p>{g.summary}</p></a></li>)}</ul>
       </section>
 
       <section className="lp-section lp-questions" id="questions">
-        <div className="lp-head"><h2>Before you start</h2><p><a href="/help">All questions</a></p></div>
+        <div className="lp-head"><h2>Before you start</h2><p><a href="/contact">All questions</a></p></div>
         <div>
           {QUESTIONS.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
         </div>
       </section>
 
-      <section className="lp-section">
-        <div className="st-closing">
-          <div><h2>What are you selling this week?</h2><p>Write a few lines, see three scripts, and decide from there.</p></div>
-          <button type="button" className="cc-btn cc-btn--primary cc-btn--lg" onClick={backToBox}>Start an ad</button>
-        </div>
+      <section className="lp-end">
+        <Film name="film-cafe" />
+        <div><h2>What are you selling this week?</h2><p>Write a few lines and see three ads for it.</p><button type="button" className="cc-btn cc-btn--primary cc-btn--lg" onClick={backToBox}>Start an ad</button></div>
       </section>
     </SiteLayout>
   );

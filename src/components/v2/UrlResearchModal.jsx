@@ -71,7 +71,7 @@ export default function UrlResearchModal({
 
   const handleAnalyzeUrl = async () => {
     if (!urlInput.trim()) {
-      setErrorMsg('Please enter a website URL to scan.');
+      setErrorMsg('Please paste a product link first.');
       return;
     }
 
@@ -193,10 +193,10 @@ export default function UrlResearchModal({
             </div>
             <div>
               <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}>
-                Start with a Website URL
+                Start with a Product Link
               </h3>
               <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)' }}>
-                Extract brand details and a draft brief from your website.
+                We read that one page, take the product photo and draft the brief.
               </p>
             </div>
           </div>
@@ -222,7 +222,7 @@ export default function UrlResearchModal({
           {/* URL Input */}
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
-              Website or Store URL
+              Link to one product page
             </label>
             <div className="url-scan-row" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <input
@@ -234,7 +234,7 @@ export default function UrlResearchModal({
                   // a scan belongs to the address it read: a new address needs its own scan
                   if (scanResult) setScanResult(null);
                 }}
-                placeholder="e.g. https://mybusiness.com or myshop.in"
+                placeholder="e.g. https://www.amazon.in/dp/… or yourstore.in/products/…"
                 style={{
                   flex: '1 1 220px',
                   minWidth: 0,
@@ -279,7 +279,7 @@ export default function UrlResearchModal({
                 ) : (
                   <>
                     <Globe size={14} />
-                    <span>Scan Website</span>
+                    <span>Read Page</span>
                   </>
                 )}
               </button>

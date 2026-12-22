@@ -509,7 +509,7 @@ test('9. P1 UX Improvements: Draft Autosave Status, Long AI Recovery, Unadded Gu
   // 4. Creation Hub scanability keeps all 3 routes & clarifying hierarchy
   const hubSrc = fs.readFileSync(path.join(__dirname, '../src/components/v2/CreationEntryHub.jsx'), 'utf8');
   assert.ok(hubSrc.includes('data-testid="hub-card-brief"') && hubSrc.includes('data-testid="hub-card-script"') && hubSrc.includes('data-testid="hub-card-url"'));
-  assert.ok(hubSrc.includes('Start with a Brief') && hubSrc.includes('Start with an Existing Script') && hubSrc.includes('Start with a Website URL'));
+  assert.ok(hubSrc.includes('Start with a Brief') && hubSrc.includes('Start with an Existing Script') && hubSrc.includes('Start with a Product Link'));
   assert.ok(hubSrc.includes('Next step:') && hubSrc.includes('<button') && hubSrc.includes('Recommended') && hubSrc.includes('minmax(min(260px, 100%), 1fr)'));
 });
 

@@ -12,7 +12,7 @@ export const TERMS = {
   title: 'CleverCut Terms of Service',
   intro: `These terms cover your use of CleverCut, a service of ${COMPANY.legalName} (“we”, “us”). By creating an account you agree to them.`,
   sections: [
-    { h: 'What CleverCut does', p: ['CleverCut turns a brief, a website or a script into ad scripts and short videos using AI. Results vary with what you ask for. AI can make mistakes, so check every script and video before you publish it, including prices, offers, names and claims.'] },
+    { h: 'What CleverCut does', p: ['CleverCut turns a brief, a product link or a script into ad scripts and short videos using AI. Results vary with what you ask for. AI can make mistakes, so check every script and video before you publish it, including prices, offers, names and claims.'] },
     { h: 'Your account', p: ['You need a valid email address. Keep your password private and tell us if someone else has used your account. If you use CleverCut for a business, you confirm you are allowed to act for it. You must be 18 or older.'] },
     { h: 'What you own', p: ['You own what you put in: your brief, logo, photos and scripts. As between you and us, you also own the scripts and videos made for your account, and you can use them commercially, including in paid ads. This is subject to the terms of the AI services used to make them.', 'Other people may get similar results from similar briefs. We keep all rights in CleverCut itself: its software, design and name.'] },
     { h: 'What you give us permission to do', p: ['We may store and process what you add, and pass it to the services that run CleverCut, only to provide the service to you, keep it secure and fix problems.'] },
@@ -39,7 +39,7 @@ export const PRIVACY = {
     ] },
     { h: 'What we use it for', list: ['To write your scripts and make your videos.', 'To sign you in, save your work and count your credits.', 'To send account emails such as verification and password reset.', 'To answer you, fix problems and stop misuse.'], after: ['We don’t sell your personal data and we don’t show ads from other companies in CleverCut.'] },
     { h: 'Who processes it for us', p: ['Some companies handle data so that CleverCut can work. They get only what their job needs:'], list: [
-      'Anthropic: writes scripts and reads briefs, product photos and, when you ask, your website.',
+      'Anthropic: writes scripts and reads briefs, product photos and, when you paste a product link, the text of that page.',
       'Our video generation provider: receives the script, product photo and logo to make the video.',
       'Cloudflare: stores finished videos.',
       'Supabase: hosts the database.',

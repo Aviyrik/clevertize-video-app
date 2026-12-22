@@ -954,7 +954,7 @@ export function Screen02Brief({
                 title="Scan your store or landing page to extract products & offers"
               >
                 <Globe size={14} />
-                <span>Scan URL</span>
+                <span>Product Link</span>
               </button>
             )}
           </div>

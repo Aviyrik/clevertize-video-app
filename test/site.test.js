@@ -36,7 +36,7 @@ test('website: the admin page is never mentioned', () => {
 test('website: photos and pictures used on the pages are in the project', () => {
   const names = [...read('src/site/industries.js').matchAll(/photo: '([^']+)'/g)].map((m) => m[1]);
   assert.equal(names.length, 6);
-  for (const n of names) for (const f of [`${n}.webp`, `${n}-640.webp`]) assert.ok(fs.existsSync(path.join(root, 'public/photos', f)), f);
+  for (const n of names) for (const f of [`${n}.webp`]) assert.ok(fs.existsSync(path.join(root, 'public/photos', f)), f);
 });
 
 test('server: website pages answer 200 and may be listed; app screens may not', async () => {
@@ -45,7 +45,7 @@ test('server: website pages answer 200 and may be listed; app screens may not', 
   try {
     const at = (p) => fetch(`http://127.0.0.1:${server.address().port}${p}`);
     if (!fs.existsSync(path.join(root, 'dist/index.html'))) return; // nothing to serve until the first build
-    for (const p of ['/', '/pricing', '/industries/food']) {
+    for (const p of ['/', '/pricing', '/industries']) {
       const res = await at(p);
       assert.equal(res.status, 200, p);
       assert.equal(res.headers.get('x-robots-tag'), null, p);

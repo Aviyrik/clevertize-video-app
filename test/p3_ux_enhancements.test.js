@@ -194,7 +194,7 @@ test('Canonical Simple Studio Brief: Direct entry & Director switch share one St
   assert.ok(simpleSrc.includes("{ num: '01', stepNum: 1, label: 'Your Offer' }"));
   assert.ok(simpleSrc.includes("{ num: '02', stepNum: 2, label: 'Choose Script' }"));
   assert.ok(simpleSrc.includes("{ num: '03', stepNum: 3, label: 'Produce Video' }"));
-  assert.ok(simpleSrc.includes('<span>Paste Script</span>') && simpleSrc.includes('<span>Scan URL</span>'));
+  assert.ok(simpleSrc.includes('<span>Paste Script</span>') && simpleSrc.includes('<span>Product Link</span>'));
   assert.ok(simpleSrc.includes('Language') && simpleSrc.includes('Creative Style'));
   assert.ok(simpleSrc.includes('simple-language-select') && simpleSrc.includes('simple-duration-segmented'));
   assert.ok(simpleSrc.includes('simple-dimension-group') && simpleSrc.includes('simple-style-group'));
