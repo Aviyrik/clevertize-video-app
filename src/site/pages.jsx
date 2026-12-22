@@ -4,19 +4,18 @@ import { COMPANY, SITE_URL } from './company.js';
 import { TERMS, PRIVACY, REFUNDS, ACCEPTABLE_USE, LEGAL_UPDATED } from './legal.js';
 import { INDUSTRIES } from './industries.js';
 import { GUIDES } from './guides.jsx';
-import Reel from './Reel.jsx';
-import { Closing, GuideCards, IndustryTiles } from './blocks.jsx';
 import { CREDIT_PACKS } from '../data/creditPacks.js';
 import { keepLandingStart } from '../utils/landingStart.js';
 
 const LANGUAGES = 'English, Hindi, Hinglish, Marathi, Gujarati, Bengali, Punjabi, Tamil, Telugu, Kannada and Malayalam';
 const dateText = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-const Head = ({ title, lead, children, tone, side }) => (
-  <header className={`st-head${side ? ' st-head--split' : ''}`} data-tone={tone} data-page-top="">
-    <div><h1>{title}</h1>{lead && <p className="st-lead">{lead}</p>}{children}</div>
-    {side}
-  </header>
+const Photo = ({ name, alt, eager }) => (
+  <img className="st-photo" src={`/photos/${name}.webp`} srcSet={`/photos/${name}-640.webp 640w, /photos/${name}.webp 1300w`} sizes="(max-width: 960px) 100vw, 50vw" alt={alt} loading={eager ? 'eager' : 'lazy'} />
+);
+const Head = ({ title, lead, children }) => <header className="st-head"><h1>{title}</h1>{lead && <p className="st-lead">{lead}</p>}{children}</header>;
+const Closing = ({ title = 'Start with one product and one offer', text = 'Write a few lines, see three scripts, and decide from there.' }) => (
+  <section className="st-closing"><div><h2>{title}</h2><p>{text}</p></div><a className="cc-btn cc-btn--primary cc-btn--lg" href="/#start">Start an ad</a></section>
 );
 const Shot = () => (
   <picture className="lp-studio">
@@ -53,7 +52,7 @@ function Features() {
   ];
   return (
     <>
-      <Head tone="fashion" title="Everything you need to get from an offer to an ad" lead="CleverCut writes the script, checks it with you and makes the video. Here is what it does at each step." />
+      <Head title="Everything you need to get from an offer to an ad" lead="CleverCut writes the script, checks it with you and makes the video. Here is what it does at each step." />
       <Shot />
       {groups.map(([name, items]) => (
         <section key={name} className="st-group"><h2>{name}</h2><dl>{items.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl></section>
@@ -73,7 +72,7 @@ function HowItWorks() {
   ];
   return (
     <>
-      <Head tone="real-estate" title="How CleverCut makes an ad" lead="Five steps. You decide at every one of them, and you see the script before a video is made." />
+      <Head title="How CleverCut makes an ad" lead="Five steps. You decide at every one of them, and you see the script before a video is made." />
       <ol className="st-steps">{steps.map(([t, d]) => <li key={t}><h2>{t}</h2><p>{d}</p></li>)}</ol>
       <section className="st-group">
         <h2>Two ways to work</h2>
@@ -99,7 +98,7 @@ function Pricing() {
   const onSale = CREDIT_PACKS.some((p) => p.price);
   return (
     <>
-      <Head tone="food" title="Pay for videos, not for a subscription" lead="One credit makes one video of up to 30 seconds. Writing and changing scripts doesn’t use credits." />
+      <Head title="Pay for videos, not for a subscription" lead="One credit makes one video of up to 30 seconds. Writing and changing scripts doesn’t use credits." />
       <section className="st-plans" aria-label="Plans">
         <article className="st-plan st-plan--free">
           <h2>Early access</h2>
@@ -138,8 +137,10 @@ function Pricing() {
 function Industries() {
   return (
     <>
-      <Head tone="fitness" title="Video ads for the business you run" lead="What works for a jeweller doesn’t work for a gym. Each page has a sample brief, three script ideas and what to include." />
-      <IndustryTiles />
+      <Head title="Video ads for the business you run" lead="What works for a jeweller doesn’t work for a gym. Each page has a sample brief, three script ideas and what to include." />
+      <ul className="st-tiles">
+        {INDUSTRIES.map((i) => <li key={i.slug}><a href={`/industries/${i.slug}`}><Photo name={i.photo} alt="" /><span>{i.name}</span></a></li>)}
+      </ul>
       <p className="st-after">Sell something else? CleverCut isn’t limited to these. <a href="/#start">Write a brief</a> and see what comes back.</p>
     </>
   );
@@ -149,7 +150,10 @@ function Industry({ industry: i }) {
   const start = () => keepLandingStart('brief', i.brief);
   return (
     <>
-      <Head tone={i.photo} title={i.title} lead={i.lead} side={<Reel ad={i.photo} alt={i.alt} eager />}><a className="cc-btn cc-btn--primary cc-btn--lg" href="/#start">Start an ad</a></Head>
+      <div className="st-split">
+        <Head title={i.title} lead={i.lead}><a className="cc-btn cc-btn--primary cc-btn--lg" href="/#start">Start an ad</a></Head>
+        <Photo name={i.photo} alt={i.alt} eager />
+      </div>
       <section className="st-sample">
         <div>
           <h2>A sample brief</h2>
@@ -174,8 +178,8 @@ function Industry({ industry: i }) {
 function GuidesList() {
   return (
     <>
-      <Head tone="skincare" title="Guides to making better ads" lead="Short, practical and checked. Useful whether or not you use CleverCut." />
-      <GuideCards />
+      <Head title="Guides to making better ads" lead="Short, practical and checked. Useful whether or not you use CleverCut." />
+      <ul className="st-guides">{GUIDES.map((g) => <li key={g.slug}><a href={`/guides/${g.slug}`}><h2>{g.title}</h2><p>{g.summary}</p></a></li>)}</ul>
     </>
   );
 }
@@ -183,7 +187,7 @@ function GuidesList() {
 function Guide({ guide: g }) {
   return (
     <article className="st-article">
-      <header data-tone={g.photo} data-page-top=""><p className="st-crumb"><a href="/guides">Guides</a></p><h1>{g.title}</h1><p className="st-note">By the CleverCut team. Updated {dateText(g.date)}.</p></header>
+      <header><p className="st-crumb"><a href="/guides">Guides</a></p><h1>{g.title}</h1><p className="st-note">By the CleverCut team. Updated {dateText(g.date)}.</p></header>
       <g.Body />
       {g.sources && <section><h2>Sources</h2><ul>{g.sources.map(([t, u]) => <li key={u}><a href={u} target="_blank" rel="noopener">{t}</a></li>)}</ul></section>}
       <nav className="st-more" aria-label="More guides"><h2>More guides</h2><ul>{GUIDES.filter((x) => x !== g).map((x) => <li key={x.slug}><a href={`/guides/${x.slug}`}>{x.title}</a></li>)}</ul></nav>
@@ -195,7 +199,10 @@ function Guide({ guide: g }) {
 function About() {
   return (
     <>
-      <Head tone="jewellery" title="Made by people who make ads" lead="CleverCut comes from Clevertize, an advertising agency in Bengaluru and Mumbai. We build it for businesses that need good ads more often than they can hire an agency." side={<img className="st-photo" src="/photos/jewellery.webp" alt="Bangles and gold jewellery on the shelves of a small Indian shop" />} />
+      <div className="st-split">
+        <Head title="Made by people who make ads" lead="CleverCut comes from Clevertize, an advertising agency in Bengaluru and Mumbai. We build it for businesses that need good ads more often than they can hire an agency." />
+        <Photo name="jewellery" alt="Bangles and gold jewellery on the shelves of a small Indian shop" eager />
+      </div>
       <div className="st-prose">
         <h2>Why we made it</h2>
         <p>A shop with a sale this Sunday can’t wait three weeks for a film. It also can’t afford one that says nothing. Most tools solve the first problem and forget the second: they make a video quickly, but nobody has thought about what it should say.</p>
@@ -209,7 +216,7 @@ function About() {
           <li>A person should approve every ad. In CleverCut that person is you.</li>
         </ul>
         <h2>About the pictures on this site</h2>
-        <p>The studio pictures are real screens from CleverCut. The shop photos are real places photographed by contributors to <a href="https://unsplash.com/license" target="_blank" rel="noopener">Unsplash</a>. They are not our customers. The sample ads that play on the site were put together from those photos to show the idea; they were not made with CleverCut. Sample briefs and scripts were written for these pages.</p>
+        <p>The studio pictures are real screens from CleverCut. The shop photos are real places photographed by contributors to <a href="https://unsplash.com/license" target="_blank" rel="noopener">Unsplash</a>. They are not our customers. Sample briefs and scripts were written for these pages.</p>
       </div>
       <Closing />
     </>
@@ -219,7 +226,7 @@ function About() {
 function Contact() {
   return (
     <>
-      <Head tone="real-estate" title="Contact us" lead="Tell us what you are trying to do and we will point you the right way." />
+      <Head title="Contact us" lead="Tell us what you are trying to do and we will point you the right way." />
       <div className="st-contact">
         <section><h2>Help with your account</h2><p>Write from the email address you signed up with. If a video went wrong, add its project name.</p><p><a href={`mailto:${COMPANY.email}?subject=Help%20with%20CleverCut`}>{COMPANY.email}</a></p><p>Already logged in? The Feedback button in the app reaches us too.</p></section>
         <section><h2>Agencies and larger teams</h2><p>For several brands, more videos or an invoice, call or write.</p><p><a href={`tel:${COMPANY.phoneLink}`}>{COMPANY.phone}</a></p></section>
@@ -258,7 +265,7 @@ export const HELP = [
 function Help() {
   return (
     <>
-      <Head tone="fitness" title="Help and questions" lead="Can’t find it here? Write to us and a person will answer."><a className="cc-btn cc-btn--secondary" href="/contact">Contact us</a></Head>
+      <Head title="Help and questions" lead="Can’t find it here? Write to us and a person will answer."><a className="cc-btn cc-btn--secondary" href="/contact">Contact us</a></Head>
       {HELP.map(([group, items]) => (
         <section key={group} className="lp-questions st-help"><h2>{group}</h2><div>{items.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></section>
       ))}
@@ -278,21 +285,19 @@ export function LegalText({ doc, level = 2 }) {
   ));
 }
 const Legal = ({ doc }) => (
-  <article className="st-article st-legal"><header data-tone="skincare" data-page-top=""><h1>{doc.title}</h1><p className="st-note">Last updated {LEGAL_UPDATED}</p><p>{doc.intro}</p></header><LegalText doc={doc} /></article>
+  <article className="st-article st-legal"><header><h1>{doc.title}</h1><p className="st-note">Last updated {LEGAL_UPDATED}</p><p>{doc.intro}</p></header><LegalText doc={doc} /></article>
 );
 
-const page = (path, title, description, render, extra = {}) => ({ path, title, description, render, tone: TONES[path] || 'skincare', ...extra });
-/** The colour at the top of each page; the header takes it too. */
-const TONES = { '/features': 'fashion', '/how-it-works': 'real-estate', '/pricing': 'food', '/industries': 'fitness', '/guides': 'skincare', '/about': 'jewellery', '/contact': 'real-estate', '/help': 'fitness' };
+const page = (path, title, description, render, extra = {}) => ({ path, title, description, render, ...extra });
 /** Every public page except the home page: address, search title and description, and what it shows. */
 export const PAGES = [
   page('/features', 'Features: AI scripts and video ads in 11 Indian languages', 'Start from a brief, website or script. Get three ad scripts, checks before the video, your product and logo, and every shape for Reels and YouTube.', () => <Features />),
   page('/how-it-works', 'How it works: from a brief to a video ad in five steps', 'How CleverCut turns a few lines about your offer into a video ad, what you approve on the way, and what it can’t do.', () => <HowItWorks />),
   page('/pricing', 'Pricing: pay per video, no subscription', 'One credit makes one video ad of up to 30 seconds. Start free during early access. No monthly fee, and failed videos return the credit.', () => <Pricing />),
   page('/industries', 'Video ads by industry', 'Sample briefs and script ideas for fashion, jewellery, food, skincare, fitness and real estate businesses in India.', () => <Industries />),
-  ...INDUSTRIES.map((i) => page(`/industries/${i.slug}`, i.title, i.description, () => <Industry industry={i} />, { tone: i.photo, crumbs: [['Industries', '/industries'], [i.name]], image: `/photos/${i.photo}.webp` })),
+  ...INDUSTRIES.map((i) => page(`/industries/${i.slug}`, i.title, i.description, () => <Industry industry={i} />, { crumbs: [['Industries', '/industries'], [i.name]], image: `/photos/${i.photo}.webp` })),
   page('/guides', 'Guides to making better video ads', 'Practical guides on briefs, video sizes, AI labels in India and the 2027 festival calendar.', () => <GuidesList />),
-  ...GUIDES.map((g) => page(`/guides/${g.slug}`, g.title, g.description, () => <Guide guide={g} />, { tone: g.photo, crumbs: [['Guides', '/guides'], [g.title]], article: g.date, image: `/photos/${g.photo}.webp` })),
+  ...GUIDES.map((g) => page(`/guides/${g.slug}`, g.title, g.description, () => <Guide guide={g} />, { crumbs: [['Guides', '/guides'], [g.title]], article: g.date, image: `/photos/${g.photo}.webp` })),
   page('/about', 'About CleverCut', 'CleverCut is made by Clevertize, an advertising agency in Bengaluru and Mumbai. Why we built it and how we think about AI in ads.', () => <About />),
   page('/contact', 'Contact CleverCut', 'Email, phone and office addresses for CleverCut support, agencies and privacy questions.', () => <Contact />),
   page('/help', 'Help and questions', 'Answers about starting an ad, languages, video length, credits, ownership and deleting your account.', () => <Help />),

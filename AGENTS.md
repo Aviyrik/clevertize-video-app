@@ -28,6 +28,5 @@ Legacy names (`--bg-*`, `--text-*`, `--border-*`, `--accent-*`, `--success`…) 
 ### Rules
 - Purple, indigo, violet and the old Director gold are retired. Do not reintroduce them.
 - Don't add per-section rainbow colors or emoji icons. Use Lucide icons in `--cc-text-2` / `--cc-text-3`.
-- The public website (`src/site`, `src/landing`) is the exception to the two rules above on colour: it is white, with one strong colour per kind of shop. Set `data-tone` (`food`, `fashion`, `jewellery`, `fitness`, `skincare`, `real-estate`) and text, lines and buttons follow. The colours are the `--site-*` tokens in `src/index.css`. Use `.cc-dark` for a dark panel inside it. The app itself never uses these.
 - Shadows only on floating layers (menus, toasts, modals).
 - Visual changes must not alter handlers, props, state or copy that tests pin. Run `npm test` and `npm run build` before handing work back.

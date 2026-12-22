@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Menu, X } from 'lucide-react';
 import BrandMark from '../components/v2/BrandMark.jsx';
 import { COMPANY } from './company.js';
@@ -17,23 +17,14 @@ const FOOTER = [
 const outside = (href) => (href.startsWith('http') ? { target: '_blank', rel: 'noopener' } : {});
 
 /** Header, footer and page frame for every public page. Links are plain links: each page is its own address. */
-export default function SiteLayout({ path = '/', tone, onLogin, onSignup, children }) {
-  // The header takes the colour of the top of the page, and turns white once that has scrolled away
-  const [atTop, setAtTop] = useState(true);
-  useEffect(() => {
-    const check = () => { const top = document.querySelector('[data-page-top]'); setAtTop(Boolean(top) && top.getBoundingClientRect().bottom > 64); };
-    check();
-    window.addEventListener('scroll', check, { passive: true });
-    window.addEventListener('resize', check);
-    return () => { window.removeEventListener('scroll', check); window.removeEventListener('resize', check); };
-  }, []);
+export default function SiteLayout({ path = '/', onLogin, onSignup, children }) {
   const go = (fn) => (fn ? (e) => { if (!(e.metaKey || e.ctrlKey || e.shiftKey)) { e.preventDefault(); fn(); } } : undefined);
   const here = (href) => (path === href || path.startsWith(`${href}/`) ? 'page' : undefined);
   const links = NAV.map(([name, href]) => <a key={href} href={href} aria-current={here(href)}>{name}</a>);
   return (
     <div className="lp">
       <a className="st-skip" href="#main">Skip to content</a>
-      <header className="lp-top" data-tone={atTop ? tone : undefined}>
+      <header className="lp-top">
         <a className="lp-brand" href="/" aria-label="CleverCut home"><BrandMark size={32} title="" /><span>CleverCut</span></a>
         <nav className="lp-nav" aria-label="Main">{links}</nav>
         <div className="lp-account">
@@ -46,7 +37,7 @@ export default function SiteLayout({ path = '/', tone, onLogin, onSignup, childr
         </div>
       </header>
       <main id="main" tabIndex={-1}>{children}</main>
-      <footer className="st-foot cc-dark">
+      <footer className="st-foot">
         <div className="st-foot-cols">
           <div className="st-foot-brand">
             <span className="lp-brand"><BrandMark size={32} title="" /><span>CleverCut</span></span>

@@ -5,7 +5,7 @@
    - Legacy tokens (--bg-*, --text-*, --border-*, --accent-*) are kept as
      aliases so every existing inline style resolves to the new system.
    ========================================================================== */
-:root, .cc-dark { /* .cc-dark: a dark panel inside the light public website */
+:root {
   color-scheme: dark;
 
   /* Neutrals: warm graphite with a faint olive bias toward the signal */
@@ -110,32 +110,6 @@
   --warning: var(--cc-warning);
   --warning-subtle: var(--cc-warning-tint);
 }
-
-/* Public website only (src/site, src/landing). White pages, and one strong colour per kind of shop, taken from what it
-   sells. The app itself never uses these. Set a colour with data-tone: buttons, lines and text follow it. */
-.lp {
-  color-scheme: light;
-  --cc-bg: #FFFFFF; --cc-surface: #F2F2EF; --cc-raised: #FFFFFF; --cc-hover: #E9E9E4; --cc-active: #DEDED8;
-  --cc-line-1: rgba(16, 16, 12, 0.08); --cc-line-2: rgba(16, 16, 12, 0.14); --cc-line-3: rgba(16, 16, 12, 0.28);
-  --cc-text-1: #14140F; --cc-text-2: #50504A; --cc-text-3: #6A6A63; --cc-text-4: #8E8E86;
-  --cc-focus: #14140F; --cc-danger: #C22A1B; --cc-glass: rgba(255, 255, 255, 0.97);
-  --site-ink: #14140F; --site-white: #FFFFFF;
-  --site-marigold: #FFB31F; --site-rani: #D3125F; --site-sindoor: #B3121D; --site-turf: #006B52; --site-blush: #FFC9B8; --site-sky: #1463D8;
-}
-[data-tone] {
-  --tone-ink: var(--site-white);
-  --cc-bg: var(--tone); --cc-surface: var(--tone); --cc-glass: var(--tone);
-  --cc-text-1: var(--tone-ink); --cc-text-2: color-mix(in srgb, var(--tone-ink) 90%, var(--tone)); --cc-text-3: color-mix(in srgb, var(--tone-ink) 84%, var(--tone));
-  --cc-line-1: color-mix(in srgb, var(--tone-ink) 20%, transparent); --cc-line-2: color-mix(in srgb, var(--tone-ink) 32%, transparent); --cc-line-3: color-mix(in srgb, var(--tone-ink) 55%, transparent);
-  --cc-action: var(--tone-ink); --cc-action-hover: color-mix(in srgb, var(--tone-ink) 86%, var(--tone)); --cc-action-press: var(--cc-action-hover); --cc-on-action: var(--tone);
-  --cc-focus: var(--tone-ink);
-}
-[data-tone='food'] { --tone: var(--site-marigold); --tone-ink: var(--site-ink); }
-[data-tone='fashion'] { --tone: var(--site-rani); }
-[data-tone='jewellery'] { --tone: var(--site-sindoor); }
-[data-tone='fitness'] { --tone: var(--site-turf); }
-[data-tone='skincare'] { --tone: var(--site-blush); --tone-ink: var(--site-ink); }
-[data-tone='real-estate'] { --tone: var(--site-sky); }
 
 /* ==========================================================================
    Reset (replaces the former third-party reset; zero-specificity :where)
