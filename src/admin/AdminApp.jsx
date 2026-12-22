@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Ban, Check, Copy, Download, Film, History, LayoutDashboard, LogOut, MessageSquare, RefreshCw, Search, Ticket, Users } from 'lucide-react';
+import { AlertTriangle, Ban, Check, Copy, Download, Film, History, LayoutDashboard, LogOut, Mail, MessageCircle, MessageSquare, RefreshCw, Search, Send, Share2, Ticket, Users } from 'lucide-react';
 import BrandMark from '../components/v2/BrandMark.jsx';
 
 // The admin page (/admin). It uses the same sign-in as the app; the server decides who is an admin (engine/admin.js).
@@ -30,7 +30,7 @@ const css = `
 .adm-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 24px; border-bottom: 1px solid var(--cc-line-1); background: var(--cc-surface); }
 .adm-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 10px 24px; border-bottom: 1px solid var(--cc-line-1); }
 .adm-tab { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--cc-text-2); font: inherit; font-weight: 500; cursor: pointer; }
-.adm-tab[aria-selected=true] { background: var(--cc-active); color: var(--cc-text-1); }
+.adm-tab[aria-selected=true], .adm-tab[aria-pressed=true] { background: var(--cc-active); color: var(--cc-text-1); }
 .adm-main { max-width: 1240px; margin: 0 auto; padding: 28px 24px 60px; display: flex; flex-direction: column; gap: 22px; }
 .adm-card { background: var(--cc-raised); border: 1px solid var(--cc-line-1); border-radius: var(--cc-radius-md); padding: 16px 18px; }
 .adm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
@@ -52,6 +52,11 @@ const css = `
 .adm-bars i { display: block; width: 100%; max-width: 34px; border-radius: 4px 4px 0 0; background: var(--cc-text-2); min-height: 2px; }
 .adm-back { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 20; }
 .adm-dialog { width: 100%; max-width: 420px; background: var(--cc-surface); border: 1px solid var(--cc-line-2); border-radius: var(--cc-radius-lg); padding: 22px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--cc-shadow-modal); }
+.adm-switch { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px; font: inherit; color: var(--cc-text-2); cursor: pointer; }
+.adm-switch i { width: 34px; height: 20px; border-radius: 999px; background: var(--cc-active); position: relative; }
+.adm-switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--cc-text-2); }
+.adm-switch[aria-checked=true] i { background: var(--cc-success); } .adm-switch[aria-checked=true] i::after { left: 17px; background: var(--cc-bg); }
+.adm-switch span { width: 22px; text-align: left; } .adm-switch:disabled { opacity: .5; cursor: wait; }
 .adm-mono { font-family: var(--cc-font-mono); }
 @media (max-width: 640px) { .adm-top, .adm-tabs { padding-left: 16px; padding-right: 16px; } .adm-main { padding: 20px 16px 48px; } .adm-field { font-size: 16px; } }
 `;
@@ -105,13 +110,13 @@ function useLoad(path) {
   return { ...state, reload };
 }
 
-function Head({ title, note, loading, onReload, children }) {
+function Head({ title, note, loading, onReload, children, hideReload }) {
   return (
     <div className="adm-row" style={{ justifyContent: 'space-between' }}>
       <div><h1>{title}</h1>{note && <div className="adm-dim" style={{ marginTop: 4 }}>{note}</div>}</div>
       <div className="adm-row">
         {children}
-        <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={onReload} disabled={loading}><RefreshCw size={13} aria-hidden="true" /><span>{loading ? 'Loading…' : 'Refresh'}</span></button>
+        {!hideReload && <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={onReload} disabled={loading}><RefreshCw size={13} aria-hidden="true" /><span>{loading ? 'Loading…' : 'Refresh'}</span></button>}
       </div>
     </div>
   );
@@ -139,7 +144,7 @@ function Overview({ goTo }) {
       <Message error={error} />
       {!settings.setupDone && (
         <div className="adm-card adm-row" style={{ justifyContent: 'space-between', borderColor: 'var(--cc-warning)' }}>
-          <div style={{ maxWidth: 640 }}><h2>One-time setup</h2><div className="adm-dim" style={{ marginTop: 4 }}>Adds the database tables for credits, invite codes, blocked accounts and the admin log. Nothing that exists is changed.</div><Message error={setup.error} /></div>
+          <div style={{ maxWidth: 640 }}><h2>One-time setup</h2><div className="adm-dim" style={{ marginTop: 4 }}>Adds the database tables for credits, invites, blocked accounts and the admin log. Nothing that exists is changed.</div><Message error={setup.error} /></div>
           <button type="button" className="cc-btn cc-btn--primary cc-btn--sm" onClick={runSetup} disabled={setup.busy}>{setup.busy ? 'Setting up…' : 'Set up'}</button>
         </div>
       )}
@@ -166,6 +171,33 @@ function Overview({ goTo }) {
         <div className="adm-dim" style={{ marginTop: 8 }}>Last 14 days, India time. Failed videos are left out.</div>
       </div>
     </>
+  );
+}
+
+function AccountCodes({ account, onClose, onChanged }) {
+  const [state, setState] = useState({ busy: '', error: '' });
+  const flip = async (c) => {
+    setState({ busy: c.code, error: '' });
+    try {
+      await api(`/accounts/${encodeURIComponent(account.id)}/codes/${encodeURIComponent(c.code)}`, { method: 'POST', body: { on: c.off } });
+      await onChanged();
+      setState({ busy: '', error: '' });
+    } catch (e) { setState({ busy: '', error: e.message }); }
+  };
+  return (
+    <Dialog title="Invite codes on this account" onClose={onClose}>
+      <div className="adm-dim" style={{ fontSize: 13 }}>{account.email} has {account.credits} {account.credits === 1 ? 'credit' : 'credits'}. Switching a code off takes back what is left of its credits. Switching it on gives them back.</div>
+      <div style={{ maxHeight: 320, overflowY: 'auto' }}>
+        {account.codes.map((c, i) => (
+          <div key={c.code} className="adm-row" style={{ justifyContent: 'space-between', padding: '10px 0', borderTop: i ? '1px solid var(--cc-line-1)' : 'none' }}>
+            <div><div className="adm-mono">{c.code}</div><div className="adm-dim">{c.credits} {c.credits === 1 ? 'credit' : 'credits'}, added {day(c.at)}</div></div>
+            <button type="button" role="switch" aria-checked={!c.off} aria-label={`${c.code} on this account`} className="adm-switch" disabled={Boolean(state.busy)} onClick={() => flip(c)}><i /><span>{c.off ? 'Off' : 'On'}</span></button>
+          </div>
+        ))}
+      </div>
+      <Message error={state.error} />
+      <div className="adm-row" style={{ justifyContent: 'flex-end' }}><button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={onClose}>Done</button></div>
+    </Dialog>
   );
 }
 
@@ -226,6 +258,7 @@ function Accounts({ startFilter }) {
                   </td>
                   <td>
                     <div className="adm-row" style={{ flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
+                      {a.codes.length > 0 && <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={() => start('codes', a)}>{a.codes.length} {a.codes.length === 1 ? 'code' : 'codes'}</button>}
                       <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={() => start('credits', a)}>Give credits</button>
                       {a.blocked ? <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={() => start('unblock', a)}>Unblock</button>
                         : <button type="button" className="cc-btn cc-btn--danger cc-btn--sm" disabled={a.isAdmin} onClick={() => start('block', a)}>Block</button>}
@@ -239,7 +272,8 @@ function Accounts({ startFilter }) {
         </div>
       )}
       {list.length > shown && <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" style={{ alignSelf: 'center' }} onClick={() => setShown(shown + 100)}>Show more</button>}
-      {open && (
+      {open && open.type === 'codes' && <AccountCodes account={(data.accounts.find((a) => a.id === open.account.id)) || open.account} onClose={close} onChanged={reload} />}
+      {open && open.type !== 'codes' && (
         <Dialog title={open.type === 'credits' ? 'Give credits' : open.type === 'block' ? 'Block this account?' : 'Unblock this account?'} onClose={close}>
           <form onSubmit={submit} style={{ display: 'contents' }}>
             <div className="adm-dim" style={{ fontSize: 13 }}>
@@ -255,6 +289,112 @@ function Accounts({ startFilter }) {
             </div>
           </form>
         </Dialog>
+      )}
+    </>
+  );
+}
+
+const DEFAULT_MESSAGE = `Hi {name},
+
+We're testing CleverCut, a tool that turns a short brief into a video ad for your business. We'd love you to try it and tell us what you think.`;
+const fill = (message, name) => message.replace(/\{name\}/g, name || 'there');
+const inviteText = (i, message) => `${fill(message, i.name)}\n\n${i.link}\n\nYour invite code: ${i.code}`;
+// 98765 43210 → 919876543210: WhatsApp needs the country code; ten digits are taken as Indian
+const phoneOf = (v) => { const d = String(v).replace(/\D/g, '').replace(/^0+/, ''); return d.length === 10 ? `91${d}` : d.length > 10 && d.length <= 15 ? d : ''; };
+
+function Invite() {
+  const { data: overview } = useLoad('/overview');
+  const [channel, setChannel] = useState('whatsapp');
+  const [form, setForm] = useState({ name: '', phone: '', emails: '', credits: '1', expires: '', message: DEFAULT_MESSAGE });
+  const [status, setStatus] = useState({ busy: false, error: '', ok: '' });
+  const [made, setMade] = useState([]);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const settings = overview && overview.settings;
+  const emails = form.emails.split(/[\n,;]+/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const m = line.match(/^(.*?)<([^>]+)>$/);
+    return m ? { name: m[1].replace(/"/g, '').trim(), to: m[2].trim() } : { name: '', to: line };
+  });
+  const invite = async (body) => {
+    const { invites } = await api('/invites', { method: 'POST', body: { credits: Number(form.credits), expires: form.expires, message: form.message, ...body } });
+    setMade((old) => [...invites.map((i) => ({ ...i, message: form.message })), ...old]);
+    return invites;
+  };
+  const copy = async (value, what) => {
+    try { await navigator.clipboard.writeText(value); setStatus({ busy: false, error: '', ok: `${what} copied.` }); } catch { setStatus({ busy: false, error: 'Copying is blocked in this browser. Select the text and copy it by hand.', ok: '' }); }
+  };
+  const submit = async (e) => {
+    e.preventDefault();
+    const phone = channel === 'whatsapp' ? phoneOf(form.phone) : '';
+    if (channel === 'whatsapp' && form.phone.trim() && !phone) { setStatus({ busy: false, error: 'Check the phone number. Add the country code if it is outside India.', ok: '' }); return; }
+    // opened now, while the click still counts, or the browser blocks it as a pop-up
+    const tab = channel === 'whatsapp' ? window.open('', '_blank') : null;
+    setStatus({ busy: true, error: '', ok: '' });
+    try {
+      if (channel === 'email') {
+        const invites = await invite({ channel: 'email', people: emails });
+        const failed = invites.filter((i) => !i.sent).length;
+        setStatus({ busy: false, ok: failed ? '' : `${invites.length} ${invites.length === 1 ? 'invite' : 'invites'} sent.`, error: failed ? `${failed} of ${invites.length} could not be emailed. Their codes are below: send those another way.` : '' });
+        if (!failed) setForm((f) => ({ ...f, emails: '' }));
+      } else {
+        const [i] = await invite({ channel: 'link', people: [{ name: form.name, to: phone ? `+${phone}` : '' }] });
+        if (channel === 'whatsapp') {
+          const url = `https://wa.me/${phone}?text=${encodeURIComponent(inviteText(i, form.message))}`;
+          if (tab) { tab.opener = null; tab.location.href = url; }
+          setStatus({ busy: false, error: '', ok: tab ? 'WhatsApp is open with the message. Press send there.' : 'Your browser blocked the new tab. Use the WhatsApp button below.' });
+        } else if (navigator.share) {
+          await navigator.share({ text: inviteText(i, form.message) }).catch(() => {});
+          setStatus({ busy: false, error: '', ok: 'Invite ready. You can also copy it below.' });
+        } else await copy(inviteText(i, form.message), 'Invite');
+        setForm((f) => ({ ...f, name: '', phone: '' }));
+      }
+    } catch (err) { if (tab) tab.close(); setStatus({ busy: false, error: err.message, ok: '' }); }
+  };
+  return (
+    <>
+      <Head title="Invite people" note="Everyone gets their own code. Their link adds the credits when they sign up." loading={false} onReload={() => setMade([])} hideReload />
+      {settings && !settings.setupDone ? <div className="adm-card">Run the one-time setup on the Overview first.</div> : (
+        <>
+          {settings && !settings.creditsOn && <div className="adm-card adm-tag warn" style={{ whiteSpace: 'normal' }}><AlertTriangle size={14} aria-hidden="true" />Credits are switched off, so invite codes can’t be used yet. Set CREDITS_ENABLED to true in Render before you invite people.</div>}
+          <form className="adm-card" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="adm-row" role="group" aria-label="Send by">
+              {[['whatsapp', 'WhatsApp', MessageCircle], ['email', 'Email', Mail], ['link', 'Link', Share2]].map(([id, label, Icon]) => (
+                <button key={id} type="button" className="adm-tab" aria-pressed={channel === id} onClick={() => { setChannel(id); setStatus({ busy: false, error: '', ok: '' }); }}><Icon size={15} aria-hidden="true" />{label}</button>
+              ))}
+            </div>
+            <div className="adm-grid" style={{ alignItems: 'end' }}>
+              {channel !== 'email' && <label className="adm-label">Name (optional)<input className="adm-field" maxLength={80} value={form.name} onChange={set('name')} /></label>}
+              {channel === 'whatsapp' && <label className="adm-label">Phone (optional)<input className="adm-field" type="tel" placeholder="Or pick the chat in WhatsApp" value={form.phone} onChange={set('phone')} /></label>}
+              <label className="adm-label">Free credits each<input className="adm-field" type="number" min="1" max="1000" required value={form.credits} onChange={set('credits')} /></label>
+              <label className="adm-label">Last day to use it (optional)<input className="adm-field" type="date" value={form.expires} onChange={set('expires')} /></label>
+            </div>
+            {channel === 'email' && <label className="adm-label">Email addresses, one per line (up to 50)<textarea className="adm-field" rows={4} required placeholder={'asha@example.com\nRavi Kumar <ravi@example.com>'} value={form.emails} onChange={set('emails')} style={{ height: 'auto', padding: 12, resize: 'vertical' }} /></label>}
+            <label className="adm-label">Message ({'{name}'} becomes their name; the link and code are added for you)<textarea className="adm-field" rows={5} maxLength={1500} required value={form.message} onChange={set('message')} style={{ height: 'auto', padding: 12, resize: 'vertical', lineHeight: 1.5 }} /></label>
+            <div className="adm-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="submit" className="cc-btn cc-btn--primary cc-btn--sm" disabled={status.busy || (channel === 'email' && !emails.length)}>
+                <Send size={13} aria-hidden="true" /><span>{status.busy ? 'Working…' : channel === 'whatsapp' ? 'Open WhatsApp' : channel === 'link' ? 'Make invite' : `Send ${emails.length || ''} ${emails.length === 1 ? 'invite' : 'invites'}`}</span>
+              </button>
+            </div>
+          </form>
+          <Message error={status.error} ok={status.ok} />
+          {made.length > 0 && (
+            <div className="adm-card adm-table"><table>
+              <thead><tr><th>For</th><th>Code</th><th>Status</th><th /></tr></thead>
+              <tbody>
+                {made.map((i) => (
+                  <tr key={i.code}>
+                    <td>{i.name || i.to || 'Anyone'}{i.name && i.to && <div className="adm-dim">{i.to}</div>}</td><td className="adm-mono" style={{ whiteSpace: 'nowrap' }}>{i.code}</td>
+                    <td>{i.sent ? <span className="adm-tag ok"><Check size={13} aria-hidden="true" />Emailed</span> : <span className="adm-tag">Ready to share</span>}</td>
+                    <td><div className="adm-row" style={{ flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
+                      <a className="cc-btn cc-btn--secondary cc-btn--sm" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${phoneOf(i.to)}?text=${encodeURIComponent(inviteText(i, i.message))}`}>WhatsApp</a>
+                      <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={() => copy(inviteText(i, i.message), 'Invite')}>Copy</button>
+                    </div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          )}
+          <div className="adm-dim">See who has joined, or stop an unused invite, under Invite codes.</div>
+        </>
       )}
     </>
   );
@@ -315,7 +455,7 @@ function Codes() {
   const download = () => {
     // a leading ' keeps a spreadsheet from running a note as a formula
     const cell = (v) => `"${String(v == null ? '' : v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-    const rows = [['Code', 'Credits', 'Used', 'Uses allowed', 'Status', 'Ends', 'Note', 'Used by'], ...list.map((c) => [c.code, c.credits, c.used, c.maxUses, CODE_STATES[codeState(c)][1], c.expiresAt ? day(c.expiresAt) : '', c.note, c.usedBy.map((u) => u.email).join(', ')])];
+    const rows = [['Code', 'Credits', 'Used', 'Uses allowed', 'Status', 'Ends', 'Note', 'Sent to', 'Used by'], ...list.map((c) => [c.code, c.credits, c.used, c.maxUses, CODE_STATES[codeState(c)][1], c.expiresAt ? day(c.expiresAt) : '', c.note, c.sentTo, c.usedBy.map((u) => u.email).join(', ')])];
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([`\ufeff${rows.map((r) => r.map(cell).join(',')).join('\r\n')}`], { type: 'text/csv' }));
     a.download = 'clevercut-invite-codes.csv';
@@ -351,7 +491,7 @@ function Codes() {
           </div>
           {data && (
             <div className="adm-card adm-table"><table>
-              <thead><tr><th>Code</th><th className="n">Credits</th><th className="n">Used</th><th>Status</th><th>Last day</th><th>Note</th><th>Used by</th><th /></tr></thead>
+              <thead><tr><th>Code</th><th className="n">Credits</th><th className="n">Used</th><th>Status</th><th>Last day</th><th>Note</th><th>Sent to</th><th>Used by</th><th /></tr></thead>
               <tbody>
                 {list.map((c) => {
                   const [tone, label] = CODE_STATES[codeState(c)];
@@ -359,13 +499,13 @@ function Codes() {
                     <tr key={c.code}>
                       <td><button type="button" className="adm-mono" title="Copy this code" onClick={() => copy(c.code, c.code)} style={{ background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', fontFamily: 'var(--cc-font-mono)', cursor: 'copy', whiteSpace: 'nowrap' }}>{c.code}</button></td>
                       <td className="n">{c.credits}</td><td className="n">{c.used} of {num(c.maxUses)}</td><td><span className={`adm-tag ${tone}`}>{label}</span></td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{day(c.expiresAt)}</td><td>{c.note}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{day(c.expiresAt)}</td><td>{c.note}</td><td className="adm-dim">{c.sentTo}</td>
                       <td className="adm-dim" title={c.usedBy.map((u) => u.email).join(', ')}>{c.usedBy.slice(0, 2).map((u) => u.email || 'Deleted account').join(', ')}{c.usedBy.length > 2 ? ` and ${c.usedBy.length - 2} more` : ''}</td>
                       <td style={{ textAlign: 'right' }}><button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" disabled={status.busy} onClick={() => toggle(c)}>{c.active ? 'Stop' : 'Activate'}</button></td>
                     </tr>
                   );
                 })}
-                {!list.length && <tr><td colSpan={8} className="adm-dim">{codes.length ? 'No codes here.' : 'No codes yet. Make some above.'}</td></tr>}
+                {!list.length && <tr><td colSpan={9} className="adm-dim">{codes.length ? 'No codes here.' : 'No codes yet. Make some above.'}</td></tr>}
               </tbody>
             </table></div>
           )}
@@ -441,7 +581,7 @@ function SignIn({ onDone, notAdmin }) {
   );
 }
 
-const TABS = [['overview', 'Overview', LayoutDashboard], ['accounts', 'Accounts', Users], ['videos', 'Videos', Film], ['codes', 'Invite codes', Ticket], ['feedback', 'Feedback', MessageSquare], ['log', 'Admin log', History]];
+const TABS = [['overview', 'Overview', LayoutDashboard], ['accounts', 'Accounts', Users], ['videos', 'Videos', Film], ['invite', 'Invite people', Send], ['codes', 'Invite codes', Ticket], ['feedback', 'Feedback', MessageSquare], ['log', 'Admin log', History]];
 
 export default function AdminApp() {
   const [access, setAccess] = useState('checking'); // checking | in | signedout | notadmin | error
@@ -466,7 +606,7 @@ export default function AdminApp() {
   else if (access === 'error') page = <div className="adm" style={{ padding: 40 }}><Message error="The admin page couldn't load. Please try again." /><button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" style={{ marginTop: 14 }} onClick={check}>Try again</button></div>;
   else if (access !== 'in') page = <SignIn onDone={check} notAdmin={access === 'notadmin'} />;
   else {
-    const View = { overview: Overview, accounts: Accounts, videos: Videos, codes: Codes, feedback: Feedback, log: Log }[tab[0]];
+    const View = { overview: Overview, accounts: Accounts, videos: Videos, invite: Invite, codes: Codes, feedback: Feedback, log: Log }[tab[0]];
     page = (
       <div className="adm">
         <header className="adm-top">

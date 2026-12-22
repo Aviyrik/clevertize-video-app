@@ -115,14 +115,14 @@ const randomCode = () => `CLEVER-${Array.from({ length: 6 }, () => "ABCDEFGHJKMN
  * `expires` (YYYY-MM-DD, India time; optional). `wanted` picks the wording of a single code. Returns the codes;
  * throws an error with badInput for a value that can't be used.
  */
-async function createCodes({ howMany = 1, credits, maxUses = 1, expires = "", note = "", wanted = "" }) {
+async function createCodes({ howMany = 1, credits, maxUses = 1, expires = "", note = "", wanted = "", sentTo = "" }) {
   const refuse = (message) => { throw Object.assign(new Error(message), { badInput: true }); };
   const count = (v, max, what) => {
     const n = Number(v);
     return Number.isInteger(n) && n >= 1 && n <= max ? n : refuse(`${what} must be a whole number from 1 to ${max}.`);
   };
   const total = count(howMany, 1000, "The number of codes");
-  const entry = { credits: count(credits, 1000, "Credits"), maxUses: count(maxUses, 100000, "The number of people"), expiresAt: null, note };
+  const entry = { credits: count(credits, 1000, "Credits"), maxUses: count(maxUses, 100000, "The number of people"), expiresAt: null, note, sentTo };
   if (expires) {
     const end = /^\d{4}-\d{2}-\d{2}$/.test(expires) ? new Date(`${expires}T23:59:59+05:30`) : new Date(NaN);
     if (Number.isNaN(end.getTime()) || end < new Date()) refuse("The end date must be today or later, like 2027-01-31.");

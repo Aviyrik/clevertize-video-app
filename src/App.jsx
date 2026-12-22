@@ -128,6 +128,7 @@ import {
   Screen08Video,
 } from './components/GuidedStudio';
 import { AuthSessionLoader } from './components/v2/WorkflowLoadingScreen.jsx';
+import { keepInviteFromLink, waitingInvite, forgetInvite } from './utils/inviteLink.js';
 import { readGoogleReturn, googleSignInErrorMessage } from './utils/googleSignIn.js';
 
 class WorkspaceErrorBoundary extends React.Component {
@@ -246,6 +247,7 @@ const CREATIVE_STYLE_PRESETS = CREATIVE_STYLE_OPTIONS;
 const RETURNING_USER_KEY = 'clevertize_returning_user';
 // What Google sign-in sent back (read once, before the first render, and taken out of the address bar)
 const GOOGLE_RETURN = readGoogleReturn();
+keepInviteFromLink(); // /?invite=CODE: remembered until the person has an account to add it to
 
 // Fast Generation Pipeline Stages (Script & Storyboard preparation)
 const FAST_PIPELINE_STAGES = [
@@ -2127,7 +2129,33 @@ export default function App() {
     if (!res.ok) throw new Error('Could not load credits.');
     const data = await res.json();
     setCreditsSummary(data);
+    if (data.enabled && !data.unlimited) addWaitingInvite();
     return data;
+  };
+  // Someone who came through an invite link gets its code added for them, once they are signed in
+  const addingInviteRef = useRef(false);
+  const addWaitingInvite = async () => {
+    const code = waitingInvite();
+    if (!code || addingInviteRef.current) return;
+    addingInviteRef.current = true;
+    try {
+      const res = await fetch('/api/credits/redeem', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ code }) });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        forgetInvite();
+        setToastMessage(`Welcome! Your invite added ${data.credits} ${data.credits === 1 ? 'credit' : 'credits'}.`);
+        setTimeout(() => setToastMessage(''), 6000);
+        loadCredits().catch(() => {});
+      } else if (/^PROMO_(UNKNOWN|ALREADY_USED|EXPIRED|USED_UP)$/.test(data.code || '')) {
+        forgetInvite(); // it can never work: don't try again on every visit
+        if (data.code !== 'PROMO_ALREADY_USED') {
+          setToastMessage(`Your invite couldn't be added. ${userFacingMessage(data.error, 'Please ask for a new one.')}`);
+          setTimeout(() => setToastMessage(''), 8000);
+        }
+      }
+    } catch { /* offline: the invite waits for the next visit */ } finally {
+      addingInviteRef.current = false;
+    }
   };
   // Kept fresh for the sidebar and the Credits page: at sign-in, when the page opens, and as a render starts or ends
   const [creditsSummary, setCreditsSummary] = useState(null);

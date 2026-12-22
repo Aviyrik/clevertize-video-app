@@ -18,7 +18,7 @@ export const CREDIT_PACKS = [
   { id: 'studio', name: 'Studio', credits: 25, text: 'For agencies and several brands.' },
 ];
 
-const ENTRY_NAMES = { signup: 'Free credits', purchase: 'Credits bought', grant: 'Added by CleverCut', promo: 'Invite code', hold: 'Video', refund: 'Credit returned' };
+const ENTRY_NAMES = { signup: 'Free credits', purchase: 'Credits bought', grant: 'Added by CleverCut', promo: 'Invite code', code_off: 'Invite code switched off', code_on: 'Invite code switched on', hold: 'Video', refund: 'Credit returned' };
 const dateOf = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** The Credits page: balance and invite code, packs (coming soon) and history. `summary` is GET /api/credits. */

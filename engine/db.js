@@ -2226,7 +2226,7 @@ async function changePassword(userId, currentPassword, newPassword, keepSessionT
 const CREDITS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS credit_ledger (
   id VARCHAR(255) PRIMARY KEY,
   user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind VARCHAR(32) NOT NULL CHECK (kind IN ('signup', 'purchase', 'grant', 'promo', 'hold', 'refund')),
+  kind VARCHAR(32) NOT NULL CHECK (kind IN ('signup', 'purchase', 'grant', 'promo', 'code_off', 'code_on', 'hold', 'refund')),
   amount INTEGER NOT NULL CHECK (amount <> 0),
   ref VARCHAR(255) NOT NULL,
   run_id VARCHAR(255),
@@ -2246,8 +2246,17 @@ CREATE TABLE IF NOT EXISTS promo_codes (
   expires_at TIMESTAMPTZ,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   note TEXT,
+  sent_to TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS promo_switched_off (
+  user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code VARCHAR(40) NOT NULL,
+  taken INTEGER NOT NULL CHECK (taken >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, code)
+);
+ALTER TABLE promo_switched_off ENABLE ROW LEVEL SECURITY;
 CREATE TABLE IF NOT EXISTS account_blocks (
   user_id VARCHAR(255) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   reason TEXT,
@@ -2269,8 +2278,8 @@ ALTER TABLE credit_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE promo_codes ENABLE ROW LEVEL SECURITY;
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log FROM anon; END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log FROM authenticated; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, promo_switched_off FROM anon; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, promo_switched_off FROM authenticated; END IF;
 END $$;`;
 
 const LEDGER = 'credit_ledger.json';
@@ -2435,16 +2444,16 @@ async function getOpenCreditHolds(beforeISO, limit = 100) {
 // ---------- promo codes ----------
 // `used` is kept on the code itself, not counted from the ledger, so deleting an account doesn't free up a use.
 
-async function createPromoCode({ code, credits, maxUses, expiresAt = null, note = '' }) {
+async function createPromoCode({ code, credits, maxUses, expiresAt = null, note = '', sentTo = '' }) {
   const pool = getPgPool();
   if (pool) {
     await ensurePgTables();
-    const res = await pool.query('INSERT INTO promo_codes (code, credits, max_uses, expires_at, note) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (code) DO NOTHING', [code, credits, maxUses, expiresAt, note]);
+    const res = await pool.query('INSERT INTO promo_codes (code, credits, max_uses, expires_at, note, sent_to) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (code) DO NOTHING', [code, credits, maxUses, expiresAt, note, sentTo]);
     return res.rowCount > 0;
   }
   const codes = readJsonFile(PROMO_CODES, []);
   if (codes.some((c) => c.code === code)) return false;
-  codes.push({ code, credits, maxUses, used: 0, expiresAt, active: true, note, createdAt: new Date().toISOString() });
+  codes.push({ code, credits, maxUses, used: 0, expiresAt, active: true, note, sentTo, createdAt: new Date().toISOString() });
   writeJsonFile(PROMO_CODES, codes);
   return true;
 }
@@ -2454,7 +2463,7 @@ async function listPromoCodes() {
   if (pool) {
     await ensurePgTables();
     return (await pool.query('SELECT * FROM promo_codes ORDER BY created_at')).rows
-      .map((r) => ({ code: r.code, credits: r.credits, maxUses: r.max_uses, used: r.used, expiresAt: isoTime(r.expires_at), active: r.active, note: r.note || '' }));
+      .map((r) => ({ code: r.code, credits: r.credits, maxUses: r.max_uses, used: r.used, expiresAt: isoTime(r.expires_at), active: r.active, note: r.note || '', sentTo: r.sent_to || '' }));
   }
   return readJsonFile(PROMO_CODES, []);
 }
@@ -2560,8 +2569,8 @@ async function hasSoftLaunchTables() {
   const pool = getPgPool();
   if (!pool) return true;
   await ensurePgTables();
-  const r = (await pool.query("SELECT to_regclass('credit_ledger') AS a, to_regclass('promo_codes') AS b, to_regclass('account_blocks') AS c, to_regclass('admin_log') AS d")).rows[0];
-  return Boolean(r.a && r.b && r.c && r.d);
+  const r = (await pool.query("SELECT to_regclass('credit_ledger') AS a, to_regclass('promo_codes') AS b, to_regclass('account_blocks') AS c, to_regclass('admin_log') AS d, to_regclass('promo_switched_off') AS e")).rows[0];
+  return Boolean(r.a && r.b && r.c && r.d && r.e);
 }
 
 /** Every account with its numbers, newest first. Read whole: the page is for a soft launch, not for millions. */
@@ -2613,14 +2622,19 @@ async function adminVideoRuns() {
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 
-/** Who used which code: [{ code, userId, at }]. */
+/** Who used which code: [{ code, userId, at, credits, off }]; off: switched off for that account. */
 async function adminCodeUses() {
   const pool = getPgPool();
-  const row = (ref, userId, at) => ({ code: String(ref).slice(0, String(ref).lastIndexOf(':')), userId, at });
+  const row = (r, off) => {
+    const code = String(r.ref).slice(0, String(r.ref).lastIndexOf(':'));
+    return { code, userId: r.userId, at: isoTime(r.createdAt), credits: r.amount, off: off.has(`${code}:${r.userId}`) };
+  };
   if (pool) {
-    return (await pool.query("SELECT ref, user_id, created_at FROM credit_ledger WHERE kind = 'promo' ORDER BY created_at")).rows.map((r) => row(r.ref, r.user_id, isoTime(r.created_at)));
+    const off = new Set((await pool.query('SELECT user_id, code FROM promo_switched_off')).rows.map((o) => `${o.code}:${o.user_id}`));
+    return (await pool.query("SELECT ref, amount, user_id AS \"userId\", created_at AS \"createdAt\" FROM credit_ledger WHERE kind = 'promo' ORDER BY created_at")).rows.map((r) => row(r, off));
   }
-  return readJsonFile(LEDGER, []).filter((r) => r.kind === 'promo').map((r) => row(r.ref, r.userId, r.createdAt));
+  const off = new Set(readJsonFile(CODES_OFF, []).map((o) => `${o.code}:${o.userId}`));
+  return readJsonFile(LEDGER, []).filter((r) => r.kind === 'promo').map((r) => row(r, off));
 }
 
 /** The latest feedback people sent, newest first, wherever it was stored. */
@@ -2654,6 +2668,50 @@ async function listAdminLog(limit = 200) {
     return res.rows.map((r) => ({ by: r.admin_email, action: r.action, target: r.target || '', detail: r.detail || '', at: isoTime(r.created_at) }));
   }
   return readJsonFile('admin_log.json', []).reverse().slice(0, limit);
+}
+
+// Switching a code off for one account takes back what is left of its credits, and never more than the account has;
+// switching it on gives back exactly what was taken. A row in promo_switched_off means "off", and holds that amount.
+const CODES_OFF = 'promo_switched_off.json';
+
+/** Switch a code someone has used on or off for them: { changed, amount } or { problem: 'not_used' }. */
+async function setCodeOnAccount(userId, code, on) {
+  const ref = `${code}:${userId}`;
+  const label = on ? `Code ${code} switched on` : `Code ${code} switched off`;
+  const kind = on ? 'code_on' : 'code_off';
+  const pool = getPgPool();
+  if (pool) {
+    return withUserLocked(pool, userId, async (client) => {
+      const used = (await client.query("SELECT amount FROM credit_ledger WHERE kind = 'promo' AND ref = $1", [ref])).rows[0];
+      if (!used) return { problem: 'not_used' };
+      let amount;
+      if (on) {
+        const row = (await client.query('DELETE FROM promo_switched_off WHERE user_id = $1 AND code = $2 RETURNING taken', [userId, code])).rows[0];
+        if (!row) return { changed: false, amount: 0 };
+        amount = row.taken;
+      } else {
+        const balance = (await client.query(PG_BALANCE, [userId])).rows[0].n;
+        amount = Math.min(used.amount, Math.max(0, balance));
+        const added = await client.query('INSERT INTO promo_switched_off (user_id, code, taken) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [userId, code, amount]);
+        if (!added.rowCount) return { changed: false, amount: 0 };
+      }
+      if (amount) await client.query('INSERT INTO credit_ledger (id, user_id, kind, amount, ref, note) VALUES ($1, $2, $3, $4, $5, $6)', [newLedgerId(), userId, kind, on ? amount : -amount, `${ref}:${crypto.randomUUID()}`, label]);
+      return { changed: true, amount };
+    });
+  }
+  const rows = readJsonFile(LEDGER, []);
+  const used = rows.find((r) => r.kind === 'promo' && r.ref === ref);
+  if (!used) return { problem: 'not_used' };
+  const off = readJsonFile(CODES_OFF, []);
+  const row = off.find((o) => o.userId === userId && o.code === code);
+  if (on ? !row : row) return { changed: false, amount: 0 };
+  const amount = on ? row.taken : Math.min(used.amount, Math.max(0, fileBalance(rows, userId)));
+  writeJsonFile(CODES_OFF, on ? off.filter((o) => o !== row) : [...off, { userId, code, taken: amount }]);
+  if (amount) {
+    rows.push({ id: newLedgerId(), userId, kind, amount: on ? amount : -amount, ref: `${ref}:${crypto.randomUUID()}`, runId: null, note: label, settledAt: null, createdAt: new Date().toISOString() });
+    writeJsonFile(LEDGER, rows);
+  }
+  return { changed: true, amount };
 }
 
 module.exports = {
@@ -2712,6 +2770,7 @@ module.exports = {
   adminAccounts,
   adminVideoRuns,
   adminCodeUses,
+  setCodeOnAccount,
   adminFeedback,
   addAdminLog,
   listAdminLog,

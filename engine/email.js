@@ -543,7 +543,41 @@ async function sendPasswordResetEmail({ to, name, resetUrl, setPassword = false 
   });
 }
 
+// An invitation written by an admin (engine/admin.js). `message` is their own text, shown as written; the button and
+// the code come from us, so every invite works whatever the text says.
+const inviteSubject = (name) => (name ? `${name}, you're invited to try CleverCut` : "You're invited to try CleverCut");
+function renderInviteEmailHtml({ message, link, code, credits }) {
+  const url = escapeHtml(link);
+  const paragraphs = String(message || '').split(/\n{2,}/).map((p) => `<p style="font-size: 15px; line-height: 1.6; color: #A8A8A0; margin: 0 0 16px;">${escapeHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>You're invited to try CleverCut</title></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0A0A09; margin: 0; padding: 32px 16px;">
+  <div style="max-width: 540px; margin: 0 auto; background: #121211; border: 1px solid #2B2B27; border-radius: 14px; padding: 36px 32px;">
+    <div style="font-size: 20px; font-weight: 700; color: #F3F3EE; margin-bottom: 24px;">CleverCut</div>
+    ${paragraphs}
+    <p style="margin: 28px 0;"><a href="${url}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #C5EF34; color: #0B0D02; text-decoration: none; font-weight: 700; padding: 12px 24px; border-radius: 999px;">Try CleverCut</a></p>
+    <p style="font-size: 13px; line-height: 1.6; color: #87877F;">Your invite code is <strong style="color: #F3F3EE;">${escapeHtml(code)}</strong>, worth ${credits} free ${credits === 1 ? 'credit' : 'credits'}. The button adds it for you when you sign up. If it doesn't, enter it on the Credits page.</p>
+    <p style="font-size: 12px; line-height: 1.6; color: #87877F; word-break: break-all;">If the button doesn't work, open this link:<br><a href="${url}" style="color: #A8A8A0;">${url}</a></p>
+    <p style="font-size: 12px; line-height: 1.6; color: #87877F; margin-top: 24px;">You got this because someone at CleverCut invited you. If you're not interested, you can ignore it.</p>
+  </div>
+</body>
+</html>`;
+}
+
+async function sendInviteEmail({ to, name, message, link, code, credits, replyTo }) {
+  return sendEmail({
+    to,
+    replyTo,
+    subject: inviteSubject(name),
+    html: renderInviteEmailHtml({ message, link, code, credits }),
+    text: `${message}\n\nTry CleverCut: ${link}\n\nYour invite code is ${code}, worth ${credits} free ${credits === 1 ? 'credit' : 'credits'}.\n\nYou got this because someone at CleverCut invited you. If you're not interested, you can ignore it.`,
+  });
+}
+
 module.exports = {
+  sendInviteEmail,
+  renderInviteEmailHtml,
   sendEmail,
   sendVerificationEmail,
   sendPasswordResetEmail,

@@ -44,7 +44,7 @@ test.after(() => { server.close(); if (PG) setTimeout(() => process.exit(), 100)
 test("only a listed admin with a verified email gets in; everyone else is told nothing is here", async () => {
   const other = await newUser("someone@shop.example");
   const unverified = await newUser("unverified@admin.example", false);
-  const paths = [["GET", "/overview"], ["GET", "/accounts"], ["GET", "/videos"], ["GET", "/codes"], ["GET", "/feedback"], ["GET", "/log"], ["POST", "/codes"], ["POST", "/setup"], ["POST", `/accounts/${owner.user.id}/block`], ["POST", `/accounts/${other.user.id}/credits`]];
+  const paths = [["GET", "/overview"], ["GET", "/accounts"], ["GET", "/videos"], ["GET", "/codes"], ["GET", "/feedback"], ["GET", "/log"], ["POST", "/codes"], ["POST", "/setup"], ["POST", "/invites"], ["POST", `/accounts/${other.user.id}/codes/CLEVER-1`], ["POST", `/accounts/${owner.user.id}/block`], ["POST", `/accounts/${other.user.id}/credits`]];
   for (const [m, p] of paths) {
     const body = m === "POST" ? { howMany: 1, credits: 1, amount: 5 } : undefined;
     assert.equal((await call(m, `/api/admin${p}`, null, body)).status, 401, p);
@@ -130,6 +130,56 @@ test("credits can be given to an account, within reason", async () => {
   assert.equal((await asOwner("POST", `/accounts/${user.id}/credits`, { amount: 5, note: "Sorry about the failed video" })).body.credits, 5);
   for (const amount of [0, -3, 1.5, 99999, "x"]) assert.equal((await asOwner("POST", `/accounts/${user.id}/credits`, { amount })).status, 400);
   assert.equal((await call("GET", "/api/credits", token)).body.history[0].note, "Sorry about the failed video");
+});
+
+test("a code on someone's account can be switched off and on; credits already spent stay spent", async () => {
+  const { user, token } = await newUser("switch@shop.example");
+  const [code] = (await asOwner("POST", "/codes", { howMany: 1, credits: 5 })).body.codes;
+  const flip = (on) => asOwner("POST", `/accounts/${user.id}/codes/${code}`, { on });
+  const balance = () => db.getCreditBalance(user.id);
+  assert.equal((await flip(false)).status, 404, "not used yet");
+  await call("POST", "/api/credits/redeem", token, { code });
+  assert.equal((await db.holdCredits({ userId: user.id, amount: 2, ref: "switch-hold" })).ok, true);
+  assert.equal((await flip(false)).body.amount, 3, "5 given, 2 spent");
+  assert.equal(await balance(), 0);
+  await Promise.all([flip(false), flip(false)]);
+  assert.equal(await balance(), 0, "off twice takes nothing more");
+  assert.deepEqual((await asOwner("GET", "/accounts")).body.accounts.find((a) => a.id === user.id).codes.map((c) => [c.code, c.credits, c.off]), [[code, 5, true]]);
+  assert.equal((await call("POST", "/api/credits/redeem", token, { code })).body.code, "PROMO_ALREADY_USED", "it can't be added again to get round it");
+  await Promise.all([flip(true), flip(true), flip(true)]);
+  assert.equal(await balance(), 3, "exactly what was taken comes back, once");
+  await flip(false); await flip(true); await flip(false);
+  assert.equal(await balance(), 0);
+});
+
+test("invites: everyone gets their own code; emails go out with it; a failed email is reported", async () => {
+  const email = require("../engine/email");
+  const outbox = [];
+  email.setCustomResendClient({ emails: { send: async (m) => { if (m.to.startsWith("bounce")) return { error: { message: "rejected" } }; outbox.push(m); return { data: { id: "x" } }; } } });
+  try {
+    const r = await asOwner("POST", "/invites", { channel: "email", credits: 2, message: "Hi {name}, try <b>this</b>", people: [{ name: "Asha", to: "asha@friends.example" }, { to: "bounce@friends.example" }] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const [asha, bounced] = r.body.invites;
+    assert.deepEqual([asha.sent, bounced.sent], [true, false]);
+    assert.notEqual(asha.code, bounced.code);
+    assert.match(asha.link, new RegExp(`/\\?invite=${asha.code}$`));
+    assert.equal(outbox.length, 1);
+    assert.equal(outbox[0].replyTo, "owner@admin.example");
+    assert.ok(outbox[0].html.includes(asha.code) && outbox[0].html.includes(asha.link) && outbox[0].html.includes("Hi Asha, try &lt;b&gt;this"), "the message is text, not HTML");
+    const { token } = await newUser("asha@friends.example");
+    assert.equal((await call("POST", "/api/credits/redeem", token, { code: asha.code })).body.balance, 2);
+    const row = (await asOwner("GET", "/codes")).body.codes.find((c) => c.code === asha.code);
+    assert.deepEqual([row.sentTo, row.usedBy[0].email], ["asha@friends.example", "asha@friends.example"]);
+    const before = (await asOwner("GET", "/codes")).body.codes.length;
+    for (const people of [[], [{ to: "not an email" }], [{ to: "a@b.example" }, { to: "A@b.example" }], Array.from({ length: 51 }, (_, i) => ({ to: `p${i}@b.example` }))]) {
+      assert.equal((await asOwner("POST", "/invites", { channel: "email", credits: 1, message: "Hi", people })).status, 400);
+    }
+    assert.equal((await asOwner("GET", "/codes")).body.codes.length, before, "a refused list makes no codes");
+    assert.equal(outbox.length, 1);
+    const link = await asOwner("POST", "/invites", { channel: "link", credits: 1, people: [{ name: "Ravi", to: "+919876543210" }] });
+    assert.equal(link.body.invites[0].sent, false);
+    assert.equal(outbox.length, 1, "making a link sends nothing");
+  } finally { email.resetCustomResendClient(); }
 });
 
 test("every change is in the log, with who did it", async () => {
