@@ -2759,9 +2759,9 @@ const isHttps = (req) => req.secure || req.headers["x-forwarded-proto"] === "htt
 app.get("/api/auth/google", (req, res) => {
   if (!googleAuth.isConfigured()) {
     console.warn("[google-auth] GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set");
-    return res.redirect(302, `${googleAuth.returnPath(req.query.from)}?google_error=unavailable`);
+    return res.redirect(302, "/?google_error=unavailable");
   }
-  const { url, state } = googleAuth.startSignIn(googleRedirectUri(req), req.query.from);
+  const { url, state } = googleAuth.startSignIn(googleRedirectUri(req));
   res.setHeader("Set-Cookie", googleAuth.stateCookie(state, isHttps(req)));
   res.setHeader("Cache-Control", "no-store");
   res.redirect(302, url);
@@ -2771,8 +2771,7 @@ app.get(googleAuth.CALLBACK_PATH, async (req, res) => {
   const secure = isHttps(req);
   res.setHeader("Set-Cookie", googleAuth.clearStateCookie(secure));
   res.setHeader("Cache-Control", "no-store");
-  let page = "/"; // where this sign-in started, once its state is known
-  const back = (reason) => res.redirect(302, `${page}?google_error=${encodeURIComponent(reason)}`);
+  const back = (reason) => res.redirect(302, `/?google_error=${encodeURIComponent(reason)}`);
   const q = req.query || {};
 
   // The user closed or denied Google's screen (Google sends error=access_denied, or similar)
@@ -2787,7 +2786,6 @@ app.get(googleAuth.CALLBACK_PATH, async (req, res) => {
   // the state must be the one this browser was given (cookie) and one this server issued (single use)
   const pending = state && cookieState && state === cookieState ? googleAuth.takeState(state) : null;
   if (!pending) return back("expired");
-  page = pending.returnTo;
   if (!googleAuth.isConfigured()) return back("unavailable");
 
   try {
@@ -2795,7 +2793,7 @@ app.get(googleAuth.CALLBACK_PATH, async (req, res) => {
     const { user, outcome } = await db.signInWithGoogle({ email: profile.email, name: profile.name, avatar: profile.picture });
     const sessionToken = await db.createSession(user.id); // the same sessions as email and password sign-in
     console.log(`[google-auth] ${user.id}: ${outcome}`);
-    return res.redirect(302, `${page}?google_ticket=${encodeURIComponent(googleAuth.issueTicket(sessionToken))}`);
+    return res.redirect(302, `/?google_ticket=${encodeURIComponent(googleAuth.issueTicket(sessionToken))}`);
   } catch (err) {
     console.error("[google-auth] sign-in failed:", err.code || "", err.message);
     return back(err.code === "EMAIL_NOT_VERIFIED" ? "unverified" : err.code === "ACCOUNT_BLOCKED" ? "blocked" : "failed");
@@ -2862,6 +2860,16 @@ app.put("/api/auth/profile", authRequired, async (req, res) => {
   } catch (err) {
     console.error("[auth] Update profile error:", err);
     publicErrors.sendError(res, err, { area: "general", defaultStatus: 400 });
+  }
+});
+
+// Does the signed-in person get the Admin link? Says nothing about anyone else; the admin API checks again itself.
+app.get("/api/auth/access", authRequired, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    res.json({ admin: await admin.hasAccess(req.user) });
+  } catch (err) {
+    publicErrors.sendError(res, err, { area: "general" });
   }
 });
 
@@ -3176,9 +3184,15 @@ function renderAppShell(req) {
   return html.replace(/(content|href)="\/(og-image\.png)"/g, `$1="${base}/$2"`);
 }
 
+// The Credits page only exists while credits are switched on
+app.get("/credits", async (req, res, next) => {
+  await settings.load().catch((e) => console.error("[settings] could not be read:", e.message));
+  res.locals.notFound = !credits.isEnabled();
+  next();
+});
+
 // SPA catch-all fallback for client routing
 app.get("*", (req, res) => {
-  if (appRoutes.isAdminPath(req.path)) res.setHeader("X-Robots-Tag", "noindex");
   // A missing file (anything with an extension: .png, .mp4, .ico, robots.txt…) is a plain 404,
   // never the app page — otherwise broken images/videos fail confusingly
   if (path.extname(req.path)) {
@@ -3188,7 +3202,9 @@ app.get("*", (req, res) => {
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Expires", "0");
   // Unknown addresses still get the app (it shows "Page not found"), but with a real 404 status
-  const status = appRoutes.isKnownAppPath(req.path) ? 200 : 404;
+  // (/admin is one of them, for everybody: a browser asking for a page doesn't say who is signed in)
+  const status = appRoutes.isKnownAppPath(req.path) && !res.locals.notFound ? 200 : 404;
+  if (status === 404) res.setHeader("X-Robots-Tag", "noindex");
   let html;
   try {
     html = renderAppShell(req);

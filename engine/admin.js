@@ -22,6 +22,7 @@ const isMainAdmin = (user) => Boolean(user && user.emailVerified && mainAdmins()
 /** added: the emails added on the page. Without any main admin nobody is one: emptying ADMIN_EMAILS shuts the page. */
 const isAdmin = (user, added = []) => Boolean(user && user.emailVerified && mainAdmins().length && (isMainAdmin(user) || added.includes(emailOf(user))));
 const addedEmails = async () => (await db.listAddedAdmins()).map((a) => a.email);
+const hasAccess = async (user) => isMainAdmin(user) || isAdmin(user, await addedEmails());
 
 function stateOf(run, now) {
   if (run.status === "FAILED") return "failed";
@@ -65,12 +66,11 @@ function createAdminRouter({ authRequired }) {
   const router = express.Router();
   router.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
-    // signed out: the page needs to know to show its sign-in form
     return authRequired(req, res, next);
   });
   router.use(async (req, res, next) => {
     try {
-      if (isMainAdmin(req.user) || isAdmin(req.user, await addedEmails())) return next();
+      if (await hasAccess(req.user)) return next();
       res.status(404).json({ error: "Not found.", code: "NOT_ADMIN" });
     } catch (e) {
       publicErrors.sendError(res, e, { area: "general" });
@@ -296,6 +296,7 @@ function createAdminRouter({ authRequired }) {
       if (!/^\d+$/.test(String(v ?? "").trim()) || Number(v) < min || Number(v) > max) throw bad(`${what} must be a whole number from ${min} to ${max}.`);
       return Number(v);
     };
+    const orNone = (v, max, what) => (v === null || v === "" ? "" : whole(v, 0, max, what)); // empty: no limit
     const yesNo = (v, what) => { if (typeof v !== "boolean") throw bad(`${what} must be on or off.`); return v; };
     const team = (Array.isArray(b.unlimitedEmails) ? b.unlimitedEmails : []).map((e) => text(e, 200).toLowerCase()).filter(Boolean);
     const wrong = team.filter((e) => !emailService.isValidEmail(e) && !/^@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e));
@@ -304,8 +305,8 @@ function createAdminRouter({ authRequired }) {
     const before = currentSettings();
     await settings.save({
       VIDEOS_PAUSED: yesNo(b.videosPaused, "Pausing videos"),
-      DAILY_VIDEO_LIMIT: whole(b.dailyLimit, 0, 1000, "Videos per person"),
-      TOTAL_DAILY_VIDEO_LIMIT: whole(b.totalDailyLimit, 0, 100000, "Videos for the whole app"),
+      DAILY_VIDEO_LIMIT: orNone(b.dailyLimit, 1000, "Videos per person"),
+      TOTAL_DAILY_VIDEO_LIMIT: orNone(b.totalDailyLimit, 100000, "Videos for the whole app"),
       CREDITS_ENABLED: yesNo(b.creditsOn, "Credits"),
       FREE_CREDITS: whole(b.freeCredits, 0, 1000, "Free credits"),
       VIDEO_CREDIT_COST: prices.map((p) => p.join(":")).join(","),
@@ -313,7 +314,7 @@ function createAdminRouter({ authRequired }) {
       UNLIMITED_VIDEO_EMAILS: [...new Set(team)].join(","),
     });
     const after = currentSettings();
-    const show = (v) => (typeof v === "boolean" ? (v ? "on" : "off") : Array.isArray(v) ? v.join(", ") || "nobody" : typeof v === "object" ? Object.values(v).join("/") : String(v));
+    const show = (v) => (v === null ? "no limit" : typeof v === "boolean" ? (v ? "on" : "off") : Array.isArray(v) ? v.join(", ") || "nobody" : typeof v === "object" ? Object.values(v).join("/") : String(v));
     const names = { videosPaused: "pause", dailyLimit: "videos per person", totalDailyLimit: "videos for the app", creditsOn: "credits", freeCredits: "free credits", prices: "credits for 15/20/30 seconds", costPerVideo: "cost per video", unlimitedEmails: "no-limit list" };
     const changed = Object.keys(names).filter((k) => show(before[k]) !== show(after[k])).map((k) => `${names[k]}: ${show(before[k])} → ${show(after[k])}`);
     if (changed.length) await did(req, "Changed settings", "", changed.join("; "));
@@ -326,4 +327,4 @@ function createAdminRouter({ authRequired }) {
   return router;
 }
 
-module.exports = { createAdminRouter, isAdmin };
+module.exports = { createAdminRouter, isAdmin, hasAccess };

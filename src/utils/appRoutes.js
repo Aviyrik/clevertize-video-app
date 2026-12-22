@@ -20,7 +20,7 @@ const VIEW_PATHS = {
 // Screens opened from emailed links; handled by their own components
 const LINK_PATHS = ['/verify-email', '/reset-password'];
 
-const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', '/credits', '/admin', ...LINK_PATHS];
+const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', '/credits', ...LINK_PATHS];
 
 function normalizePath(pathname) {
   const p = String(pathname || '/').split('?')[0].split('#')[0];
@@ -32,7 +32,8 @@ function isKnownAppPath(pathname) {
   return KNOWN_PATHS.includes(normalizePath(pathname));
 }
 
-// The admin page is its own small app (src/admin), loaded only at this address
+// The admin page is its own small app (src/admin). It is left out of KNOWN_PATHS on purpose: to everyone but an admin
+// its address is "Page not found", like any other address that doesn't exist
 function isAdminPath(pathname) {
   return normalizePath(pathname) === '/admin';
 }

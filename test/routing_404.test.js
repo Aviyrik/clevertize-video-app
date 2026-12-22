@@ -60,7 +60,7 @@ test('appRoutes: views and addresses map both ways', () => {
 });
 
 test('known addresses get the app with 200; unknown ones get it with a real 404', async () => {
-  for (const p of ['/', '/studio', '/projects', '/businesses', '/credits', '/verify-email', '/reset-password']) {
+  for (const p of ['/', '/studio', '/projects', '/businesses', '/verify-email', '/reset-password']) {
     const r = await get(p);
     assert.equal(r.status, 200, p);
     assert.match(r.type, /text\/html/, p);

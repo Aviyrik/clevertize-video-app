@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Ban, Check, Copy, Download, Film, History, LayoutDashboard, LogOut, Mail, MessageCircle, MessageSquare, RefreshCw, Search, Send, Settings as Cog, Share2, ShieldCheck, Ticket, Users } from 'lucide-react';
 import BrandMark from '../components/v2/BrandMark.jsx';
-import { readGoogleReturn, googleSignInErrorMessage, startGoogleSignIn } from '../utils/googleSignIn.js';
 
-// The admin page (/admin). It uses the same sign-in as the app; the server decides who is an admin (engine/admin.js).
+// The admin page. Only an admin's browser ever loads this file (AdminGate.jsx): everyone else gets "Page not found".
+// The server decides who is an admin, on every request (engine/admin.js).
 
 const TOKEN = 'clevertize_token';
-let googleReturn = readGoogleReturn('/admin'); // read once, before the first render
 const readToken = () => { try { return localStorage.getItem(TOKEN) || ''; } catch { return ''; } };
 
 async function api(path, { method = 'GET', body } = {}) {
@@ -159,7 +158,7 @@ function Overview({ goTo }) {
         {tile('Credits people still have', num(data.creditsLeft), settings.creditsOn ? 'Credits are on' : 'Credits are switched off', ['settings'])}
         {tile('Accounts with issues', num(accounts.withIssues), `${num(videos.failedThisWeek)} failed videos in 7 days, ${num(videos.stuck)} stuck`, accounts.withIssues ? ['accounts', 'issues'] : null)}
         {tile('Blocked accounts', num(accounts.blocked), 'They can’t sign in', accounts.blocked ? ['accounts', 'blocked'] : null)}
-        {tile('Daily limit', num(settings.dailyLimit), `Videos per account per day, ${num(settings.totalDailyLimit)} for the whole app. New accounts start with ${num(settings.freeCredits)} free ${settings.freeCredits === 1 ? 'credit' : 'credits'}`, ['settings'])}
+        {tile('Daily limit', settings.dailyLimit === null ? 'None' : num(settings.dailyLimit), `Videos per account per day, ${settings.totalDailyLimit === null ? 'no limit' : num(settings.totalDailyLimit)} for the whole app. New accounts start with ${num(settings.freeCredits)} free ${settings.freeCredits === 1 ? 'credit' : 'credits'}`, ['settings'])}
       </div>
       <div className="adm-card">
         <h2>Videos per day</h2>
@@ -562,7 +561,7 @@ function SettingsPage() {
       reload();
     } catch (err) { setStatus({ busy: false, error: err.message, ok: '' }); }
   };
-  const field = (key, label, min, max) => <label className="adm-label">{label}<input className="adm-field" type="number" required min={min} max={max} disabled={locked} value={form[key]} onChange={(e) => change({ [key]: e.target.value })} /></label>;
+  const field = (key, label, min, max, none) => <label className="adm-label">{label}<input className="adm-field" type="number" required={!none} placeholder={none ? 'No limit' : undefined} min={min} max={max} disabled={locked} value={form[key] ?? ''} onChange={(e) => change({ [key]: e.target.value })} /></label>;
   return (
     <>
       <Head title="Settings" note="Changes work straight away. No need to open Render." loading={loading} onReload={reload} />
@@ -574,8 +573,8 @@ function SettingsPage() {
           <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <h2>Videos</h2>
             <Switch label="Pause all videos" note="Nobody can start a new video, your team included. Videos already being made will finish." on={form.videosPaused} disabled={locked} onChange={(v) => change({ videosPaused: v })} />
-            <div className="adm-grid">{field('dailyLimit', 'Videos per person per day', 0, 1000)}{field('totalDailyLimit', 'Videos per day for the whole app', 0, 100000)}{field('costPerVideo', 'What one video costs you (₹)', 1, 100000)}</div>
-            <div className="adm-dim">At most ₹{num(Number(form.totalDailyLimit) * Number(form.costPerVideo))} a day, plus anything people on the no-limit list make. Days start at midnight, India time. The cost is only for estimates.</div>
+            <div className="adm-grid">{field('dailyLimit', 'Videos per person per day', 0, 1000, true)}{field('totalDailyLimit', 'Videos per day for the whole app', 0, 100000, true)}{field('costPerVideo', 'What one video costs you (₹)', 1, 100000)}</div>
+            <div className="adm-dim">Leave a limit empty for no limit. {String(form.totalDailyLimit ?? '').trim() ? `At most ₹${num(Number(form.totalDailyLimit) * Number(form.costPerVideo))} a day, plus anything people on the no-limit list make.` : 'There is no cap on what videos can cost in a day.'} Days start at midnight, India time. The cost is only for estimates.</div>
           </div>
           <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <h2>Credits</h2>
@@ -671,75 +670,31 @@ function Log() {
   );
 }
 
-function SignIn({ onDone, notAdmin, startError }) {
-  const [form, setForm] = useState({ email: '', password: '' });
-  const [state, setState] = useState({ busy: false, error: startError || '' });
-  const submit = async (e) => {
-    e.preventDefault();
-    setState({ busy: true, error: '' });
-    try {
-      const res = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.token) throw new Error(data.error || "We couldn't sign you in. Please try again.");
-      localStorage.setItem(TOKEN, data.token);
-      localStorage.setItem('clevertize_user', JSON.stringify(data.user));
-      onDone();
-    } catch (err) { setState({ busy: false, error: err.message }); }
-  };
-  return (
-    <div className="adm" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <form className="adm-dialog" onSubmit={submit}>
-        <h1>CleverCut admin</h1>
-        <div className="adm-dim" style={{ fontSize: 13 }}>{notAdmin ? 'The account you are signed in with is not an admin. Sign in with an admin account.' : 'Sign in with your admin account.'}</div>
-        <button type="button" className="cc-btn cc-btn--primary" onClick={() => startGoogleSignIn('admin')}>Continue with Google</button>
-        <div className="adm-dim" style={{ textAlign: 'center' }}>or use your password</div>
-        <label className="adm-label">Email<input className="adm-field" type="email" autoComplete="username" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
-        <label className="adm-label">Password<input className="adm-field" type="password" autoComplete="current-password" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
-        <Message error={state.error} />
-        <button type="submit" className="cc-btn cc-btn--secondary" disabled={state.busy}>{state.busy ? 'Signing in…' : 'Sign in'}</button>
-      </form>
-    </div>
-  );
-}
-
 const TABS = [['overview', 'Overview', LayoutDashboard], ['accounts', 'Accounts', Users], ['videos', 'Videos', Film], ['invite', 'Invite people', Send], ['codes', 'Invite codes', Ticket], ['feedback', 'Feedback', MessageSquare], ['settings', 'Settings', Cog], ['admins', 'Admins', ShieldCheck], ['log', 'Admin log', History]];
 
 export default function AdminApp() {
-  const [access, setAccess] = useState('checking'); // checking | in | signedout | notadmin | error
+  const [access, setAccess] = useState('checking'); // checking | in | error
   const [email, setEmail] = useState('');
-  const [signInError, setSignInError] = useState('');
   const [tab, setTab] = useState(['overview', null]);
   const check = useCallback(async () => {
     setAccess('checking');
-    const { ticket, error } = googleReturn;
-    googleReturn = { ticket: '', error: '' }; // the ticket works once
-    if (error) setSignInError(googleSignInErrorMessage(error));
-    if (ticket) {
-      try {
-        const res = await fetch('/api/auth/google/exchange', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket }) });
-        const data = await res.json();
-        if (!res.ok || !data.token) throw new Error('no session');
-        localStorage.setItem(TOKEN, data.token);
-        localStorage.setItem('clevertize_user', JSON.stringify(data.user));
-      } catch { setSignInError(googleSignInErrorMessage('failed')); setAccess('signedout'); return; }
-    }
-    if (!readToken()) { setAccess('signedout'); return; }
     try {
       setEmail((await api('/overview')).admin.email);
       setAccess('in');
-    } catch (e) { setAccess(e.status === 401 ? 'signedout' : e.code === 'NOT_ADMIN' ? 'notadmin' : 'error'); }
+    } catch (e) {
+      if (e.status === 401 || e.code === 'NOT_ADMIN') window.location.replace('/');
+      else setAccess('error');
+    }
   }, []);
-  const startedRef = useRef(false); // once: a second run would find the Google ticket already used
-  useEffect(() => { document.title = 'CleverCut admin'; if (!startedRef.current) { startedRef.current = true; check(); } }, [check]);
+  useEffect(() => { document.title = 'CleverCut admin'; check(); }, [check]);
   const signOut = async () => {
     await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${readToken()}` } }).catch(() => {});
     try { localStorage.removeItem(TOKEN); localStorage.removeItem('clevertize_user'); } catch {}
-    setAccess('signedout');
+    window.location.replace('/');
   };
   let page;
   if (access === 'checking') page = <div className="adm" style={{ padding: 40 }}><span className="adm-dim">Loading…</span></div>;
   else if (access === 'error') page = <div className="adm" style={{ padding: 40 }}><Message error="The admin page couldn't load. Please try again." /><button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" style={{ marginTop: 14 }} onClick={check}>Try again</button></div>;
-  else if (access !== 'in') page = <SignIn onDone={check} startError={signInError} notAdmin={access === 'notadmin'} />;
   else {
     const View = { overview: Overview, accounts: Accounts, videos: Videos, invite: Invite, codes: Codes, feedback: Feedback, settings: SettingsPage, admins: Admins, log: Log }[tab[0]];
     page = (
