@@ -15,6 +15,7 @@ const store = require("./engine/store");
 const magnific = require("./engine/magnific");
 const videoStore = require("./engine/videoStore"); // legacy Supabase copies: only recognised now, no new ones
 const renderLimit = require("./engine/renderLimit"); // videos per user per day
+const admin = require("./engine/admin"); // the admin page's API, for ADMIN_EMAILS only
 const credits = require("./engine/credits"); // what a video costs a user (off unless CREDITS_ENABLED=true)
 const videoStorage = require("./engine/videoStorage"); // our copy of every video (R2), signed URLs only
 const { extractSceneParts, compileShotSpecification, compileShotPrompt } = require("./engine/compiler");
@@ -2071,6 +2072,8 @@ app.get("/api/credits", authRequired, async (req, res) => {
   }
 });
 
+app.use("/api/admin", admin.createAdminRouter({ authRequired }));
+
 app.post("/api/credits/redeem", authRequired, async (req, res) => {
   try {
     res.json(await credits.redeem(req.user, req.body?.code));
@@ -2792,7 +2795,7 @@ app.get(googleAuth.CALLBACK_PATH, async (req, res) => {
     return res.redirect(302, `/?google_ticket=${encodeURIComponent(googleAuth.issueTicket(sessionToken))}`);
   } catch (err) {
     console.error("[google-auth] sign-in failed:", err.code || "", err.message);
-    return back(err.code === "EMAIL_NOT_VERIFIED" ? "unverified" : "failed");
+    return back(err.code === "EMAIL_NOT_VERIFIED" ? "unverified" : err.code === "ACCOUNT_BLOCKED" ? "blocked" : "failed");
   }
 });
 
@@ -3172,6 +3175,7 @@ function renderAppShell(req) {
 
 // SPA catch-all fallback for client routing
 app.get("*", (req, res) => {
+  if (appRoutes.isAdminPath(req.path)) res.setHeader("X-Robots-Tag", "noindex");
   // A missing file (anything with an extension: .png, .mp4, .ico, robots.txt…) is a plain 404,
   // never the app page — otherwise broken images/videos fail confusingly
   if (path.extname(req.path)) {

@@ -201,7 +201,7 @@ test("expired, stopped and unknown codes give nothing; the messages reach the us
   await db.createPromoCode({ code: "OLD-CODE", credits: 3, maxUses: 5, expiresAt: new Date(Date.now() - 1000).toISOString() });
   await db.createPromoCode({ code: "STOPPED-1", credits: 3, maxUses: 5 });
   await db.createPromoCode({ code: "REAL-ONE", credits: 3, maxUses: 5 });
-  await db.stopPromoCode("STOPPED-1");
+  await db.setPromoCodeActive("STOPPED-1", false);
   const { token } = await newUser("guesser");
   const answers = [await redeem(token, "OLD-CODE"), await redeem(token, "STOPPED-1"), await redeem(token, "NOPE-1"), await redeem(token, "'; DROP--"), await redeem(token, ""), await redeem(token, "NOPE-2")];
   assert.deepEqual(answers.map((a) => a.body.code), ["PROMO_EXPIRED", ...Array(5).fill("PROMO_UNKNOWN")]);

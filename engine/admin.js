@@ -1,0 +1,178 @@
+// The admin page's API (/admin in the browser). Only for the people in ADMIN_EMAILS, with a verified email; to
+// everyone else, signed in or not, these addresses don't exist.
+//
+//   ADMIN_EMAILS         comma-separated emails that may open the admin page (none by default)
+//   VIDEO_COST_RUPEES    what one video costs you, for the estimate on the Overview (default 400)
+const crypto = require("crypto");
+const express = require("express");
+const db = require("./db");
+const credits = require("./credits");
+const { dailyLimit, startOfDayIST } = require("./renderLimit");
+const publicErrors = require("./publicErrors");
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const STUCK_MS = 60 * 60 * 1000; // a render still going after an hour needs a look
+
+function isAdmin(user) {
+  const email = String((user && user.email) || "").trim().toLowerCase();
+  return Boolean(email && user.emailVerified && String(process.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).includes(email));
+}
+
+function stateOf(run, now) {
+  if (run.status === "FAILED") return "failed";
+  if (run.hasVideo) return "ready";
+  return now - Date.parse(run.createdAt) > STUCK_MS ? "stuck" : "making";
+}
+
+const bad = (message, status = 400) => Object.assign(new Error(message), { status, forAdmin: true });
+const text = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
+
+async function runsWithState() {
+  const now = Date.now();
+  return (await db.adminVideoRuns()).map((r) => ({ ...r, state: stateOf(r, now) }));
+}
+
+async function accountsWithVideos() {
+  const [accounts, runs] = await Promise.all([db.adminAccounts(), runsWithState()]);
+  const weekAgo = new Date(Date.now() - 7 * DAY_MS).toISOString();
+  const byUser = new Map();
+  for (const r of runs) {
+    if (!byUser.has(r.userId)) byUser.set(r.userId, []);
+    byUser.get(r.userId).push(r);
+  }
+  return {
+    runs,
+    accounts: accounts.map((a) => {
+      const mine = byUser.get(a.id) || [];
+      const failedThisWeek = mine.filter((r) => r.state === "failed" && r.createdAt >= weekAgo).length;
+      const stuck = mine.filter((r) => r.state === "stuck").length;
+      return {
+        ...a, isAdmin: isAdmin(a), videos: mine.filter((r) => r.state === "ready").length, failed: mine.filter((r) => r.state === "failed").length,
+        failedThisWeek, stuck, hasIssue: failedThisWeek > 0 || stuck > 0, lastVideoAt: mine.length ? mine[0].createdAt : null,
+      };
+    }),
+  };
+}
+
+function createAdminRouter({ authRequired }) {
+  const router = express.Router();
+  router.use((req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    // signed out: the page needs to know to show its sign-in form
+    return authRequired(req, res, next);
+  });
+  router.use((req, res, next) => (isAdmin(req.user) ? next() : res.status(404).json({ error: "Not found.", code: "NOT_ADMIN" })));
+
+  const route = (fn) => async (req, res) => {
+    try {
+      res.json(await fn(req));
+    } catch (e) {
+      if (e.forAdmin) {
+        res.locals.publicErrorChecked = true; // written here, for the admin
+        return res.status(e.status).json({ error: e.message });
+      }
+      publicErrors.sendError(res, e, { area: "general" });
+    }
+  };
+  const did = (req, what) => console.log(`[admin] ${req.user.email}: ${what}`);
+  const needsSetup = async () => {
+    if (!(await db.hasSoftLaunchTables())) throw bad("Run the setup on the Overview first.", 409);
+  };
+  const accountOf = async (id) => {
+    const a = (await db.adminAccounts()).find((x) => x.id === id);
+    if (!a) throw bad("That account no longer exists.", 404);
+    return a;
+  };
+
+  router.get("/overview", route(async (req) => {
+    const { accounts, runs } = await accountsWithVideos();
+    const today = startOfDayIST();
+    const weekAgo = new Date(Date.now() - 7 * DAY_MS).toISOString();
+    const count = (list, test) => list.filter(test).length;
+    const cost = Number(process.env.VIDEO_COST_RUPEES) > 0 ? Number(process.env.VIDEO_COST_RUPEES) : 400;
+    const paid = (r) => r.state !== "failed";
+    return {
+      admin: { email: req.user.email },
+      accounts: { total: accounts.length, thisWeek: count(accounts, (a) => a.createdAt >= weekAgo), verified: count(accounts, (a) => a.emailVerified), signedIn: count(accounts, (a) => a.lastSignIn), blocked: count(accounts, (a) => a.blocked), withIssues: count(accounts, (a) => a.hasIssue) },
+      videos: { today: count(runs, (r) => paid(r) && r.createdAt >= today), thisWeek: count(runs, (r) => paid(r) && r.createdAt >= weekAgo), total: count(runs, paid), failedThisWeek: count(runs, (r) => r.state === "failed" && r.createdAt >= weekAgo), making: count(runs, (r) => r.state === "making"), stuck: count(runs, (r) => r.state === "stuck") },
+      cost: { perVideo: cost, thisWeek: cost * count(runs, (r) => paid(r) && r.createdAt >= weekAgo), total: cost * count(runs, paid) },
+      creditsLeft: accounts.reduce((n, a) => n + Math.max(0, a.credits), 0),
+      settings: { setupDone: await db.hasSoftLaunchTables(), creditsOn: credits.isEnabled(), dailyLimit: dailyLimit(), freeCredits: credits.freeCredits() },
+      days: Array.from({ length: 14 }, (_, i) => {
+        const from = new Date(Date.parse(today) - (13 - i) * DAY_MS).toISOString();
+        const to = new Date(Date.parse(from) + DAY_MS).toISOString();
+        return { day: from, videos: count(runs, (r) => paid(r) && r.createdAt >= from && r.createdAt < to) };
+      }),
+    };
+  }));
+
+  router.post("/setup", route(async (req) => {
+    await db.createCreditsTable();
+    did(req, "ran the soft-launch database setup");
+    return { ok: true };
+  }));
+
+  router.get("/accounts", route(async () => ({ accounts: (await accountsWithVideos()).accounts })));
+
+  router.post("/accounts/:id/block", route(async (req) => {
+    await needsSetup();
+    const a = await accountOf(req.params.id);
+    if (isAdmin(a)) throw bad("An admin account can't be blocked. Take it off the admin list first.");
+    await db.blockAccount(a.id, { reason: text(req.body && req.body.reason, 300), by: req.user.email });
+    did(req, `blocked ${a.id}`);
+    return { ok: true };
+  }));
+  router.post("/accounts/:id/unblock", route(async (req) => {
+    await needsSetup();
+    await db.unblockAccount((await accountOf(req.params.id)).id);
+    did(req, `unblocked ${req.params.id}`);
+    return { ok: true };
+  }));
+  router.post("/accounts/:id/credits", route(async (req) => {
+    await needsSetup();
+    const a = await accountOf(req.params.id);
+    const amount = Number(req.body && req.body.amount);
+    if (!Number.isInteger(amount) || amount < 1 || amount > 1000) throw bad("Credits must be a whole number from 1 to 1000.");
+    await db.addCredits({ userId: a.id, kind: "grant", amount, ref: crypto.randomUUID(), note: text(req.body.note, 200) });
+    did(req, `gave ${amount} credits to ${a.id}`);
+    return { ok: true, credits: await db.getCreditBalance(a.id) };
+  }));
+
+  router.get("/videos", route(async () => {
+    const [runs, accounts] = await Promise.all([runsWithState(), db.adminAccounts()]);
+    const emails = new Map(accounts.map((a) => [a.id, a.email]));
+    return { videos: runs.slice(0, 500).map((r) => ({ runId: r.runId, email: emails.get(r.userId) || "", state: r.state, createdAt: r.createdAt })) };
+  }));
+
+  router.get("/codes", route(async () => {
+    if (!(await db.hasSoftLaunchTables())) return { codes: [], setupNeeded: true };
+    const [codes, uses, accounts] = await Promise.all([db.listPromoCodes(), db.adminCodeUses(), db.adminAccounts()]);
+    const emails = new Map(accounts.map((a) => [a.id, a.email]));
+    return { codes: codes.map((c) => ({ ...c, usedBy: uses.filter((u) => u.code === c.code).map((u) => ({ email: emails.get(u.userId) || "", at: u.at })) })).reverse() };
+  }));
+  router.post("/codes", route(async (req) => {
+    await needsSetup();
+    const b = req.body || {};
+    let made;
+    try {
+      made = await credits.createCodes({ howMany: b.howMany, credits: b.credits, maxUses: b.maxUses, expires: text(b.expires, 10), note: text(b.note, 200), wanted: text(b.code, 60) });
+    } catch (e) {
+      throw e.badInput ? bad(e.message) : e;
+    }
+    did(req, `made ${made.length} codes`);
+    return { codes: made };
+  }));
+  router.post("/codes/:code/active", route(async (req) => {
+    await needsSetup();
+    const active = Boolean(req.body && req.body.active);
+    if (!(await db.setPromoCodeActive(credits.normalizeCode(req.params.code), active))) throw bad("That code no longer exists.", 404);
+    did(req, `${active ? "activated" : "stopped"} code ${req.params.code}`);
+    return { ok: true };
+  }));
+
+  router.get("/feedback", route(async () => ({ feedback: await db.adminFeedback() })));
+  router.use((req, res) => res.status(404).json({ error: "Not found." }));
+  return router;
+}
+
+module.exports = { createAdminRouter, isAdmin };

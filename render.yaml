@@ -23,7 +23,12 @@ services:
         value: "3"
       - key: UNLIMITED_VIDEO_EMAILS
         sync: false
-      # credits: run `npm run credits -- setup` once, then set to "true" at launch (see .env.example)
+      # who may open /admin (comma-separated emails), and the cost per video it uses for its estimate
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: VIDEO_COST_RUPEES
+        value: "400"
+      # credits: press Set up on /admin once, then set to "true" at launch (see .env.example)
       - key: CREDITS_ENABLED
         value: "false"
       - key: FREE_CREDITS

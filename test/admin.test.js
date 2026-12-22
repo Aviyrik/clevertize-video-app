@@ -1,0 +1,141 @@
+// The admin page's API (engine/admin.js): invisible to everyone but the listed admins, right numbers, blocks that
+// hold at every way in, and invite codes. Set TEST_DATABASE_URL to an empty local database to run it on Postgres.
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "admin-"));
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || "";
+process.env.ANTHROPIC_API_KEY = "test";
+process.env.MAGNIFIC_API_KEY = "test";
+process.env.FESTIVAL_LIVE = "off";
+process.env.ADMIN_EMAILS = "Owner@admin.example, unverified@admin.example";
+process.env.CREDITS_ENABLED = "true";
+process.env.FREE_CREDITS = "0";
+process.env.VIDEO_COST_RUPEES = "400";
+process.env.EMAIL_VERIFICATION_REQUIRED = "false";
+const PG = process.env.TEST_DATABASE_URL;
+
+const { app } = require("../server");
+const db = require("../engine/db");
+let base, server, owner;
+const sql = async (q, args) => { const { Client } = require("pg"); const c = new Client({ connectionString: PG }); await c.connect(); await c.query(q, args); await c.end(); };
+const editFile = (name, fn) => { const f = path.join(process.env.DATA_DIR, name); const v = JSON.parse(fs.readFileSync(f, "utf8")); fn(v); fs.writeFileSync(f, JSON.stringify(v)); };
+const newUser = async (email, verified = true) => {
+  const user = await db.createUser({ email, password: "password123", name: email.split("@")[0] });
+  if (verified) await (PG ? sql("UPDATE users SET email_verified = TRUE WHERE id = $1", [user.id]) : editFile("users.json", (l) => { l.find((u) => u.id === user.id).emailVerified = true; }));
+  return { user, token: await db.createSession(user.id) };
+};
+const age = (runId, ms) => { const at = new Date(Date.now() - ms).toISOString(); return PG ? sql("UPDATE video_runs SET created_at = $2 WHERE run_id = $1", [runId, at]) : editFile("video_runs.json", (l) => { l.find((r) => r.runId === runId).createdAt = at; }); };
+const call = async (method, p, token, body) => {
+  const res = await fetch(base + p, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return { status: res.status, body: await res.json().catch(() => null) };
+};
+const asOwner = (method, p, body) => call(method, `/api/admin${p}`, owner.token, body);
+
+test.before(async () => {
+  await new Promise((r) => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; r(); }); });
+  owner = await newUser("owner@admin.example");
+});
+test.after(() => { server.close(); if (PG) setTimeout(() => process.exit(), 100); });
+
+test("only a listed admin with a verified email gets in; everyone else is told nothing is here", async () => {
+  const other = await newUser("someone@shop.example");
+  const unverified = await newUser("unverified@admin.example", false);
+  const paths = [["GET", "/overview"], ["GET", "/accounts"], ["GET", "/videos"], ["GET", "/codes"], ["GET", "/feedback"], ["POST", "/codes"], ["POST", "/setup"], ["POST", `/accounts/${owner.user.id}/block`], ["POST", `/accounts/${other.user.id}/credits`]];
+  for (const [m, p] of paths) {
+    const body = m === "POST" ? { howMany: 1, credits: 1, amount: 5 } : undefined;
+    assert.equal((await call(m, `/api/admin${p}`, null, body)).status, 401, p);
+    assert.equal((await call(m, `/api/admin${p}`, other.token, body)).status, 404, p);
+    assert.equal((await call(m, `/api/admin${p}`, unverified.token, body)).status, 404, p);
+  }
+  assert.equal((await asOwner("GET", "/overview")).status, 200);
+  const list = process.env.ADMIN_EMAILS;
+  process.env.ADMIN_EMAILS = "";
+  assert.equal((await asOwner("GET", "/overview")).status, 404, "no list, no admins");
+  process.env.ADMIN_EMAILS = list;
+});
+
+test("before the setup the numbers still show; the setup button makes the tables", { skip: !PG }, async () => {
+  assert.equal((await asOwner("GET", "/overview")).body.settings.setupDone, false);
+  assert.equal((await asOwner("GET", "/accounts")).status, 200);
+  assert.equal((await asOwner("GET", "/codes")).body.setupNeeded, true);
+  assert.equal((await asOwner("POST", "/codes", { howMany: 1, credits: 1 })).status, 409);
+  assert.equal((await asOwner("POST", "/setup")).status, 200);
+  assert.equal((await asOwner("POST", "/setup")).status, 200, "pressing it again is harmless");
+  assert.equal((await asOwner("GET", "/overview")).body.settings.setupDone, true);
+});
+
+test("accounts and overview count videos, failures and stuck renders", async () => {
+  const { user } = await newUser("busy@shop.example");
+  for (const n of [1, 2, 3, 4, 5]) await db.saveVideoRun(`adm_${n}`, user.id, { status: "PENDING" });
+  await db.updateVideoRun("adm_1", { status: "COMPLETED", videoUrl: "https://cdn.example.com/1.mp4" });
+  await db.updateVideoRun("adm_2", { status: "FAILED" });
+  await age("adm_3", 2 * 60 * 60 * 1000);
+  await db.updateVideoRun("adm_5", { status: "FAILED" });
+  await age("adm_5", 9 * 24 * 60 * 60 * 1000);
+  const a = (await asOwner("GET", "/accounts")).body.accounts.find((x) => x.id === user.id);
+  assert.deepEqual([a.videos, a.failed, a.failedThisWeek, a.stuck, a.hasIssue], [1, 2, 1, 1, true]);
+  assert.equal(JSON.stringify(a).includes("password"), false);
+  const o = (await asOwner("GET", "/overview")).body;
+  assert.deepEqual([o.videos.total, o.videos.failedThisWeek, o.videos.stuck, o.videos.making, o.cost.total], [3, 1, 1, 1, 1200]);
+  assert.equal(o.accounts.withIssues, 1);
+  const videos = (await asOwner("GET", "/videos")).body.videos;
+  assert.deepEqual(videos.filter((v) => v.email === "busy@shop.example").map((v) => v.state).sort(), ["failed", "failed", "making", "ready", "stuck"]);
+  assert.equal(JSON.stringify(videos).includes("cdn.example.com"), false, "no links to people's videos");
+});
+
+test("a blocked account is signed out and can't come back until unblocked", async () => {
+  const { user, token } = await newUser("trouble@shop.example");
+  assert.equal((await asOwner("POST", `/accounts/${user.id}/block`, { reason: "Spam" })).status, 200);
+  assert.equal((await call("GET", "/api/auth/me", token)).status, 401);
+  const login = () => call("POST", "/api/auth/login", null, { email: "trouble@shop.example", password: "password123" });
+  const refused = await login();
+  assert.deepEqual([refused.status, refused.body.code], [403, "ACCOUNT_BLOCKED"]);
+  assert.match(refused.body.error, /has been blocked/);
+  await assert.rejects(db.createSession(user.id), { code: "ACCOUNT_BLOCKED" }, "Google, email links and password resets use the same door");
+  assert.equal((await asOwner("GET", "/accounts")).body.accounts.find((a) => a.id === user.id).blocked.why, "Spam");
+  assert.equal((await asOwner("POST", `/accounts/${user.id}/unblock`)).status, 200);
+  assert.equal((await login()).status, 200);
+  assert.equal((await asOwner("POST", `/accounts/${owner.user.id}/block`)).status, 400, "an admin can't lock themselves out");
+  assert.equal((await asOwner("POST", "/accounts/nobody/block")).status, 404);
+});
+
+test("codes are made, used, stopped and activated from the page", async () => {
+  const made = await asOwner("POST", "/codes", { howMany: 100, credits: 1, maxUses: 1, note: "Soft launch" });
+  assert.equal(new Set(made.body.codes).size, 100);
+  const [first, second] = made.body.codes;
+  const { token } = await newUser("tester@shop.example");
+  const use = (code) => call("POST", "/api/credits/redeem", token, { code });
+  assert.equal((await use(first)).body.balance, 1);
+  assert.equal((await asOwner("POST", `/codes/${second}/active`, { active: false })).status, 200);
+  assert.equal((await use(second)).status, 404);
+  assert.equal((await asOwner("POST", `/codes/${second}/active`, { active: true })).status, 200);
+  assert.equal((await use(second)).body.balance, 2);
+  const { codes } = (await asOwner("GET", "/codes")).body;
+  assert.equal(codes.length, 100);
+  assert.deepEqual(codes.find((c) => c.code === first).usedBy.map((u) => u.email), ["tester@shop.example"]);
+  for (const wrong of [{ howMany: 0, credits: 1 }, { howMany: 5000, credits: 1 }, { howMany: 1, credits: "lots" }, { howMany: 1, credits: 1, expires: "2020-01-01" }, { howMany: 1, credits: 1, expires: "soon" }]) {
+    const r = await asOwner("POST", "/codes", wrong);
+    assert.equal(r.status, 400, JSON.stringify(wrong));
+    assert.match(r.body.error, /must be/);
+  }
+  assert.equal((await asOwner("POST", "/codes/NOPE-123/active", { active: false })).status, 404);
+});
+
+test("credits can be given to an account, within reason", async () => {
+  const { user, token } = await newUser("lucky@shop.example");
+  assert.equal((await asOwner("POST", `/accounts/${user.id}/credits`, { amount: 5, note: "Sorry about the failed video" })).body.credits, 5);
+  for (const amount of [0, -3, 1.5, 99999, "x"]) assert.equal((await asOwner("POST", `/accounts/${user.id}/credits`, { amount })).status, 400);
+  assert.equal((await call("GET", "/api/credits", token)).body.history[0].note, "Sorry about the failed video");
+});
+
+test("the page has its own address and is kept out of search engines", async () => {
+  const routes = require("../src/utils/appRoutes.js");
+  assert.equal(routes.isAdminPath("/admin/"), true);
+  assert.equal(routes.isKnownAppPath("/admin"), true);
+  const res = await fetch(`${base}/admin`);
+  assert.equal(res.headers.get("x-robots-tag"), "noindex");
+});
