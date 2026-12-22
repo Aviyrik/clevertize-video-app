@@ -3,14 +3,9 @@ export const SITE_URL = 'https://clevercut.app';
 export const COMPANY = {
   product: 'CleverCut',
   legalName: 'Clevertize Private Limited',
-  email: 'viki@clevertize.com',
-  phone: '+91 98808 96097',
-  phoneLink: '+919880896097',
   site: 'https://www.clevertize.com',
-  offices: [
-    { city: 'Bengaluru', lines: ['WeWork Galaxy, 43, Residency Road', 'Shanthala Nagar, Ashok Nagar', 'Bengaluru, Karnataka 560025'] },
-    { city: 'Mumbai', lines: ['WeWork Chromium, Jogeshwari-Vikhroli Link Road', 'Milind Nagar, Powai', 'Mumbai, Maharashtra 400076'] },
-  ],
+  // No email, phone number or street address on the website: people write through this page or the app's Feedback button
+  contactPage: 'https://clevertize.com/career.php#contact',
   social: [
     ['LinkedIn', 'https://www.linkedin.com/company/clevertize'],
     ['Instagram', 'https://www.instagram.com/clevertize/'],

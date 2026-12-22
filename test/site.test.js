@@ -20,7 +20,13 @@ test('website: the pages payment companies ask for all exist, and policies name 
   for (const p of ['/about', '/contact', '/pricing', '/terms', '/privacy', '/refunds']) assert.ok(routes.isSitePath(p), p);
   const legal = read('src/site/legal.js');
   assert.ok(!/clevercut\.ai/.test(legal), 'the old addresses at clevercut.ai do not exist');
-  assert.ok(legal.includes('COMPANY.email'));
+  assert.ok(legal.includes('clevercut.app/contact'));
+});
+
+test('website: no email address, phone number or street address is shown', () => {
+  for (const f of [...fs.readdirSync(path.join(root, 'src/site')).map((x) => `src/site/${x}`), 'src/landing/LandingPage.jsx']) {
+    assert.ok(!/mailto:|tel:|@clevertize\.com|\+91|WeWork|Residency Road/i.test(read(f)), f);
+  }
 });
 
 test('website: the admin page is never mentioned', () => {

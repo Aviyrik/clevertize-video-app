@@ -6,7 +6,7 @@
 import { COMPANY } from './company.js';
 
 export const LEGAL_UPDATED = '22 December 2026';
-const contact = `Write to ${COMPANY.email} or call ${COMPANY.phone}. Our office is at ${COMPANY.offices[0].lines.join(', ')}.`;
+const contact = 'Logged in? Use the Feedback button in the app. Otherwise go to clevercut.app/contact, which shows how to reach us.';
 
 export const TERMS = {
   title: 'CleverCut Terms of Service',
@@ -68,7 +68,7 @@ export const REFUNDS = {
     { h: 'If you change your mind', p: ['You can ask for a refund of a credit pack within 7 days of buying it if none of its credits have been used. Once a credit from the pack has been used, the pack can’t be refunded, except where the law says otherwise.'] },
     { h: 'If you don’t like a video', p: ['Making a video uses paid computing time, so a finished video uses its credit even if it isn’t what you hoped for. You approve the script before that happens. If the video has a clear fault, such as missing sound or the wrong product, send it to us and we will look at returning the credit.'] },
     { h: 'Cancelling', p: ['There is no subscription, so there is nothing to cancel. Free and invite credits have no cash value.'] },
-    { h: 'How to ask', p: [`Email ${COMPANY.email} from your account’s address with the payment date and amount. We reply within 3 working days. Approved refunds go back to the original payment method, usually within 7 working days.`] },
+    { h: 'How to ask', p: [`Log in and use the Feedback button, with the payment date and amount. We reply within 3 working days. Approved refunds go back to the original payment method, usually within 7 working days.`] },
     { h: 'Delivery', p: ['CleverCut is a digital service. Nothing is shipped. Credits appear in your account after payment, and finished videos appear in your projects.'] },
   ],
 };
@@ -89,6 +89,6 @@ export const ACCEPTABLE_USE = {
     { h: 'Label AI-made ads when you should', p: ['In India, the Advertising Standards Council’s guidelines ask advertisers to tell people when AI-made content could affect their decision. Platforms have their own rules too. Our guide to AI ad labels explains the basics.'] },
     { h: 'Don’t misuse the service', list: ['Don’t try to get around limits, credits or security.', 'Don’t open extra accounts to collect free credits.', 'Don’t copy, resell or overload the service with automated requests.'] },
     { h: 'What happens if you do', p: ['We may remove content, stop videos or suspend the account, and we will co-operate with lawful requests from authorities.'] },
-    { h: 'Report something', p: [`If you see something made with CleverCut that breaks these rules, email ${COMPANY.email} with a link and a short explanation.`] },
+    { h: 'Report something', p: [`If you see something made with CleverCut that breaks these rules, tell us through clevercut.app/contact with a link and a short explanation.`] },
   ],
 };

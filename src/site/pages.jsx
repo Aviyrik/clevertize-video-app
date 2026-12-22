@@ -228,10 +228,10 @@ function Contact() {
     <>
       <Head title="Contact us" lead="Tell us what you are trying to do and we will point you the right way." />
       <div className="st-contact">
-        <section><h2>Help with your account</h2><p>Write from the email address you signed up with. If a video went wrong, add its project name.</p><p><a href={`mailto:${COMPANY.email}?subject=Help%20with%20CleverCut`}>{COMPANY.email}</a></p><p>Already logged in? The Feedback button in the app reaches us too.</p></section>
-        <section><h2>Agencies and larger teams</h2><p>For several brands, more videos or an invoice, call or write.</p><p><a href={`tel:${COMPANY.phoneLink}`}>{COMPANY.phone}</a></p></section>
-        <section><h2>Privacy and complaints</h2><p>To ask about your data or report an ad, write with “Privacy” or “Complaint” in the subject. We reply within 30 days, and sooner for urgent reports.</p><p><a href={`mailto:${COMPANY.email}?subject=Privacy`}>{COMPANY.email}</a></p></section>
-        {COMPANY.offices.map((o) => <section key={o.city}><h2>{o.city} office</h2><address>{o.lines.map((l) => <span key={l}>{l}</span>)}</address></section>)}
+        <section><h2>Help with your account</h2><p>Log in and press Feedback at the top of the app. Your message reaches our team with your account details, so say what went wrong and which project it was.</p><p><a href="/login">Log in</a></p></section>
+        <section><h2>Agencies and larger teams</h2><p>For several brands, more videos or an invoice, write to us through the Clevertize contact page.</p><p><a href={COMPANY.contactPage} target="_blank" rel="noopener">Clevertize contact page</a></p></section>
+        <section><h2>Privacy and complaints</h2><p>To ask about your data or report an ad, use the Clevertize contact page and start your message with “CleverCut privacy” or “CleverCut complaint”. We reply within 30 days, and sooner for urgent reports.</p><p><a href={COMPANY.contactPage} target="_blank" rel="noopener">Clevertize contact page</a></p></section>
+        <section><h2>Can’t log in?</h2><p>Use “Forgot password” on the log-in page first. If that doesn’t work, write to us through the Clevertize contact page.</p><p><a href="/help">Read the help page</a></p></section>
       </div>
     </>
   );
@@ -299,7 +299,7 @@ export const PAGES = [
   page('/guides', 'Guides to making better video ads', 'Practical guides on briefs, video sizes, AI labels in India and the 2027 festival calendar.', () => <GuidesList />),
   ...GUIDES.map((g) => page(`/guides/${g.slug}`, g.title, g.description, () => <Guide guide={g} />, { crumbs: [['Guides', '/guides'], [g.title]], article: g.date, image: `/photos/${g.photo}.webp` })),
   page('/about', 'About CleverCut', 'CleverCut is made by Clevertize, an advertising agency in Bengaluru and Mumbai. Why we built it and how we think about AI in ads.', () => <About />),
-  page('/contact', 'Contact CleverCut', 'Email, phone and office addresses for CleverCut support, agencies and privacy questions.', () => <Contact />),
+  page('/contact', 'Contact CleverCut', 'How to reach CleverCut for help with your account, agency work and privacy questions.', () => <Contact />),
   page('/help', 'Help and questions', 'Answers about starting an ad, languages, video length, credits, ownership and deleting your account.', () => <Help />),
   page('/terms', 'Terms of Service', 'The terms for using CleverCut.', () => <Legal doc={TERMS} />),
   page('/privacy', 'Privacy Policy', 'What CleverCut collects, why, who processes it and how to delete it.', () => <Legal doc={PRIVACY} />),
@@ -310,7 +310,7 @@ export const HOME = { path: '/', title: 'CleverCut: AI video ads for Indian busi
 
 /** Machine-readable details for search engines. Only things that are visible on the page. */
 export function structuredData(p) {
-  const org = { '@type': 'Organization', '@id': `${SITE_URL}/#org`, name: COMPANY.product, legalName: COMPANY.legalName, url: `${SITE_URL}/`, logo: `${SITE_URL}/og-image.png`, email: COMPANY.email, telephone: COMPANY.phone, sameAs: COMPANY.social.map(([, u]) => u), address: { '@type': 'PostalAddress', streetAddress: '43, Residency Road, Ashok Nagar', addressLocality: 'Bengaluru', addressRegion: 'Karnataka', postalCode: '560025', addressCountry: 'IN' } };
+  const org = { '@type': 'Organization', '@id': `${SITE_URL}/#org`, name: COMPANY.product, legalName: COMPANY.legalName, url: `${SITE_URL}/`, logo: `${SITE_URL}/og-image.png`, sameAs: COMPANY.social.map(([, u]) => u) };
   const graph = [];
   if (p.path === '/') graph.push(org, { '@type': 'WebSite', name: COMPANY.product, url: `${SITE_URL}/`, publisher: { '@id': org['@id'] } });
   if (p.path === '/contact' || p.path === '/about') graph.push(org);

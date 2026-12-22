@@ -42,11 +42,6 @@ export default function SiteLayout({ path = '/', onLogin, onSignup, children }) 
           <div className="st-foot-brand">
             <span className="lp-brand"><BrandMark size={32} title="" /><span>CleverCut</span></span>
             <p>Video ads for Indian businesses, made by the advertising people at Clevertize.</p>
-            <address>
-              {COMPANY.offices[0].lines.map((l) => <span key={l}>{l}</span>)}
-              <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>
-              <a href={`tel:${COMPANY.phoneLink}`}>{COMPANY.phone}</a>
-            </address>
           </div>
           {FOOTER.map(([title, items]) => (
             <nav key={title} aria-label={title}>
