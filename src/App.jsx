@@ -2216,6 +2216,22 @@ export default function App() {
     }
     loadCredits().catch(() => {});
   }, [authToken, activeAppView, videoUrl, isRendering, isBusy]);
+  // The Credits page only exists while credits are switched on
+  useEffect(() => {
+    if (activeAppView === 'credits' && creditsSummary && !creditsSummary.enabled) setIsNotFound(true);
+  }, [activeAppView, creditsSummary]);
+  // The Admin link: the server says whether this person gets it
+  const [hasAdminAccess, setHasAdminAccess] = useState(false);
+  useEffect(() => {
+    setHasAdminAccess(false);
+    if (!authToken) return undefined;
+    let current = true;
+    fetch('/api/auth/access', { headers: getAuthHeaders() })
+      .then((res) => (res.ok ? res.json() : {}))
+      .then((data) => { if (current) setHasAdminAccess(data.admin === true); })
+      .catch(() => {});
+    return () => { current = false; };
+  }, [authToken]);
   const redeemCreditCode = async (code) => {
     const res = await fetch('/api/credits/redeem', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ code }) })
       .catch((e) => { throw new Error(userFacingMessage(e)); });
@@ -6116,6 +6132,7 @@ export default function App() {
         <AppShell
           activeView={activeAppView}
           credits={creditsSummary}
+          showAdminLink={hasAdminAccess}
           onSelectView={setActiveAppView}
           studioMode={studioMode}
           onToggleStudioMode={() => requestModeSwitch(studioMode === 'simple' ? 'advanced' : 'simple')}

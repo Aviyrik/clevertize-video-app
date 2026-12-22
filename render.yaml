@@ -18,12 +18,7 @@ services:
         sync: false
       - key: MAGNIFIC_API_KEY
         sync: false
-      # videos one user may make per day (0 pauses rendering), and the team emails that have no limit
-      - key: DAILY_VIDEO_LIMIT
-        value: "3"
-      # and for the whole app, everyone together
-      - key: TOTAL_DAILY_VIDEO_LIMIT
-        value: "50"
+      # daily video limits are set on the admin page (none until then); team emails here never have one
       - key: UNLIMITED_VIDEO_EMAILS
         sync: false
       # who may open /admin (comma-separated emails), and the cost per video it uses for its estimate
@@ -33,7 +28,7 @@ services:
         value: "400"
       # starting values; all of these are changed on /admin (Settings)
       - key: CREDITS_ENABLED
-        value: "true"
+        value: "false"
       - key: FREE_CREDITS
         value: "1"
       - key: VIDEO_CREDIT_COST

@@ -31,6 +31,7 @@ import {
   RefreshCw,
   AlertCircle,
   Ticket,
+  ShieldCheck,
 } from 'lucide-react';
 import { resolveLogoUrl, getInitials, getAvatarGradient } from './BusinessProfileView.jsx';
 import BrandMark from './BrandMark.jsx';
@@ -78,6 +79,7 @@ export default function AppShell({
   onOpenOnboarding,
   projectCount = 0,
   credits = null,
+  showAdminLink = false,
   studioMode = 'simple',
   onToggleStudioMode,
   onSetStudioMode,
@@ -757,6 +759,17 @@ export default function AppShell({
                   {credits.unlimited ? 'No limit' : credits.balance}
                 </span>
               </div>
+            )}
+            {/* Admin link (only for admins: the server decides) */}
+            {showAdminLink && (
+              <a
+                href="/admin"
+                className="cc-ghost-hover"
+                style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 8, color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 13, fontWeight: 500, marginTop: 3 }}
+              >
+                <ShieldCheck size={16} aria-hidden="true" />
+                <span>Admin</span>
+              </a>
             )}
           </div>
 

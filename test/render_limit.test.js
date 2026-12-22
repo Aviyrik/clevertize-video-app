@@ -10,7 +10,7 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "render-limit-"));
 process.env.ANTHROPIC_API_KEY = "test";
 process.env.MAGNIFIC_API_KEY = "test";
 process.env.FESTIVAL_LIVE = "off";
-delete process.env.DAILY_VIDEO_LIMIT;
+process.env.DAILY_VIDEO_LIMIT = "3";
 process.env.UNLIMITED_VIDEO_EMAILS = "boss@team.example, @agency.example";
 
 const provider = { started: 0, failStart: false, runStatus: "RUNNING" };
@@ -114,6 +114,16 @@ test("the whole app stops at its own limit, even with many users at once; the te
   } finally { delete process.env.TOTAL_DAILY_VIDEO_LIMIT; }
 });
 
+test("no limit until one is set: nothing is counted and nobody is refused", async () => {
+  const { user, token } = await newUser("free@limit.example");
+  delete process.env.DAILY_VIDEO_LIMIT;
+  try {
+    assert.deepEqual([renderLimit.dailyLimit(), renderLimit.totalDailyLimit()], [null, null]);
+    for (let i = 0; i < 5; i++) assert.equal((await render(token)).status, 200);
+    (await renderLimit.reserve(user, () => { throw new Error("counted"); }))();
+  } finally { process.env.DAILY_VIDEO_LIMIT = "3"; }
+});
+
 test("the setting: 0 pauses rendering, nonsense falls back to 3", async () => {
   const { token } = await newUser("setting@limit.example");
   try {
@@ -121,5 +131,5 @@ test("the setting: 0 pauses rendering, nonsense falls back to 3", async () => {
     assert.match((await render(token)).body.error, /paused/);
     process.env.DAILY_VIDEO_LIMIT = "lots";
     assert.equal(renderLimit.dailyLimit(), 3);
-  } finally { delete process.env.DAILY_VIDEO_LIMIT; }
+  } finally { process.env.DAILY_VIDEO_LIMIT = "3"; }
 });

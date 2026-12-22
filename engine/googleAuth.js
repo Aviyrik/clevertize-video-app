@@ -30,17 +30,13 @@ function sweep(map) {
   for (const [k, v] of map) if (v.expiresAt <= now) map.delete(k);
 }
 
-// Where the browser goes afterwards: one of these pages, never an address from the request
-const RETURN_PATHS = { admin: "/admin" };
-const returnPath = (from) => (Object.hasOwn(RETURN_PATHS, String(from)) ? RETURN_PATHS[from] : "/");
-
 /** Start a sign-in: the URL to send the browser to, and the state to bind to it (also set as a cookie). */
-function startSignIn(redirectUri, returnTo) {
+function startSignIn(redirectUri) {
   sweep(pendingStates);
   const state = random(32);
   const verifier = random(48);
   const challenge = b64url(crypto.createHash("sha256").update(verifier).digest());
-  pendingStates.set(state, { verifier, returnTo: returnPath(returnTo), expiresAt: Date.now() + STATE_TTL_MS });
+  pendingStates.set(state, { verifier, expiresAt: Date.now() + STATE_TTL_MS });
   const params = new URLSearchParams({
     client_id: clientId(),
     redirect_uri: redirectUri,
@@ -153,6 +149,6 @@ function resetForTests() {
 
 module.exports = {
   CALLBACK_PATH, STATE_COOKIE, ERROR_MESSAGES,
-  isConfigured, returnPath, startSignIn, takeState, exchangeCode, issueTicket, redeemTicket,
+  isConfigured, startSignIn, takeState, exchangeCode, issueTicket, redeemTicket,
   readCookie, stateCookie, clearStateCookie, decodeJwtPayload, resetForTests,
 };

@@ -35,11 +35,19 @@ const call = async (method, p, token, body) => {
 };
 const asOwner = (method, p, body) => call(method, `/api/admin${p}`, owner.token, body);
 
+// The page's address needs the built app; make a minimal one if it hasn't been built (as in routing_404.test.js)
+const DIST_INDEX = path.join(__dirname, "..", "dist", "index.html");
+let createdDist = false;
 test.before(async () => {
+  if (!fs.existsSync(DIST_INDEX)) {
+    fs.mkdirSync(path.dirname(DIST_INDEX), { recursive: true });
+    fs.writeFileSync(DIST_INDEX, '<!doctype html><html><body><div id="root"></div></body></html>');
+    createdDist = true;
+  }
   await new Promise((r) => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; r(); }); });
   owner = await newUser("owner@admin.example");
 });
-test.after(() => { server.close(); if (PG) setTimeout(() => process.exit(), 100); });
+test.after(() => { server.close(); if (createdDist) fs.unlinkSync(DIST_INDEX); if (PG) setTimeout(() => process.exit(), 100); });
 
 test("only a listed admin with a verified email gets in; everyone else is told nothing is here", async () => {
   const other = await newUser("someone@shop.example");
@@ -51,6 +59,9 @@ test("only a listed admin with a verified email gets in; everyone else is told n
     assert.equal((await call(m, `/api/admin${p}`, other.token, body)).status, 404, p);
     assert.equal((await call(m, `/api/admin${p}`, unverified.token, body)).status, 404, p);
   }
+  // the Admin link inside the app: each person is told about themselves only
+  assert.equal((await call("GET", "/api/auth/access", null)).status, 401);
+  for (const [who, admin] of [[owner, true], [other, false], [unverified, false]]) assert.deepEqual((await call("GET", "/api/auth/access", who.token)).body, { admin });
   assert.equal((await asOwner("GET", "/overview")).status, 200);
   const list = process.env.ADMIN_EMAILS;
   process.env.ADMIN_EMAILS = "";
@@ -214,7 +225,7 @@ test("main admins can add and remove admins; added admins can do the rest, but n
 test("settings are changed on the page and work at once", async () => {
   const get = async () => (await asOwner("GET", "/settings")).body.settings;
   const start = await get();
-  assert.deepEqual([start.dailyLimit, start.totalDailyLimit, start.creditsOn, start.freeCredits, start.prices], [3, 50, true, 0, { 15: 1, 20: 1, 30: 1 }]);
+  assert.deepEqual([start.dailyLimit, start.totalDailyLimit, start.creditsOn, start.freeCredits, start.prices], [null, null, true, 0, { 15: 1, 20: 1, 30: 1 }]);
   const save = (part, as = owner.token) => call("POST", "/api/admin/settings", as, { ...start, ...part });
   const { token } = await newUser("setter@shop.example");
   const summary = async () => (await call("GET", "/api/credits", token)).body;
@@ -236,7 +247,7 @@ test("settings are changed on the page and work at once", async () => {
     assert.deepEqual(await summary(), { enabled: false });
 
     const before = await get();
-    for (const wrong of [{ dailyLimit: -1 }, { dailyLimit: "" }, { totalDailyLimit: 1.5 }, { freeCredits: "many" }, { prices: { 15: 0, 20: 1, 30: 1 } }, { prices: {} }, { creditsOn: "yes" }, { unlimitedEmails: ["everyone"] }, { unlimitedEmails: ["@"] }]) {
+    for (const wrong of [{ dailyLimit: -1 }, { dailyLimit: "lots" }, { totalDailyLimit: 1.5 }, { freeCredits: "many" }, { prices: { 15: 0, 20: 1, 30: 1 } }, { prices: {} }, { creditsOn: "yes" }, { unlimitedEmails: ["everyone"] }, { unlimitedEmails: ["@"] }]) {
       assert.equal((await save(wrong)).status, 400, JSON.stringify(wrong));
     }
     assert.deepEqual(await get(), before, "a refused change changes nothing");
@@ -247,7 +258,7 @@ test("settings are changed on the page and work at once", async () => {
     assert.equal((await save({ dailyLimit: 999 }, helper.token)).status, 403);
   } finally { assert.equal((await save({})).status, 200); }
   assert.deepEqual(await get(), start);
-  assert.match((await asOwner("GET", "/log")).body.log.map((l) => l.detail).join("\n"), /videos per person: 3 → 5/);
+  assert.match((await asOwner("GET", "/log")).body.log.map((l) => l.detail).join("\n"), /videos per person: no limit → 5/);
 });
 
 test("every change is in the log, with who did it", async () => {
@@ -259,10 +270,28 @@ test("every change is in the log, with who did it", async () => {
   assert.equal(log.filter((l) => /a code$/.test(l.action)).length, 2);
 });
 
-test("the page has its own address and is kept out of search engines", async () => {
+test("from outside, the page's address looks like any address that doesn't exist", async () => {
   const routes = require("../src/utils/appRoutes.js");
   assert.equal(routes.isAdminPath("/admin/"), true);
-  assert.equal(routes.isKnownAppPath("/admin"), true);
-  const res = await fetch(`${base}/admin`);
-  assert.equal(res.headers.get("x-robots-tag"), "noindex");
+  assert.equal(routes.isKnownAppPath("/admin"), false);
+  const seen = async (p) => {
+    const res = await fetch(`${base}${p}`);
+    const headers = Object.fromEntries([...res.headers].filter(([k]) => k !== "date"));
+    return { status: res.status, headers, body: await res.text() };
+  };
+  const page = await seen("/admin");
+  assert.equal(page.status, 404);
+  assert.equal(page.headers["x-robots-tag"], "noindex");
+  assert.deepEqual(page, await seen("/no-such-page"));
+  const src = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  assert.ok(!/type="password"/.test(src("src/admin/AdminApp.jsx") + src("src/admin/AdminGate.jsx")), "no sign-in form of its own");
+  assert.ok(src("src/admin/AdminGate.jsx").includes("NotFoundScreen"));
+});
+
+test("the Credits page exists only while credits are on", async () => {
+  const status = async () => (await fetch(`${base}/credits`)).status;
+  assert.equal(await status(), 200);
+  const current = (await asOwner("GET", "/settings")).body.settings;
+  await asOwner("POST", "/settings", { ...current, creditsOn: false });
+  try { assert.equal(await status(), 404); } finally { await asOwner("POST", "/settings", current); }
 });

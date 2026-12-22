@@ -3,19 +3,22 @@
 //
 // These are changed on the admin page (engine/settings.js); the environment variables are only the starting values.
 //
-//   DAILY_VIDEO_LIMIT       videos per user per day (default 3; 0 pauses rendering for everyone not on the team)
-//   TOTAL_DAILY_VIDEO_LIMIT videos per day for the whole app, so one busy day can't run up the bill (default 50)
+//   DAILY_VIDEO_LIMIT       videos per user per day (not set: no limit; 0 pauses rendering for everyone not on the team)
+//   TOTAL_DAILY_VIDEO_LIMIT videos per day for the whole app, so one busy day can't run up the bill (not set: no limit)
 //   UNLIMITED_VIDEO_EMAILS  the team, who have no limit: comma-separated emails, or @domain.com for a whole company.
 //                           The email must be verified, so nobody gets in by typing a team address at signup.
 const settings = require("./settings");
 
+// used only when a limit was set to something that isn't a number: a typing mistake must not mean "no limit"
 const DEFAULT_LIMIT = 3;
 const DEFAULT_TOTAL_LIMIT = 50;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** A whole number, or null for no limit. */
 const setting = (name, fallback) => {
   const raw = String(settings.value(name) ?? "").trim();
+  if (!raw) return null;
   return /^\d{1,6}$/.test(raw) ? Number(raw) : fallback;
 };
 const dailyLimit = () => setting("DAILY_VIDEO_LIMIT", DEFAULT_LIMIT);
@@ -63,6 +66,8 @@ async function reserve(user, countSince) {
   if (settings.isOn("VIDEOS_PAUSED")) throw limitError(0); // the team too: this is the stop button
   if (isUnlimited(user)) return () => {};
   const limit = dailyLimit();
+  const total = totalDailyLimit();
+  if (limit === null && total === null) return () => {};
   const ahead = starting.get(user.id) || 0;
   const aheadInAll = startingInAll;
   starting.set(user.id, ahead + 1);
@@ -77,9 +82,9 @@ async function reserve(user, countSince) {
     else starting.delete(user.id);
   };
   try {
-    if ((await countSince(user.id, startOfDayIST())) + ahead >= limit) throw limitError(limit);
-    if ((await countSince(null, startOfDayIST())) + aheadInAll >= totalDailyLimit()) {
-      console.warn(`[run] the whole app is at its daily limit (${totalDailyLimit()}): nobody can make a video until midnight India time`);
+    if (limit !== null && (await countSince(user.id, startOfDayIST())) + ahead >= limit) throw limitError(limit);
+    if (total !== null && (await countSince(null, startOfDayIST())) + aheadInAll >= total) {
+      console.warn(`[run] the whole app is at its daily limit (${total}): nobody can make a video until midnight India time`);
       throw totalLimitError();
     }
     return release;
