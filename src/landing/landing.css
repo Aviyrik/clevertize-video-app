@@ -1,4 +1,4 @@
-/* Landing page (signed-out visitors). Tokens and .cc-btn come from src/index.css. */
+/* Home page. The header, footer and inner pages are in src/site/site.css. Tokens and .cc-btn come from src/index.css. */
 .lp { min-height: 100vh; overflow-x: clip; background: var(--cc-bg); color: var(--cc-text-1); font-family: var(--cc-font-text); --lp-gutter: max(clamp(20px, 5vw, 80px), (100vw - 1240px) / 2); }
 .lp :is(section[id]) { scroll-margin-top: 72px; }
 .lp :is(a, button, summary, input, textarea):focus-visible { outline: 2px solid var(--cc-focus); outline-offset: 3px; }
@@ -12,9 +12,11 @@
 .lp-nav a:hover { color: var(--cc-text-1); }
 .lp-account { display: flex; gap: 4px; justify-self: end; }
 
-.lp-hero { position: relative; isolation: isolate; min-height: calc(100svh - 64px); display: flex; align-items: flex-end; padding: clamp(96px, 20vh, 220px) var(--lp-gutter) clamp(24px, 5vh, 56px); }
-.lp-street { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
-.lp-hero::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(10, 10, 9, 0.28) 0%, rgba(10, 10, 9, 0.5) 38%, rgba(10, 10, 9, 0.9) 78%, var(--cc-bg) 100%); }
+.lp-hero { position: relative; overflow: clip; isolation: isolate; min-height: calc(100svh - 64px); display: flex; align-items: flex-end; padding: clamp(96px, 20vh, 220px) var(--lp-gutter) clamp(24px, 5vh, 56px); }
+.lp-street { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
+@media (min-width: 961px) { .lp-street { left: 26%; } } /* moves the sarees out from behind the headline */
+.lp-hero::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(10, 10, 9, 0.1) 0%, rgba(10, 10, 9, 0.35) 40%, rgba(10, 10, 9, 0.86) 80%, var(--cc-bg) 100%); }
+.lp-hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, var(--cc-bg) 26%, rgba(10, 10, 9, 0.3) 58%, rgba(10, 10, 9, 0) 75%); }
 .lp-hero-in { width: 100%; }
 .lp h1 { font: 600 clamp(44px, 6.6vw, 96px)/0.98 var(--cc-font-display); letter-spacing: -0.04em; }
 .lp h1 span { display: block; }
@@ -66,12 +68,12 @@
 .lp-specs dt { color: var(--cc-text-3); }
 .lp-frames { display: grid; grid-template-columns: 1fr 1.37fr; gap: 20px; align-items: start; }
 .lp-frames > div { display: grid; gap: 20px; }
-.lp-frame i { display: block; border-radius: var(--cc-radius-md); background: url('/videos/background-poster.jpg') no-repeat; }
+.lp-frame i { display: block; border-radius: var(--cc-radius-md); background: url('/photos/fashion.webp') no-repeat; }
 .lp-frame figcaption { margin-top: 10px; font-size: 13px; color: var(--cc-text-3); }
-.lp-frame--tall i { aspect-ratio: 9 / 16; background-size: auto 112%; background-position: 63% 30%; }
-.lp-frame--wide i { aspect-ratio: 16 / 9; background-size: 118%; background-position: 40% 20%; }
+.lp-frame--tall i { aspect-ratio: 9 / 16; background-size: auto 118%; background-position: 45% 75%; }
+.lp-frame--wide i { aspect-ratio: 16 / 9; background-size: 135%; background-position: 45% 70%; }
 .lp-frame--square { width: 58%; }
-.lp-frame--square i { aspect-ratio: 1; background-size: auto 125%; background-position: 27% 40%; }
+.lp-frame--square i { aspect-ratio: 1; background-size: auto 140%; background-position: 47% 72%; }
 
 .lp-studio img { width: 100%; height: auto; margin-top: 56px; border: 1px solid var(--cc-line-3); border-radius: var(--cc-radius-md); }
 .lp-modes { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(32px, 6vw, 96px); margin-top: 56px; }
@@ -93,16 +95,8 @@
 .lp-questions details[open] summary::after { transform: translateY(2px) rotate(225deg); }
 .lp-questions details p { max-width: 62ch; padding: 0 32px 22px 0; font-size: 16px; line-height: 1.6; color: var(--cc-text-2); }
 
-.lp-close { margin-top: clamp(80px, 12vw, 160px); background: linear-gradient(180deg, var(--cc-bg) 0%, rgba(10, 10, 9, 0.45) 45%, rgba(10, 10, 9, 0.8) 100%), url('/videos/background-poster.jpg') 45% 30% / max(125%, 1000px) auto no-repeat; }
-.lp-close > div { display: flex; flex-direction: column; align-items: flex-start; gap: 28px; padding: clamp(160px, 22vw, 300px) var(--lp-gutter) clamp(56px, 7vw, 96px); }
-.lp-close h2 { max-width: 12ch; font-size: clamp(38px, 5.6vw, 76px); }
-
-.lp-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 24px; padding: 24px var(--lp-gutter); font-size: 14px; color: var(--cc-text-3); }
-.lp-foot div { display: flex; flex-wrap: wrap; gap: 4px 24px; }
-.lp-foot button { min-height: 44px; color: var(--cc-text-2); border-radius: var(--cc-radius-xs); }
-.lp-foot button:hover { color: var(--cc-text-1); }
-
 @media (max-width: 960px) {
+  .lp-hero::after { display: none; }
   .lp-top { grid-template-columns: 1fr auto; }
   .lp-nav { display: none; }
   .lp-desk, .lp-formats, .lp-modes, .lp-questions { grid-template-columns: 1fr; }

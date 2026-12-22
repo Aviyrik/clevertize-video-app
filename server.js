@@ -3178,8 +3178,8 @@ app.use((err, req, res, next) => {
 
 // The page shell with absolute share-image URLs: link previews (WhatsApp, LinkedIn, Slack…)
 // ignore relative og:image paths. The base is APP_BASE_URL, else the request's host.
-function renderAppShell(req) {
-  const html = fs.readFileSync(path.join(__dirname, "dist", "index.html"), "utf8");
+function renderAppShell(req, file = path.join(__dirname, "dist", "index.html")) {
+  const html = fs.readFileSync(file, "utf8");
   const base = emailService.getAppBaseUrl(req);
   return html.replace(/(content|href)="\/(og-image\.png)"/g, `$1="${base}/$2"`);
 }
@@ -3190,6 +3190,15 @@ app.get("/credits", async (req, res, next) => {
   res.locals.notFound = !credits.isEnabled();
   next();
 });
+
+// The public website's pages, written out in full at build time (src/site/prerender.jsx) so that search engines and
+// link previews can read them. The address must be on the list, so nothing typed in the address bar reaches the disk.
+function sitePageFile(pathname) {
+  const p = appRoutes.normalizePath(pathname);
+  if (p !== "/" && !appRoutes.isSitePath(p)) return "";
+  const file = path.join(__dirname, "dist-pages", "html", `${p === "/" ? "home" : p.slice(1).replace(/\//g, "--")}.html`);
+  return fs.existsSync(file) ? file : "";
+}
 
 // SPA catch-all fallback for client routing
 app.get("*", (req, res) => {
@@ -3203,11 +3212,14 @@ app.get("*", (req, res) => {
   res.setHeader("Expires", "0");
   // Unknown addresses still get the app (it shows "Page not found"), but with a real 404 status
   // (/admin is one of them, for everybody: a browser asking for a page doesn't say who is signed in)
-  const status = appRoutes.isKnownAppPath(req.path) && !res.locals.notFound ? 200 : 404;
-  if (status === 404) res.setHeader("X-Robots-Tag", "noindex");
+  const sitePage = sitePageFile(req.path);
+  const isPublic = appRoutes.normalizePath(req.path) === "/" || appRoutes.isSitePath(req.path);
+  const status = (isPublic || appRoutes.isKnownAppPath(req.path)) && !res.locals.notFound ? 200 : 404;
+  // Search engines should list the public website only, never the app's own screens
+  if (!isPublic || status === 404) res.setHeader("X-Robots-Tag", "noindex");
   let html;
   try {
-    html = renderAppShell(req);
+    html = renderAppShell(req, sitePage || undefined);
   } catch (err) {
     return res.status(503).type("text/plain").send("The app is being updated. Please refresh in a moment.");
   }

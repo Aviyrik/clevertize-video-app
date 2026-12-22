@@ -373,13 +373,14 @@ test('Auth Legal Documents: AuthScreen and AuthModal feature interactive Terms o
   const legalModalPath = path.join(__dirname, '../src/components/v2/LegalDocumentModal.jsx');
   assert.ok(fs.existsSync(legalModalPath), 'LegalDocumentModal.jsx must exist');
 
-  const legalCode = fs.readFileSync(legalModalPath, 'utf8');
+  // The window shows the same text as the website's policy pages
+  const legalCode = fs.readFileSync(legalModalPath, 'utf8') + fs.readFileSync(path.join(__dirname, '../src/site/legal.js'), 'utf8');
   assert.ok(legalCode.includes('CleverCut Terms of Service'), 'Must contain Terms of Service heading');
   assert.ok(legalCode.includes('CleverCut Privacy Policy'), 'Must contain Privacy Policy heading');
-  assert.ok(legalCode.includes('Commercial Ownership Guarantee'), 'Must guarantee commercial rights to user videos');
+  assert.ok(legalCode.includes('you also own the scripts and videos made for your account'), 'Must give users commercial rights to their videos');
   assert.ok(legalCode.includes('Acceptable Use Policy'), 'Must define acceptable use');
-  assert.ok(legalCode.includes('Information We Collect'), 'Must define data collection terms');
-  assert.ok(legalCode.includes('Permanent Erasure') || legalCode.includes('Account Deletion'), 'Must detail deletion and erasure rights');
+  assert.ok(legalCode.includes('Information we collect'), 'Must define data collection terms');
+  assert.ok(legalCode.includes('permanent erasure'), 'Must detail deletion and erasure rights');
   assert.ok(legalCode.includes('window.print()'), 'Must provide print functionality');
 
   const screenCode = fs.readFileSync(path.join(__dirname, '../src/components/v2/AuthScreen.jsx'), 'utf8');

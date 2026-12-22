@@ -22,6 +22,13 @@ const LINK_PATHS = ['/verify-email', '/reset-password'];
 
 const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', '/credits', '/login', ...LINK_PATHS];
 
+// The public website (src/site): separate pages anyone can read. The home page is '/', which is the hub once signed in.
+const SITE_PATHS = [
+  '/features', '/how-it-works', '/pricing', '/about', '/contact', '/help', '/terms', '/privacy', '/refunds', '/acceptable-use',
+  '/industries', ...['fashion', 'jewellery', 'food', 'skincare', 'fitness', 'real-estate'].map((s) => `/industries/${s}`),
+  '/guides', ...['how-to-write-a-video-ad-brief', 'video-ad-sizes-instagram-youtube', 'ai-ad-labels-india', 'festival-ad-calendar-2027'].map((s) => `/guides/${s}`),
+];
+
 function normalizePath(pathname) {
   const p = String(pathname || '/').split('?')[0].split('#')[0];
   if (p.length > 1 && p.endsWith('/')) return p.replace(/\/+$/, '') || '/';
@@ -30,6 +37,10 @@ function normalizePath(pathname) {
 
 function isKnownAppPath(pathname) {
   return KNOWN_PATHS.includes(normalizePath(pathname));
+}
+
+function isSitePath(pathname) {
+  return SITE_PATHS.includes(normalizePath(pathname));
 }
 
 // The admin page is its own small app (src/admin). It is left out of KNOWN_PATHS on purpose: to everyone but an admin
@@ -68,5 +79,5 @@ function initialViewForPath(pathname) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { VIEW_PATHS, KNOWN_PATHS, normalizePath, isKnownAppPath, isAdminPath, isLoginPath, pathForView, viewForPath, initialViewForPath };
+  module.exports = { VIEW_PATHS, KNOWN_PATHS, SITE_PATHS, isSitePath, normalizePath, isKnownAppPath, isAdminPath, isLoginPath, pathForView, viewForPath, initialViewForPath };
 }

@@ -40,7 +40,7 @@ test('landing page: offers the three starts, uses design tokens, and never calls
   const page = read('src/landing/LandingPage.jsx');
   for (const kind of ['brief', 'url', 'script']) assert.ok(page.includes(`kind: '${kind}'`), kind);
   assert.ok(!/fetch\(|\/api\//.test(page), 'nothing is sent before sign-in');
-  assert.ok(!/#[0-9a-f]{3,8}\b/i.test(read('src/landing/landing.css')), 'colours come from the --cc-* tokens');
+  assert.ok(!/#[0-9a-f]{3,8}\b/i.test(read('src/landing/landing.css') + read('src/site/site.css')), 'colours come from the --cc-* tokens');
   const app = read('src/App.jsx');
   assert.ok(app.includes('<LandingPage'));
   assert.ok(app.includes('waitingLandingStart()') && app.includes('forgetLandingStart()'));

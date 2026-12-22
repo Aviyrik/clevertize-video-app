@@ -1,5 +1,6 @@
 import React from 'react';
 import CreditsSection from './CreditsSection.jsx';
+import { CREDIT_PACKS } from '../../data/creditPacks.js';
 
 const cardStyle = {
   padding: 20,
@@ -10,13 +11,8 @@ const cardStyle = {
 const headingStyle = { margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--cc-text-1)' };
 const noteStyle = { margin: 0, fontSize: 13, color: 'var(--cc-text-3)', lineHeight: 1.5 };
 
-// Placeholder packs: payments are not connected yet, so there are no prices and nothing here can be bought.
-// When they are: put the price on each pack and make the button start the checkout.
-export const CREDIT_PACKS = [
-  { id: 'starter', name: 'Starter', credits: 5, text: 'Try a few ideas for one product.' },
-  { id: 'regular', name: 'Regular', credits: 10, text: 'A steady flow of ads for one shop.' },
-  { id: 'studio', name: 'Studio', credits: 25, text: 'For agencies and several brands.' },
-];
+// Placeholder packs: payments are not connected yet, so nothing here can be bought.
+// When they are: set the prices in creditPacks.js and make the button start the checkout.
 
 const ENTRY_NAMES = { signup: 'Free credits', purchase: 'Credits bought', grant: 'Added by CleverCut', promo: 'Invite code', code_off: 'Invite code switched off', code_on: 'Invite code switched on', hold: 'Video', refund: 'Credit returned' };
 const dateOf = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });

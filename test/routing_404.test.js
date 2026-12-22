@@ -78,7 +78,7 @@ test('"/" is the built app, never the legacy public/index.html page', async () =
 });
 
 test('missing files are a plain 404, never the app page', async () => {
-  for (const p of ['/robots.txt', '/favicon.ico', '/videos/missing.mp4', '/assets/nope.js']) {
+  for (const p of ['/no-such-file.txt', '/favicon.ico', '/videos/missing.mp4', '/assets/nope.js']) {
     const r = await get(p);
     assert.equal(r.status, 404, p);
     assert.match(r.type, /text\/plain/, p);
