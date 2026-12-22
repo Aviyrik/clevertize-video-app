@@ -7,5 +7,5 @@ export default function SitePage({ path }) {
   const at = path.replace(/\/+$/, '') || '/';
   const page = PAGES.find((p) => p.path === at);
   if (!page) return null;
-  return <SiteLayout path={at}><div className="st-page">{page.render()}</div></SiteLayout>;
+  return <SiteLayout path={at} tone={page.tone}><div className="st-page">{page.render()}</div></SiteLayout>;
 }
