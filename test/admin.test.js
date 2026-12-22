@@ -35,11 +35,19 @@ const call = async (method, p, token, body) => {
 };
 const asOwner = (method, p, body) => call(method, `/api/admin${p}`, owner.token, body);
 
+// The page's address needs the built app; make a minimal one if it hasn't been built (as in routing_404.test.js)
+const DIST_INDEX = path.join(__dirname, "..", "dist", "index.html");
+let createdDist = false;
 test.before(async () => {
+  if (!fs.existsSync(DIST_INDEX)) {
+    fs.mkdirSync(path.dirname(DIST_INDEX), { recursive: true });
+    fs.writeFileSync(DIST_INDEX, '<!doctype html><html><body><div id="root"></div></body></html>');
+    createdDist = true;
+  }
   await new Promise((r) => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; r(); }); });
   owner = await newUser("owner@admin.example");
 });
-test.after(() => { server.close(); if (PG) setTimeout(() => process.exit(), 100); });
+test.after(() => { server.close(); if (createdDist) fs.unlinkSync(DIST_INDEX); if (PG) setTimeout(() => process.exit(), 100); });
 
 test("only a listed admin with a verified email gets in; everyone else is told nothing is here", async () => {
   const other = await newUser("someone@shop.example");
