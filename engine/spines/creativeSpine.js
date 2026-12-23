@@ -9,7 +9,7 @@
  * "Film format" rule, and it changes what every stage writes.
  */
 
-const { callClaude, isTruncated } = require('../claude');
+const { callClaude } = require('../claude');
 const { parseJSONBlock } = require('../parse');
 const { loadSpine } = require('./index');
 const contracts = require('./contracts');
@@ -41,8 +41,12 @@ Do not score or change the format (C-M8: the format is chosen first — here, by
 // the user wrote them. Every other field of a creative answer is English: the app shows them, and the script is built on them.
 const NOT_ENGLISH_FIELDS = ['line', 'super', 'rule', 'compliance_flags'];
 
-// One retry when the answer can't be read, except when it was cut off: that would cost the same again and end the same
-// way. No canned fallback ideas (C-M2: every idea traces back to the brief).
+// Failures a second try a moment later can get past. Out of credit, a wrong key, a rate limit, a timeout or a cut-off
+// answer would only fail the same way again.
+const PASSING_FAILURES = new Set(['overloaded', 'provider_error', 'network', 'malformed']);
+
+// One retry when the answer can't be read or the service failed for a moment. Any other failure is thrown as it is, so
+// the log and the user get the real reason and never "returned no angles". No canned fallback ideas (C-M2: every idea traces back to the brief).
 // what: how a message to the user names this stage's answer ("The ideas"). maxTokens: the budget for a film in English.
 async function runStage({ key, stage, what, instruction, input, call, maxTokens = 5000, isUsable = (p) => Boolean(p && typeof p === 'object' && Object.keys(p).length) }) {
   const spine = loadSpine('creative');
@@ -56,10 +60,12 @@ async function runStage({ key, stage, what, instruction, input, call, maxTokens 
   };
   let parsed = null;
   for (let attempt = 0; attempt < 2 && !isUsable(parsed); attempt++) {
-    try { parsed = parseJSONBlock(await call(req)); } catch (e) {
-      if (e.configMissing || isTruncated(e)) throw e;
-      parsed = null;
+    let raw;
+    try { raw = await call(req); } catch (e) {
+      if (attempt === 0 && PASSING_FAILURES.has(e.kind)) continue;
+      throw e;
     }
+    try { parsed = parseJSONBlock(raw); } catch (_) { parsed = null; }
   }
   if (isUsable(parsed)) {
     const company = (input.BRIEF && input.BRIEF.company) || {};
@@ -164,11 +170,12 @@ function briefIdea(brief) {
   return b.field_status && b.field_status.USER_IDEA === 'prefilled' ? String(b.user_idea || '').trim() : '';
 }
 
-/** The stage asked again for the two-character rule. A cut-off second answer doesn't lose the good ones of the first. */
+/** The stage asked again for the two-character rule. A second ask that fails doesn't lose the good ones of the first. */
 async function askAgain(ask, got) {
   try { return (await ask(got.problems)).parsed; } catch (e) {
-    if (isTruncated(e) && got.ok.length) return null;
-    throw e;
+    if (!got.ok.length) throw e;
+    console.warn(`[creative spine] the second ask failed, the ${got.ok.length} good answer(s) of the first are kept:`, e.message);
+    return null;
   }
 }
 

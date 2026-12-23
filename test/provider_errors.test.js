@@ -18,6 +18,7 @@ process.env.PROVIDER_ALERT_REPEAT_THRESHOLD = "3";
 
 // ---- the providers, as each scenario needs them ----
 let scenario = { script: "ok", video: "ok", status: "ok" };
+let scriptCalls = 0;
 const realFetch = global.fetch;
 const json = (obj, status = 200, headers = {}) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", ...headers } });
 const UNDERSTANDING = {
@@ -28,6 +29,8 @@ const UNDERSTANDING = {
 global.fetch = async (url, opts = {}) => {
   const u = String(url);
   if (u.startsWith("https://api.anthropic.com")) {
+    scriptCalls++;
+    if (typeof scenario.script === "function") return scenario.script(JSON.parse(opts.body), scriptCalls);
     switch (scenario.script) {
       case "credits":
         return json({ type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits." } }, 400, { "request-id": "req_test_credits_123" });
@@ -93,6 +96,7 @@ test.after(() => {
 });
 test.beforeEach(() => {
   scenario = { script: "ok", video: "ok", status: "ok" };
+  scriptCalls = 0;
   alerts.resetForTests();
   alertEmails.length = 0;
   logLines.length = 0;
@@ -291,6 +295,58 @@ test("malformed provider answers: plain 'something went wrong'; the raw answer i
   assertPlain(v.body);
   assert.match(serverLog(), /No run id in the response/);
   assert.match(serverLog(), /\{"accepted":true\}/, "the raw answer is logged");
+});
+
+test("every creative step reports the real cause, never an empty answer, and asks again only when that can help", async () => {
+  const spine = require("../engine/spines/creativeSpine");
+  const answers = require("./helpers/spineAnswers");
+  const insight = JSON.parse(answers.answer({ system: "— Checkpoint 2 – Insight ===" }).replace(/^@@JSON@@\n|\n@@END@@$/g, ""));
+  const brief = answers.brief;
+  const steps = {
+    ideas: () => spine.runInsight({ brief }),
+    "versions of the user's idea": () => spine.runIdeaExpansion({ brief: { ...brief, user_idea: "She runs out of oil mid-tadka", field_status: { ...brief.field_status, USER_IDEA: "prefilled" } } }),
+    framings: () => spine.runFraming({ brief, insight }),
+    openings: () => spine.runAngles({ brief, insight }),
+    story: () => spine.runConcept({ brief, insight, angle: answers.angles.angles[0] }),
+  };
+  const cases = [
+    ["credits", "credits", 1, 503, "SERVICE_UNAVAILABLE"],
+    ["rate_limit", "rate_limit", 1, 503, "SERVICE_UNAVAILABLE"],
+    ["timeout", "timeout", 1, 504, "SERVICE_TIMEOUT"],
+    ["network", "network", 2, 503, "SERVICE_UNAVAILABLE"],
+    ["malformed", "malformed", 2, 502, "SERVICE_ERROR"],
+  ];
+  for (const [script, kind, calls, status, code] of cases) {
+    for (const [name, run] of Object.entries(steps)) {
+      scenario.script = script;
+      scriptCalls = 0;
+      const err = await run().then(() => null, (e) => e);
+      assert.ok(err, `${name}, ${script}: it must fail`);
+      assert.equal(err.kind, kind, `${name}, ${script}: ${err.message}`);
+      assert.equal(scriptCalls, calls, `${name}, ${script}: calls`);
+      const shown = publicErrors.publicMessage(err, { area: "script" });
+      assert.deepEqual([shown.status, shown.code], [status, code], `${name}, ${script}`);
+      assert.doesNotMatch(shown.error, /anthropic|credit|billing|angles/i);
+    }
+  }
+
+  // a blip on the first call is still got past
+  const good = (body) => json({ content: [{ type: "text", text: answers.answer({ system: body.system }) }], stop_reason: "end_turn" });
+  const overloaded = () => json({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }, 529);
+  scenario.script = (body, n) => (n === 1 ? overloaded() : good(body));
+  scriptCalls = 0;
+  assert.ok((await steps.openings()).angles.length);
+  assert.equal(scriptCalls, 2);
+
+  // out of credit on the second ask (two-character rule): the good opening already paid for is kept
+  const three = JSON.parse(JSON.stringify(answers.angles));
+  three.angles.slice(1).forEach((a) => { a.plot = "Asha, her husband Ravi and their neighbour Meena all argue over the empty bottle."; a.characters = ["Asha", "Ravi", "Meena"]; });
+  scenario.script = (_, n) => (n === 1
+    ? json({ content: [{ type: "text", text: answers.J(three) }], stop_reason: "end_turn" })
+    : json({ type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low" } }, 400));
+  scriptCalls = 0;
+  assert.equal((await steps.openings()).angles.length, 1);
+  assert.equal(scriptCalls, 2);
 });
 
 test("errors written for the user still reach them unchanged", async () => {

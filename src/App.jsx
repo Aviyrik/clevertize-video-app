@@ -800,7 +800,7 @@ export default function App() {
   // Why the ideas or the openings couldn't be written (shown on their own step with Try again)
   const [ideasError, setIdeasError] = useState('');
   const [hooksError, setHooksError] = useState('');
-  // Why the story couldn't be written, when asking again by itself would only cost the same again: the script step that
+  // Why the story couldn't be written, when asking again by itself would only fail the same way: the script step that
   // needed it stops and says so
   const storyFailureRef = useRef('');
 
@@ -3636,7 +3636,7 @@ export default function App() {
         }
       } else {
         const errData = await res.json().catch(() => null);
-        if (!backToIdeasIfRefused(res.status, errData) && errData && ['REPLY_TRUNCATED', 'LANGUAGE_CHECK_FAILED'].includes(errData.code)) {
+        if (!backToIdeasIfRefused(res.status, errData) && errData && ['REPLY_TRUNCATED', 'LANGUAGE_CHECK_FAILED', 'SERVICE_UNAVAILABLE', 'SERVICE_TIMEOUT'].includes(errData.code)) {
           storyFailureRef.current = userFacingMessage(errData.error);
         }
       }

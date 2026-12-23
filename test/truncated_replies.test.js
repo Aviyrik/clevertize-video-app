@@ -26,6 +26,7 @@ global.fetch = async (url, opts = {}) => {
   const body = JSON.parse(opts.body);
   requests.push(body);
   const got = await modelAnswer(body, requests.length);
+  if (got instanceof Response) return got;
   const [text, stop_reason] = got === CUT ? ['@@JSON@@\n{"angles": [{"name": "The Empty Bot', "max_tokens"] : [].concat(got, "end_turn");
   return new Response(JSON.stringify({ content: [{ type: "text", text }], stop_reason }), { status: 200, headers: { "content-type": "application/json" } });
 };
@@ -217,5 +218,12 @@ test("over the API: a brief cut off in the background isn't built again in the s
     assert.deepEqual([hooks.status, hooks.json.code], [422, "REPLY_TRUNCATED"], JSON.stringify(hooks.json));
     assert.match(hooks.json.error, /^The openings came back too long and got cut off\./);
     assert.equal(requests.filter((b) => /— Checkpoint 3 – Angles ===/.test(b.system)).length, 1);
+
+    // the openings, out of credit: said as an outage, after one call
+    requests.length = 0;
+    modelAnswer = () => new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low" } }), { status: 400, headers: { "content-type": "application/json" } });
+    const broke = await api("POST", "/api/creative/hooks", { ...form, format: "Storytelling", direction: second.json[0], projectId });
+    assert.deepEqual([broke.status, broke.json.code], [503, "SERVICE_UNAVAILABLE"], JSON.stringify(broke.json));
+    assert.equal(requests.length, 1);
   } finally { server.close(); }
 });
