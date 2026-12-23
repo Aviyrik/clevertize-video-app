@@ -79,7 +79,6 @@ function ClipCard({ clip, still }) {
     <figure className="clip-card">
       <figcaption className="clip-card__caption">
         <span className="clip-card__label">{clip.label}</span>
-        <span className="clip-card__meta">{clip.meta}</span>
       </figcaption>
       <div className="clip-card__frame" ref={frameRef}>
         <img className="clip-card__media" src={clip.poster} alt="" loading="lazy" decoding="async" draggable={false} />
@@ -177,12 +176,6 @@ export default function AuthClipWall({ onUnavailable }) {
           font-size: 13px;
           font-weight: 500;
           color: var(--cc-text-2);
-        }
-        .clip-card__meta {
-          font-family: var(--cc-font-mono);
-          font-size: 12px;
-          color: var(--cc-text-4);
-          letter-spacing: 0.01em;
         }
         .clip-card__frame {
           position: relative;

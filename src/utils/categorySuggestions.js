@@ -1,6 +1,7 @@
 /**
  * Category-Specific Brief Suggestions & Placeholders
- * Provides culturally grounded, authentic, industry-tailored creative ideas for local businesses and brands.
+ * Situations to film for each kind of business. An idea never states a price, a discount, a guarantee or a quality claim:
+ * whatever is clicked becomes the brief, and the shop hasn't said any of that.
  */
 
 export function getCategoryBriefSuggestions(businessType, businessName, town, offer) {
@@ -28,14 +29,14 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
     bType.includes('pediatric')
   ) {
     return {
-      placeholder: `e.g. Show why patients trust ${brand}${citySuffix} for verified doctor consultations, instant video appointments, and express medicine delivery. Highlight certified specialists, zero waiting, and caring support...`,
+      placeholder: `e.g. Show why patients come to ${brand}${citySuffix}. Say which doctor or service it is for, how to book, your timings and the offer if there is one...`,
       suggestions: [
-        `Book a verified specialist consultation in 2 minutes with top doctors across 25+ specialties`,
-        `Skip long clinic queues — get instant online doctor video consultations from home on ${brand}`,
-        `Promote complete family preventive health checkup and lab tests with free home sample pickup`,
-        `Highlight 100% genuine medicines delivered directly to your doorstep with guaranteed savings`,
-        `Show a caring doctor patiently listening to a worried parent and easing their anxiety`,
-        `Overcome hesitation and doctor anxiety with gentle, modern technology and transparent care`,
+        `Show how easy it is to book a doctor consultation with us, from home or at the clinic`,
+        `Show a caring doctor patiently listening to a worried parent`,
+        `Someone keeps putting off a health checkup, and finally books one`,
+        `Explain one common health question in simple words, and say when to see a doctor`,
+        `Show ordering medicine from home instead of going out in the rain`,
+        `Show what a first visit looks like for someone who feels nervous`,
       ],
     };
   }
@@ -43,14 +44,14 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 2. Jewellery & Accessories
   if (bType.includes('jewel') || bType.includes('gold') || bType.includes('ornament') || bType.includes('diamond') || bType.includes('silver')) {
     return {
-      placeholder: `e.g. Announce our festive gold and diamond collection at ${brand}${citySuffix}. Emphasize 100% BIS hallmark 916 purity, exquisite craftsmanship, and 0% making charges offer...`,
+      placeholder: `e.g. Announce our festive collection at ${brand}${citySuffix}. Say which pieces, the offer and its last date, and whether the pieces are hallmarked...`,
       suggestions: [
-        `Highlight hallmark 916 gold & diamond lightweight jewellery for festive occasions`,
+        `Show our lightweight jewellery being tried on for a festive evening`,
         `Show a heartwarming story of a husband surprising his wife with a delicate necklace`,
-        `Announce 0% making charges offer on antique temple jewellery this wedding season`,
-        `Promote daily wear rose gold and silver ornaments that match every modern outfit`,
-        `Exchange old gold for brand-new hallmarked designer jewellery with maximum value`,
-        `Show a daughter choosing heirloom bridal jewellery with her parents for the wedding`,
+        `Announce our wedding season offer on necklaces`,
+        `Show everyday gold and silver pieces that go with office clothes`,
+        `A mother brings her old jewellery and chooses a new design`,
+        `Show a daughter choosing bridal jewellery with her parents`,
       ],
     };
   }
@@ -58,13 +59,13 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 3. Sarees, Ethnic & Bridal Wear
   if (bType.includes('saree') || bType.includes('ethnic') || bType.includes('bridal') || bType.includes('lehenga') || bType.includes('silk')) {
     return {
-      placeholder: `e.g. Show why ${brand} is the top destination for wedding & festive sarees${citySuffix}. Highlight authentic handloom silks, intricate zardozi borders, and special bridal styling assistance...`,
+      placeholder: `e.g. Show our wedding and festive sarees at ${brand}${citySuffix}. Say the fabric, the price or offer, its last date and the occasion...`,
       suggestions: [
-        `Showcase our new pure Kanjivaram & Banarasi bridal saree collection for wedding season`,
-        `Create a fun festive video highlighting special discount on designer partywear sarees`,
-        `Show a daughter helping her mother choose the perfect silk saree at ${brand}`,
-        `Highlight our handloom lightweight daily wear and office sarees with modern prints`,
-        `Promote exclusive festive bridal lehenga collection with personalized fitting`,
+        `Showcase our new bridal saree collection for the wedding season`,
+        `Announce our festive offer on partywear sarees`,
+        `Show a daughter helping her mother choose a saree at ${brand}`,
+        `Show light sarees that are easy to wear to the office`,
+        `Show a bride trying lehengas with her friends`,
       ],
     };
   }
@@ -72,13 +73,13 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 4. Clothing & Fashion Apparel
   if (bType.includes('clothing') || bType.includes('apparel') || bType.includes('fashion') || bType.includes('boutique') || bType.includes('tailor')) {
     return {
-      placeholder: `e.g. Launch our new seasonal clothing collection at ${brand}${citySuffix}. Highlight premium cotton fabrics, flattering fits, and trendsetting styles for every occasion...`,
+      placeholder: `e.g. Launch our new collection at ${brand}${citySuffix}. Say what is new, the price or offer, its last date and who it is for...`,
       suggestions: [
-        `Launch our new festive ethnic and western collection with trending outfits`,
-        `Create a relatable Reel comparing online fitting disappointments vs perfect trial at ${brand}`,
-        `Showcase Buy 2 Get 1 Free festive sale on trending outfits`,
-        `Show college students finding stylish, budget-friendly everyday fits`,
-        `Highlight premium breathable fabrics and custom tailoring for the festive season`,
+        `Launch our new festive collection`,
+        `Someone orders the wrong size online, then finds the right fit at ${brand}`,
+        `Announce our festive sale and its last day`,
+        `Show college students putting together an everyday outfit on a budget`,
+        `Show one shirt worn to work, to dinner and on a trip`,
       ],
     };
   }
@@ -86,13 +87,13 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 5. Sweets, Bakery & Confectionery
   if (bType.includes('sweet') || bType.includes('bakery') || bType.includes('mithai') || bType.includes('cake') || bType.includes('snack')) {
     return {
-      placeholder: `e.g. Create a festive video for ${brand}${citySuffix} highlighting pure desi ghee sweets, fresh customized gift hampers, and guaranteed same-day delivery...`,
+      placeholder: `e.g. Create a festive video for ${brand}${citySuffix}. Say which sweets, the price, the last order date and where you deliver...`,
       suggestions: [
-        `Show fresh pure desi ghee sweets being packed into premium festive gift hampers`,
+        `Show fresh sweets being packed into festive gift hampers`,
         `Create a funny family video about sneaking the last piece of Kaju Katli from the box`,
-        `Announce special festival gift boxes and same-day delivery for corporate orders`,
-        `Highlight our famous signature sweets made fresh every morning with 100% purity`,
-        `Showcase custom birthday cakes and oven-fresh bakery treats made with love`,
+        `Announce our festival gift boxes and the last day to order`,
+        `Show the kitchen early in the morning, before the shop opens`,
+        `Show a birthday cake being finished just in time`,
       ],
     };
   }
@@ -100,13 +101,13 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 6. Restaurants, Cafes & Dining
   if (bType.includes('restaurant') || bType.includes('cafe') || bType.includes('kitchen') || bType.includes('food') || bType.includes('dining') || bType.includes('diner') || bType.includes('hotel')) {
     return {
-      placeholder: `e.g. Show why food lovers visit ${brand}${citySuffix} for authentic flavors, warm cozy ambience, and unbeatable weekend dining specials...`,
+      placeholder: `e.g. Show why people come to ${brand}${citySuffix}. Say the dish to try, the offer, the days it runs and how to book or order...`,
       suggestions: [
-        `Showcase our sizzling signature dishes and warm family dining ambience`,
-        `Create a fun video of friends arguing over who gets the last bite of our special platter`,
-        `Promote our weekend unlimited buffet and special discount on online orders`,
-        `Highlight authentic regional recipes crafted with traditional slow-cooked spices`,
-        `Show a cozy candlelit dinner celebration with decadent desserts`,
+        `Showcase our signature dish and a family sharing it`,
+        `Create a fun video of friends arguing over who gets the last bite of our platter`,
+        `Announce our weekend special`,
+        `Show how one regional recipe is cooked, step by step`,
+        `Show a small dinner celebration at our place`,
       ],
     };
   }
@@ -114,12 +115,12 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 7. Kirana, Supermarkets & Grocery
   if (bType.includes('kirana') || bType.includes('grocery') || bType.includes('supermarket') || (bType.includes('mart') && !bType.includes('smart')) || bType.includes('provisions')) {
     return {
-      placeholder: `e.g. Show why local families trust ${brand}${citySuffix} for monthly grocery shopping, farm-fresh produce, and 30-minute free home delivery...`,
+      placeholder: `e.g. Show why neighbours shop at ${brand}${citySuffix}. Say what you stock, how to order, where you deliver and the offer...`,
       suggestions: [
-        `Show why neighbours trust ${brand} for monthly groceries with instant free delivery`,
-        `Relatable video of a husband remembering forgotten grocery items via a quick WhatsApp list`,
-        `Promote special festive discounts on cooking oil, staples, and dry fruit packs`,
-        `Highlight fresh daily morning arrivals and better-than-online prices on essentials`,
+        `Show a family doing the monthly grocery shopping at ${brand}`,
+        `A husband remembers forgotten grocery items through a quick WhatsApp list`,
+        `Announce our festive offer on cooking oil, staples and dry fruit`,
+        `Show vegetables and fruit being laid out in the morning`,
       ],
     };
   }
@@ -127,12 +128,12 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 8. Salon, Parlour & Spa
   if (bType.includes('salon') || bType.includes('parlour') || bType.includes('spa') || bType.includes('beauty') || bType.includes('hair')) {
     return {
-      placeholder: `e.g. Promote our festive makeover and bridal packages at ${brand}${citySuffix}. Highlight certified hair stylists, relaxing ambience, and glowing transformations...`,
+      placeholder: `e.g. Promote our festive makeover and bridal packages at ${brand}${citySuffix}. Say what is included, the price, the last date and how to book...`,
       suggestions: [
-        `Show a stunning bridal makeup and pre-wedding glow transformation at ${brand}`,
-        `Highlight our festive head-to-toe beauty package at flat 40% discount`,
-        `Relatable video on busy professionals taking a relaxing weekend pampering spa day`,
-        `Promote advanced skin treatments and organic hair spa with expert stylists`,
+        `Show a bride getting ready with her family around her at ${brand}`,
+        `Announce our festive beauty package`,
+        `A busy professional finally takes an hour for herself`,
+        `Show a new haircut before a big interview`,
       ],
     };
   }
@@ -140,12 +141,12 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 9. Skincare, Cosmetics & Wellness
   if (bType.includes('skin') || bType.includes('cosmetic') || bType.includes('wellness') || bType.includes('ayurveda') || bType.includes('derma')) {
     return {
-      placeholder: `e.g. Introduce our clean, chemical-free skincare formulas from ${brand}. Focus on natural glowing skin, visible transformation in 14 days, and dermatologist approval...`,
+      placeholder: `e.g. Introduce our skincare from ${brand}. Say who it is for, how it feels, the price and where to buy. Add only claims you can prove...`,
       suggestions: [
-        `Demonstrate our gentle ayurvedic glow serum clearing dullness naturally`,
-        `Customer testimonial Reel showing visible skin glow without harsh chemicals`,
-        `Launch our festive skincare combo gift kit with exclusive limited-period gift`,
-        `Highlight dermatologically tested, clean formulations crafted for Indian skin`,
+        `Show how our serum fits into a busy morning`,
+        `Someone compares labels and chooses the simple one`,
+        `Launch our festive skincare gift kit`,
+        `Answer one doubt people have before buying our product`,
       ],
     };
   }
@@ -153,12 +154,12 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 10. Mobile, Electronics & Appliances
   if (((bType.includes('mobile') && !bType.includes('auto')) || bType.includes('smartphone') || bType.includes('laptop') || bType.includes('electronics') || bType.includes('appliance') || bType.includes('gadget'))) {
     return {
-      placeholder: `e.g. Show why purchasing gadgets at ${brand}${citySuffix} gives instant setup, best exchange bonus, and zero-cost EMI plans...`,
+      placeholder: `e.g. Show why people buy their gadgets at ${brand}${citySuffix}. Say the product, the price, the exchange or EMI offer and its last date...`,
       suggestions: [
-        `Show why buying phones offline at ${brand} beats online delivery with instant setup`,
-        `Promote festive exchange bonanza with up to ₹10,000 off on 5G smartphones`,
-        `Relatable story of upgrading parents to a smooth smartphone with friendly guidance`,
-        `Highlight zero down-payment EMI offers and genuine manufacturer warranties`,
+        `Show someone trying a phone in the shop before buying it at ${brand}`,
+        `Announce our festive exchange offer`,
+        `Someone helps their parents move to a new smartphone, with friendly guidance`,
+        `Show our team setting up a new laptop for a student`,
       ],
     };
   }
@@ -166,12 +167,12 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 11. Home Decor, Furniture & Interior
   if (bType.includes('decor') || bType.includes('furniture') || bType.includes('modular') || bType.includes('interior') || bType.includes('furnishing')) {
     return {
-      placeholder: `e.g. Show why ${brand} is the smart choice for interior makeovers${citySuffix}. Highlight modular space-saving designs, premium materials, and 10-year warranty...`,
+      placeholder: `e.g. Show a home makeover by ${brand}${citySuffix}. Say what you make, the material, the price or offer and how to book a visit...`,
       suggestions: [
-        `Show how our modular kitchen maximizes space for compact modern apartments`,
-        `Highlight durable solid teakwood dining and living room sets with 10-year warranty`,
-        `Create a cozy festive home makeover Reel with designer lighting and curtains`,
-        `Promote free 3D design layout and turnkey interior installation`,
+        `Show how a modular kitchen makes room in a small flat`,
+        `Show a family's first dinner at their new dining table`,
+        `Create a cosy festive home makeover with new lights and curtains`,
+        `Show a room before and after the furniture arrives`,
       ],
     };
   }
@@ -179,12 +180,12 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 12. Real Estate, Builders & Properties
   if (bType.includes('real estate') || bType.includes('builder') || bType.includes('property') || bType.includes('developer')) {
     return {
-      placeholder: `e.g. Tour the luxury lifestyle and prime connectivity at ${brand}${citySuffix}. Showcase modern amenities, green surroundings, and attractive payment plans...`,
+      placeholder: `e.g. Show our homes at ${brand}${citySuffix}. Say the location, the configuration, possession status, your RERA number and how to book a visit...`,
       suggestions: [
-        `Show walkthrough of ready-to-move spacious apartments with scenic balconies`,
-        `Highlight prime location with 5-minute connectivity to metro, schools, and tech parks`,
-        `Promote festive booking offer with zero registration charges and modular kitchen`,
-        `Showcase luxury gated community amenities with clubhouse, pool, and 24/7 security`,
+        `Show a family walking through a ready-to-move flat for the first time`,
+        `Test the commute from the gate on a weekday morning`,
+        `Announce site visits this weekend`,
+        `Children pick their rooms while the adults measure the kitchen`,
       ],
     };
   }
@@ -202,12 +203,12 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
     bType.includes('training')
   ) {
     return {
-      placeholder: `e.g. Show how students achieve top results and concept clarity at ${brand}${citySuffix}. Highlight experienced faculty, structured mock tests, and personalized mentoring...`,
+      placeholder: `e.g. Show what learning is like at ${brand}${citySuffix}. Say the course, the batch dates, the fees or offer and how to join...`,
       suggestions: [
-        `Show students achieving top exam scores with personalized coaching and expert faculty at ${brand}`,
-        `Promote free interactive demo classes and early-bird scholarship for new academic batches`,
-        `Highlight structured concept clearing and doubt-solving sessions that build real exam confidence`,
-        `Share an inspiring student transformation story from exam fear to school topper`,
+        `Show a teacher clearing one doubt before the exam at ${brand}`,
+        `Invite parents and students to a demo class`,
+        `A shy student asks a first question in our coaching class`,
+        `Announce our new batch and the last date to join`,
       ],
     };
   }
@@ -215,12 +216,12 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
   // 14. Fitness, Gym & Yoga
   if (bType.includes('gym') || bType.includes('fitness') || bType.includes('yoga') || bType.includes('workout')) {
     return {
-      placeholder: `e.g. Inspire fitness enthusiasts to join ${brand}${citySuffix}. Highlight imported equipment, certified personal trainers, and motivating community culture...`,
+      placeholder: `e.g. Invite people to join ${brand}${citySuffix}. Say the offer, its last date, the timings and who the batches are for...`,
       suggestions: [
-        `Inspire people to start their transformation journey with expert certified trainers`,
-        `Promote annual membership festive discount with free personalized diet plan`,
-        `Show an energetic group workout session and welcoming community vibe`,
-        `Highlight modern imported equipment, clean locker rooms, and flexible timings`,
+        `Someone packs the gym bag every Sunday, and finally goes on Monday`,
+        `Announce our new membership offer`,
+        `Show a friendly group workout and how a beginner is welcomed`,
+        `Show the first ten minutes of a new member's first day`,
       ],
     };
   }
@@ -237,24 +238,24 @@ export function getCategoryBriefSuggestions(businessType, businessName, town, of
 
   if (isAutomobile) {
     return {
-      placeholder: `e.g. Highlight festive delivery offers at ${brand}${citySuffix}. Show express service turnaround, genuine spare parts, and exciting exchange bonuses...`,
+      placeholder: `e.g. Highlight what is on at ${brand}${citySuffix}. Say the vehicle or service, the price or offer, its last date and how to book...`,
       suggestions: [
-        `Show a family joyfully taking delivery of their shiny new vehicle for the festival`,
-        `Promote bumper-to-bumper car detailing, ceramic coating, and AC service package`,
-        `Highlight easy exchange schemes and lowest interest EMI financing on two-wheelers`,
-        `Showcase quick 60-minute express periodic servicing with genuine parts`,
+        `Show a family taking delivery of their new vehicle for the festival`,
+        `Show a dusty car leaving our workshop shining`,
+        `Announce our exchange offer on two-wheelers`,
+        `Show how a regular servicing visit works, start to finish`,
       ],
     };
   }
 
   // Universal fallback tailored to brand name and city
   return {
-    placeholder: `e.g. Announce your special festive offer or showcase why customers choose ${brand}${citySuffix}. Highlight your unique craftsmanship and benefits...`,
+    placeholder: `e.g. Announce your offer, or show why people choose ${brand}${citySuffix}. Say what you sell, the price, the last date and what to do next...`,
     suggestions: [
-      `Show why customers choose ${brand} for trusted quality and personalized service`,
-      `Create a relatable commercial highlighting our special offer and fast delivery`,
-      `Tell the authentic story behind our craft, dedication, and happy patrons`,
-      `Demonstrate how ${brand} solves everyday customer dilemmas with ease and care`,
+      `Show the moment a customer finds what they were looking for at ${brand}`,
+      `Announce our offer and its last day`,
+      `Tell the true story of how ${brand} started`,
+      `Show one everyday problem that ${brand} solves`,
     ],
   };
 }
@@ -264,10 +265,10 @@ export function getBriefSuggestions(businessType, businessName, town, offer) {
     return getCategoryBriefSuggestions(businessType, businessName, town, offer) || {
       placeholder: 'Tell us what you want to promote, explain, announce or show.',
       suggestions: [
-        'Show why customers choose our brand for trusted quality and personalized service',
-        'Create a relatable commercial highlighting our special offer and fast delivery',
-        'Tell the authentic story behind our craft, dedication, and happy patrons',
-        'Demonstrate how our brand solves everyday customer dilemmas with ease and care',
+        'Show the moment a customer finds what they were looking for',
+        'Announce our offer and its last day',
+        'Tell the true story of how our brand started',
+        'Show one everyday problem that our brand solves',
       ],
     };
   } catch (err) {
@@ -275,10 +276,10 @@ export function getBriefSuggestions(businessType, businessName, town, offer) {
     return {
       placeholder: 'Tell us what you want to promote, explain, announce or show.',
       suggestions: [
-        'Show why customers choose our brand for trusted quality and personalized service',
-        'Create a relatable commercial highlighting our special offer and fast delivery',
-        'Tell the authentic story behind our craft, dedication, and happy patrons',
-        'Demonstrate how our brand solves everyday customer dilemmas with ease and care',
+        'Show the moment a customer finds what they were looking for',
+        'Announce our offer and its last day',
+        'Tell the true story of how our brand started',
+        'Show one everyday problem that our brand solves',
       ],
     };
   }

@@ -7,7 +7,7 @@ const priceOf = (p, yearly) => (yearly ? p.yearly : p.monthly);
 const perVideo = (p, yearly) => rupees(Math.round(priceOf(p, yearly) / p.credits));
 
 const INCLUDED = [
-  [ScrollText, 'Scripts don’t use credits', 'You get three at a time. Read them, and ask for more if none fit.'],
+  [ScrollText, 'Scripts don’t use credits', 'Simple Studio writes three at a time. Read them, and ask for more if none fit.'],
   [Clapperboard, 'Both ways to work', 'Simple Studio for speed, Director Mode when you want a say in every line.'],
   [Languages, '11 languages', 'English, Hindi, Hinglish and eight more, with dialogue in that language’s own script.'],
   [Ratio, 'Every shape and length', 'Vertical, square and wide. 15, 20 or 30 seconds, all for one credit.'],

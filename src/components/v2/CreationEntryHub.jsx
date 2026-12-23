@@ -456,7 +456,7 @@ export default function CreationEntryHub({
                   </div>
 
                   <h4 style={{ margin: '0 0 4px', fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {proj.title || 'Commercial Project'}
+                    {proj.title || 'Untitled ad'}
                   </h4>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                     {proj.businessName || 'Business'} {proj.town ? `· ${proj.town}` : ''}

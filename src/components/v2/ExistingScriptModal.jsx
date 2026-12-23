@@ -2079,7 +2079,7 @@ export default function ExistingScriptModal({
                 ) : (
                   <>
                     <Check size={14} />
-                    <span>Verify Script & Gate</span>
+                    <span>Check the script</span>
                   </>
                 )}
               </button>

@@ -506,6 +506,43 @@ test("16. generateSimpleAdPackages produces 3 distinct ad packages with 4 scenes
   assert.strictEqual(p3.scenes.length, 4);
 });
 
+test("Simple Studio, 30 seconds: all six scenes are the writer's own, in the writer's language, with nothing filled in", async () => {
+  const line = (n) => `यह लाइन ${n} है`;
+  const pack = (count) => JSON.stringify({ packages: [1, 2, 3].map((p) => ({ id: `p${p}`, title: `Ad ${p}`, hookHeadline: line(1), scenes: Array.from({ length: count }, (_, i) => ({ sceneNumber: i + 1, visual: `Asha at the counter, shot ${i + 1}`, dialogue: i === 2 ? "" : line(i + 1) })) })) });
+  const ask = { businessName: "Asha Stores", brief: "New kurtas", language: "Hindi", duration: "30s" };
+  anthropicQueue = [pack(6)];
+  const [first] = await creative.generateSimpleAdPackages(ask);
+  assert.deepEqual(first.scenes.map((s) => s.dialogue), [1, 2, 3, 4, 5, 6].map((n) => (n === 3 ? "" : line(n))));
+  assert.equal(anthropicQueue.length, 0, "one answer is enough");
+  assert.doesNotMatch(first.fullScriptText, /exceeds expectations|transparent selection|attention to detail|Check this out/);
+  // too few scenes: asked again, and never padded
+  anthropicQueue = [pack(4), pack(6)];
+  assert.equal((await creative.generateSimpleAdPackages(ask))[0].scenes.length, 6);
+  anthropicQueue = [pack(4), pack(4)];
+  await assert.rejects(creative.generateSimpleAdPackages(ask), (e) => e.isProviderError === true);
+});
+
+test("Simple Studio only says what the brief says: a claim is written out, and one that stays is shown to the user", async () => {
+  const { unsupportedClaims } = require("../engine/claims");
+  assert.deepEqual(unsupportedClaims("916 BIS Hallmark gold, 0% making charges", "0% making charges on necklaces"), ["916", "BIS", "Hallmark"]);
+  assert.deepEqual(unsupportedClaims("Hallmarked gold, 15% off, ₹4,999", "BIS hallmark necklaces, 15% off, Rs 4999"), []);
+  assert.deepEqual(unsupportedClaims("Pure joy, and pure desi ghee", "Kaju katli boxes"), ["pure"]);
+  assert.deepEqual(unsupportedClaims("Flat 20% off, ends Sunday, trusted by 5000 families", "Kurtas at our shop"), ["trusted by", "ends Sunday", "20%", "5000 families"]);
+  const ask = { businessName: "Asha Jewels", brief: "New necklaces for weddings", language: "English" };
+  anthropicQueue = [simplePackages("Asha Jewels", "100% hallmarked gold"), simplePackages("Asha Jewels", "A necklace for her day")];
+  const clean = await creative.generateSimpleAdPackages(ask);
+  assert.match(clean[0].hookHeadline || clean[0].hook, /her day/);
+  assert.deepEqual(clean[0].claimsToCheck, []);
+  assert.match(JSON.stringify(lastAnthropicBody), /which the brief does not say/);
+  anthropicQueue = [simplePackages("Asha Jewels", "100% hallmarked gold"), simplePackages("Asha Jewels", "100% hallmarked gold")];
+  assert.deepEqual((await creative.generateSimpleAdPackages(ask))[0].claimsToCheck, ["hallmarked", "100%"]);
+  const system = JSON.stringify(lastAnthropicBody.system);
+  assert.match(system, /HONEST CLAIMS/);
+  assert.doesNotMatch(system, /916|100% pure|Highest Converting/);
+  assert.ok(fs.readFileSync(path.join(__dirname, "../src/components/v2/SimpleBusinessStudio.jsx"), "utf8").includes("claims-to-check"));
+  anthropicQueue = [];
+});
+
 test("Simple Studio never shows ready-made scripts when the script writer fails", async () => {
   anthropicQueue = ["not a script", "{}"];
   await assert.rejects(creative.generateSimpleAdPackages({ businessName: "Kanti Sweets", brief: "Diwali offer", language: "English" }), (e) => e.isProviderError === true);

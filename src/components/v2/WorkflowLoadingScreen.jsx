@@ -698,7 +698,7 @@ export function HookGenerationLoader({ businessName, ideaTitle, compact = false,
       stages={[
         { title: '0–3s Pattern Interrupts', desc: 'Framing scroll-stopping visual openings' },
         { title: 'Multiple Hook Styles', desc: 'Questions, bold claims, and curiosity gaps' },
-        { title: 'Pacing Calibration', desc: 'Tuning speech rhythm for quick retention' },
+        { title: 'Pacing Calibration', desc: 'Making the lines easy to say' },
       ]}
       tips={[
         'The first 3 seconds determine whether viewers keep watching.',

@@ -274,7 +274,7 @@ export default function EmailVerificationScreen({ onReturnToLogin, onVerificatio
               )}{' '}
               {authData?.token
                 ? 'Welcome to CleverCut! Opening your creative workspace...'
-                : 'You can now sign in to start creating commercial videos.'}
+                : 'You can now sign in to start making video ads.'}
             </p>
             <button
               onClick={handleManualContinue}

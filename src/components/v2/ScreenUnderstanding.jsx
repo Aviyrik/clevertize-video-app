@@ -863,7 +863,7 @@ export default function ScreenUnderstanding({
               rows={4}
               value={regenNotes}
               onChange={(e) => setRegenNotes(e.target.value)}
-              placeholder="e.g. Focus more on our fast delivery guarantee, and clarify that the target audience is young families..."
+              placeholder="e.g. Focus more on home delivery, and make clear that the target audience is young families..."
               style={{
                 width: '100%',
                 backgroundColor: 'var(--bg-elevated)',

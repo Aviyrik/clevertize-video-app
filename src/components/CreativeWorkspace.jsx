@@ -401,7 +401,7 @@ function CreativeLoadingState({ message }) {
   const stages = isHook ? [
     { title: '0–3s Pattern Interrupt', desc: 'Framing unexpected visual action to stop the social feed scroll' },
     { title: 'Multi-Archetype Synthesis', desc: 'Generating relatable questions, bold statements, and curiosity gaps' },
-    { title: 'Pacing & Dialogue Tuning', desc: 'Calibrating speech cadence for instant retention' },
+    { title: 'Pacing & Dialogue Tuning', desc: 'Making the lines easy to say' },
   ] : isPlot || isStory ? [
     { title: 'Setting & Character Consistency', desc: 'Designing unified visual environment and character profiles' },
     { title: '4-Beat Dramatic Progression', desc: 'Structuring Start → Show → Moment → End narrative arc' },
@@ -413,10 +413,10 @@ function CreativeLoadingState({ message }) {
   ];
 
   const tips = isHook ? [
-    'The 3-Second Rule: Over 65% of viewers drop off before 3 seconds without an immediate pattern interrupt.',
+    'People decide in the first few seconds. Put the product or the question in the first shot.',
     'Curiosity Gap: Openings that create an unanswered question hold attention through the commercial.',
   ] : [
-    'Dilemma Framing: Commercials that open with a relatable friction point outperform direct feature ads by 3.2x.',
+    'Opening on a problem people know gives them a reason to keep watching.',
     'Four-Beat Flow: Hook → Dilemma → Discovery → Resolution keeps viewers engaged until the final CTA.',
   ];
 
@@ -425,7 +425,7 @@ function CreativeLoadingState({ message }) {
       icon={Sparkles}
       badgeLabel="Creative Strategy Engine"
       title={message || 'Finding strong creative territories…'}
-      subtitle="Synthesizing high-retention commercial patterns specifically for your audience."
+      subtitle="Finding openings that suit your audience."
       stages={stages}
       tips={tips}
       tipPrefix="Creative Tip"

@@ -777,11 +777,11 @@ export function Screen02Brief({
   };
 
   const SUGGESTION_CHIPS = [
-    { label: 'Offer', starter: 'Announce a special limited-time festive discount: ' },
-    { label: 'Product', starter: 'Showcase our signature handcrafted collection: ' },
+    { label: 'Offer', starter: 'Announce our offer and its last day: ' },
+    { label: 'Product', starter: 'Show one product up close: ' },
     { label: 'New idea', starter: 'Share a helpful insider secret about choosing quality: ' },
     { label: 'Customer problem', starter: 'Show how to avoid the frustration of poor fittings: ' },
-    { label: 'Announcement', starter: 'Announce guaranteed same-day delivery for urgent orders: ' },
+    { label: 'Announcement', starter: 'Announce something new at our shop: ' },
   ];
 
   const handleApplySuggestion = (starter) => {
@@ -993,7 +993,7 @@ export function Screen02Brief({
               updateUserContext('brief', e.target.value);
               if (errorMsg) setErrorMsg('');
             }}
-            placeholder={`e.g. Show fresh pure desi ghee sweets being packed into premium festive gift hampers. Mention same-day delivery for corporate orders.`}
+            placeholder={`e.g. Show fresh sweets being packed into festive gift hampers. ₹650 for half a kilo, order by the 20th.`}
             style={{
               width: '100%',
               boxSizing: 'border-box',
@@ -2888,7 +2888,7 @@ export function Screen06Story({
   const filmmakingTips = [
     'The first 3 seconds decide whether someone stops scrolling or keeps swiping.',
     'A clear emotional dilemma in Scene 2 makes the brand payoff in Scene 4 feel truly earned.',
-    'Conversational colloquial lines convert 3x better than generic promotional claims.',
+    'Lines that sound like people talking are easier to believe than slogans.',
     'Varying camera angles across cuts keeps viewers visually engaged until the final CTA.',
     'Authentic local context creates instant familiarity and trust with your audience.'
   ];
@@ -4913,8 +4913,8 @@ export function Screen08Video({
   const handleShareVideo = async () => {
     if (!videoUrl) return;
     const shareData = {
-      title: `${userContext.businessName || 'Clevertize'} Commercial`,
-      text: `Watch our commercial for ${userContext.businessName || 'our brand'} created with Clevertize!`,
+      title: `${userContext.businessName || 'CleverCut'} video ad`,
+      text: `Watch our video ad for ${userContext.businessName || 'our brand'}, made with CleverCut.`,
       url: videoUrl,
     };
 
@@ -4953,7 +4953,7 @@ export function Screen08Video({
     },
     {
       title: 'Motion & Temporal Interpolation',
-      desc: 'Synthesizing cinematic camera moves, eye contact, and character continuity',
+      desc: 'Making the scenes, people and voices',
       timeRange: '95–165s',
     },
     {
@@ -4965,7 +4965,7 @@ export function Screen08Video({
 
   const videoProductionTips = [
     'Check the characters: AI can change a face or an outfit between scenes, so watch for it in the finished video.',
-    'First 3-Second Retention: Fast visual hooks and immediate context stop users from swiping past your ad on social feeds.',
+    'Watch the finished video with the sound on, and check the product, the labels and the hands.',
     'Colloquial Realism: Conversational dialogue and eye contact make AI-generated commercials feel warm and natural.',
     'Mobile Audio Mastering: Spoken frequencies are enhanced to remain crystal clear even on noisy smartphone speakers.',
     'Continuous Setting: Using one consistent, well-lit store environment builds familiarity and long-term customer trust.',
@@ -5026,7 +5026,7 @@ export function Screen08Video({
         {/* Title & Subtitle */}
         <div>
           <h2 style={{ fontSize: 22, fontWeight: 600, margin: '0 0 6px', color: 'var(--text-primary)' }}>
-            Producing your commercial…
+            Making your video…
           </h2>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.4, maxWidth: 500 }}>
             {renderStatusText || `Making the video for ${userContext.businessName || 'your business'}.`}

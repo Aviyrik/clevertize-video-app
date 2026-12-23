@@ -363,6 +363,22 @@ test("Section 5: a repair pass rewrites only the failing scene and frame; the re
   assert.equal(out.storyboard.frames.length, 4);
 });
 
+test("small slips are put right by code: no second round with the writer", async () => {
+  const script = JSON.parse(answers.scriptFor({ format: "Storytelling", script: "Devanagari" }).replace(/^@@JSON@@\n|\n@@END@@$/g, ""));
+  const concept = { ...answers.concept, insight: { lens: "2, Everyday Moments", tension: "The oil runs out mid-tadka" }, angles: answers.angles.angles.slice(0, 1), chosen_angle_id: "a1" };
+  const brief = C.normalizeBrief({ ...answers.brief, company: { brand: "Sharma General Store", category: "Kirana" }, language: { name: "Hindi", script: "Devanagari" }, formats: { aspect_ratios: ["9:16"], lengths_s: [20] }, platforms: ["Meta Reels"], dos_donts: [C.filmFormatRule("Storytelling")] });
+  script.scenes.forEach((sc) => { sc.logo = ""; sc.sfx = ""; });
+  script.scenes[0].transition_out = "Hard cut";
+  script.scenes[1].callout = "World famous since 1900";
+  script.scenes[3].transition_out = "";
+  let calls = 0;
+  const out = await scriptSpine.writeScript({ concept, brief: C.briefForScript(brief) }, { call: async () => { calls++; return answers.J(script); } });
+  assert.equal(calls, 1);
+  assert.ok(out.gate.passed);
+  assert.equal(out.script.scenes[1].callout, "none", "a callout the brief doesn't back is dropped");
+  assert.equal(out.script.scenes[0].logo, "none");
+});
+
 test("after three failed passes the user gets plain words and two ways forward, never rule codes", async () => {
   const full = JSON.parse(answers.scriptFor({ format: "Storytelling", script: "Devanagari" }).replace(/^@@JSON@@\n|\n@@END@@$/g, ""));
   full.scenes[1].super = "one two three four five six seven eight"; // fails every pass

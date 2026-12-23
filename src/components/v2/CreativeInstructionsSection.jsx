@@ -475,7 +475,7 @@ export default function CreativeInstructionsSection({
             inputValue: newDoText,
             setInputValue: setNewDoText,
             onAdd: handleAddDo,
-            placeholder: 'e.g. Mention festive 20% offer or BIS Hallmark purity',
+            placeholder: 'e.g. Say the last date of the offer',
             accentColor: 'var(--cc-success)',
             icon: <CheckCircle2 size={14} style={{ color: 'var(--cc-success)' }} />,
           })}

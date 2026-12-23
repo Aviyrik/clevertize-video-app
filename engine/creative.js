@@ -11,6 +11,7 @@ const { runGate } = require("./gate");
 const { compileShotSpecification } = require("./compiler");
 const { getFestivals, todayIST } = require("./festivals");
 const HOOKS = require("./hooks.json");
+const { unsupportedClaims } = require("./claims");
 const {
   normalizeCreativeGuardrails,
   mergeGuardrailsWithLegacy,
@@ -1531,107 +1532,21 @@ function computeScenePlan({ duration = "20s", hasLogo = false } = {}) {
 }
 
 /**
- * Adapts an array of raw scenes to fit the computed scene plan (3, 4, or 6 base scenes, + logo outro if requested).
+ * The writer's own scenes, numbered and timed for the length (3, 4 or 6 scenes of 5 seconds). Nothing is ever filled in
+ * with ready-made lines: a package with too few scenes is written again (generateSimpleAdPackages). With too many, the
+ * opening scenes and the ending are kept. A logo's closing scene is added after generation and is not a scene here.
  */
-function adaptPackageScenes(rawScenes = [], { duration = "20s", hasLogo = false, businessName = "My Business", callToAction = "" } = {}) {
+function adaptPackageScenes(rawScenes = [], { duration = "20s", hasLogo = false } = {}) {
   const plan = computeScenePlan({ duration, hasLogo });
-  const scenes = Array.isArray(rawScenes) ? [...rawScenes] : [];
-  const baseCount = plan.baseScenes;
-
-  let adapted = [];
-  if (scenes.length === 0) {
-    for (let i = 0; i < baseCount; i++) {
-      adapted.push({
-        sceneNumber: i + 1,
-        beat: plan.beats[i]?.name || `Scene ${i + 1}`,
-        timing: `${i * 5}-${(i + 1) * 5}s`,
-        visual: i === 0
-          ? `Hero opening featuring ${businessName} with clear front-and-center framing.`
-          : `Same setting: Demonstrating the active quality and craftsmanship at ${businessName}.`,
-        dialogue: i === 0 ? "Check this out!" : (i === baseCount - 1 ? (callToAction || `Visit ${businessName} today!`) : "Look at the authentic attention to detail."),
-      });
-    }
-  } else if (baseCount === 3) {
-    // 15s base: take Scene 1 (Hook), Scene 2 (Build/Turn), and final scene (Resolution)
-    const s1 = scenes[0] || {};
-    const s2 = scenes.length >= 3 ? scenes[1] : (scenes[1] || {});
-    const s3 = scenes.length >= 3 ? scenes[scenes.length - 1] : (scenes[2] || scenes[1] || {});
-    adapted = [
-      { ...s1, sceneNumber: 1, beat: "Hook", timing: "0-5s" },
-      { ...s2, sceneNumber: 2, beat: "Build & Proof", timing: "5-10s" },
-      { ...s3, sceneNumber: 3, beat: "Resolution & Offer", timing: "10-15s" },
-    ];
-  } else if (baseCount === 6) {
-    // 30s base: expand to 6 scenes with calibrated ~5s beats
-    const s1 = scenes[0] || {};
-    const s2 = scenes[1] || {};
-    const s3 = scenes[2] || {};
-    const s4 = scenes[3] || scenes[scenes.length - 1] || {};
-
-    adapted = [
-      { ...s1, sceneNumber: 1, beat: "Hook", timing: "0-5s" },
-      {
-        sceneNumber: 2,
-        beat: "Problem Deepen",
-        timing: "5-10s",
-        visual: s2.visual ? `Same setting: ${s2.visual.replace(/^Same setting:\s*/i, "")}` : `Same setting: Customer shares the relatable dilemma at ${businessName}.`,
-        dialogue: s2.dialogue || "Finding reliable quality was always a challenge.",
-      },
-      {
-        sceneNumber: 3,
-        beat: "Solution Reveal",
-        timing: "10-15s",
-        visual: `Same setting: Introducing the curated solutions and authentic stock at ${businessName}.`,
-        dialogue: "Until we discovered this transparent selection.",
-      },
-      {
-        sceneNumber: 4,
-        beat: "Tactile Demo & Proof",
-        timing: "15-20s",
-        visual: s3.visual ? `Same setting: ${s3.visual.replace(/^Same setting:\s*/i, "")}` : `Same setting: Close-up hands-on inspection verifying craftsmanship and certified quality at ${businessName}.`,
-        dialogue: s3.dialogue || "Notice the meticulous finish and genuine care.",
-      },
-      {
-        sceneNumber: 5,
-        beat: "Customer Turn",
-        timing: "20-25s",
-        visual: `Same setting: Delight and shared relief as customer confirms complete confidence in ${businessName}.`,
-        dialogue: "This completely exceeds expectations!",
-      },
-      {
-        ...s4,
-        sceneNumber: 6,
-        beat: "Payoff & Call to Action",
-        timing: "25-30s",
-        dialogue: s4.dialogue || (callToAction || `Visit ${businessName} today!`),
-      },
-    ];
-  } else {
-    // 20s base: 4 scenes
-    const raw4 = scenes.slice(0, 4);
-    while (raw4.length < 4) {
-      const idx = raw4.length;
-      raw4.push({
-        sceneNumber: idx + 1,
-        beat: ["Hook", "Build", "Turn", "Resolution"][idx],
-        timing: `${idx * 5}-${(idx + 1) * 5}s`,
-        visual: idx === 0
-          ? `Hero opening featuring ${businessName} with clear front-and-center framing.`
-          : `Same setting: Demonstrating the active quality and craftsmanship at ${businessName}.`,
-        dialogue: idx === 0 ? "Check this out!" : (idx === 3 ? (callToAction || `Visit ${businessName} today!`) : "Look at the authentic attention to detail."),
-      });
-    }
-    adapted = raw4.map((sc, i) => ({
-      ...sc,
-      sceneNumber: i + 1,
-      beat: ["Hook", "Build", "Turn", "Resolution"][i],
-      timing: `${i * 5}-${(i + 1) * 5}s`,
-    }));
-  }
-
-  // With a logo, the end frame is appended after generation by the logo flow — it is not a scene (and the video
-  // model is never asked to draw the logo), so the package keeps exactly the scene count for its length.
-  return adapted;
+  const scenes = (Array.isArray(rawScenes) ? rawScenes : []).filter((sc) => sc && typeof sc === "object");
+  const count = plan.baseScenes;
+  const kept = scenes.length > count ? [...scenes.slice(0, count - 1), scenes[scenes.length - 1]] : scenes;
+  return kept.map((sc, i) => ({
+    ...sc,
+    sceneNumber: i + 1,
+    beat: plan.beats[i].name,
+    timing: `${i * 5}-${(i + 1) * 5}s`,
+  }));
 }
 
 /**
@@ -1664,11 +1579,12 @@ function compileSimpleScriptText(pkg, businessName, options = {}) {
       visual = `Same setting: ${visual}`;
     }
 
+    // A scene without a line stays silent; only the opening and the ending may take the package's own hook and CTA
     const dialogue = s.dialogue || (idx === 0
-      ? (pkg.hookHeadline || "Check this out!")
+      ? pkg.hookHeadline
       : isOutro || idx === scenes.length - 1
-      ? (pkg.callToAction || `Visit ${brand} today!`)
-      : "Look at the authentic attention to detail.");
+      ? pkg.callToAction
+      : "") || "None";
 
     return `ANNEX A
 SCENE ${sceneNum} – ${beatName}
@@ -1806,19 +1722,19 @@ async function generateSimpleAdPackages({
 CATEGORY-SPECIFIC MANDATES FOR JEWELLERY & LUXURY:
 - Setting: Plush, elegant jewellery showroom with velvet trays, jewelry spotlights, mirror counters, and bridal lounge.
 - Characters: Jewellery Consultant / Stylist and Buyer / Bride / Family Member.
-- Authenticity elements: 916 BIS Hallmark purity, certified natural/lab diamonds, karatage, transparent making charges, bridal heirlooms, old-gold exchange bonus.
+- Worth showing: the piece up close, trying it on in the mirror, the family choosing together, the day it is bought for. Hallmarking, purity, certificates, making charges and exchange offers only if the brief states them.
 - STRICT NEGATIVE RULES: NEVER mention "free consultation", "services", "repairs", "maintenance", "service card", "diagnostic", "fixing", "servicing", or "technician". Jewellery is an emotional, high-value luxury purchase, NOT a mechanical service or clinic consultation!`;
   } else if (/sweet|mithai|bakery|cake/i.test(catCheck)) {
     categoryGuidance = `
 CATEGORY-SPECIFIC MANDATES FOR SWEETS & BAKERY:
 - Setting: Bright, festive sweet shop with gleaming glass display cases, brass platters, and festive gift boxes.
-- Authenticity elements: 100% pure desi ghee, fresh daily batches, authentic traditional recipes, festive gift hampers, melt-in-mouth taste.
+- Worth showing: the sweets up close, packing a gift box, the first bite, carrying the box home. Ingredients, purity, freshness and delivery only as the brief states them.
 - STRICT NEGATIVE RULES: NEVER mention "free consultation", "diagnostics", "repairs", "technicians", or "maintenance".`;
   } else if (/saree|apparel|clothing|fashion|boutique|garment/i.test(catCheck)) {
     categoryGuidance = `
 CATEGORY-SPECIFIC MANDATES FOR FASHION & APPAREL:
 - Setting: Chic boutique showroom with designer mannequins, silk shelves, and full-length mirrors.
-- Authenticity elements: Pure handloom silks, bridal lehengas, trendy festive collection, fabric drape, curated designer wear.
+- Worth showing: how the fabric falls, trying it on, the occasion it is for. The fabric, where it was made and who made it only as the brief states them.
 - STRICT NEGATIVE RULES: NEVER mention "free consultation" (unless boutique styling advice), "repairs", "maintenance", or "diagnostics".`;
   }
 
@@ -1851,12 +1767,17 @@ CATEGORY-SPECIFIC MANDATES FOR FASHION & APPAREL:
     ? "Conversational Telugu written in Telugu script (తెలుగు)."
     : `Conversational dialogue written in authentic ${language} script.`;
 
-  const system = `You are an elite short-form commercial video director creating high-converting ads for Indian local businesses and brands.
+  const system = `You are a short-form commercial video director writing ads for Indian local businesses and brands.
 Generate exactly 3 complete, distinct, and realistic Ad Packages for this business.
 Each Ad Package must have:
-1. "Problem & Relief" angle (relatable pain-point, trusted fix).
-2. "Customer Experience & Trust" angle (word-of-mouth, transparency, authentic satisfaction).
-3. "Limited-Time Special Offer" angle (celebration / seasonal deal, urgency, clear savings).${categoryGuidance ? "\n" + categoryGuidance : ""}
+1. "Problem & Relief" angle (a relatable problem, and how this product or shop helps).
+2. "Customer Experience & Trust" angle (what a visit or the product feels like, shown in a small true moment; never a review or a testimonial).
+3. "Limited-Time Special Offer" angle (the offer in the brief, with its own numbers and last date). If the brief has no offer, build it on the occasion or on one good reason to come now, without a discount or a deadline.${categoryGuidance ? "\n" + categoryGuidance : ""}
+
+HONEST CLAIMS (this rule comes before every other):
+- Say only what OFFER / PROMOTION, the Dos and the business details state. If it is not there, leave it out, even if it is usual for this kind of business.
+- Never invent a price, discount, percentage, deadline, stock level, free gift, delivery promise, guarantee, warranty, certificate, hallmark, purity, award, ranking, number of customers or years in business.
+- No reviews or testimonials: the people are actors.
 
 BRAND VOICE & PERSONALITY:
 ${toneGuidance}
@@ -1879,7 +1800,6 @@ Output strictly valid JSON between @@JSON@@ and @@END@@ markers:
   "packages": [
     {
       "id": "pkg_problem_relief",
-      "badge": "Highest Converting",
       "angle": "Problem & Relief",
       "title": "Short Punchy Title",
       "hookHeadline": "Opening 5-second hook spoken line",
@@ -1915,51 +1835,42 @@ BRAND TONE: ${brandTone || "Warm & Authentic"}${eventBlock}${aiUnderstanding ? `
 
 Create 3 distinct Ad Packages now:`;
 
+  // The shop's own words: what a claim in a script has to be found in. (The AI's understanding of the brief is left
+  // out on purpose, because it can add claims of its own.)
+  const ownWords = [brand, bType, city, offer, targetAudience, ...(normGuardrails.dos || []).map((d) => d.text), ...(normGuardrails.donts || []).map((d) => d.text)].filter(Boolean).join("\n");
+  const readPackages = (raw) => {
+    const parsed = parseJSONBlock(raw);
+    if (!parsed || !Array.isArray(parsed.packages) || parsed.packages.length !== 3) return null;
+    const packages = parsed.packages.map((pkg, idx) =>
+      normalizeSimpleAdPackage(
+        { ...pkg, id: pkg.id || `pkg_${idx + 1}`, duration: pkg.duration || durStr, aspectRatio: pkg.aspectRatio || arStr },
+        brand,
+        bType,
+        { duration: durStr, aspectRatio: arStr, hasLogo: Boolean(hasLogo) }
+      )
+    );
+    if (packages.some((p) => p.scenes.length !== plan.baseScenes)) return null;
+    return attachSimpleGuardrailReport(packages).map((p) => {
+      const said = [p.title, p.hookHeadline, p.narrativeSummary, p.callToAction, ...p.scenes.map((sc) => `${sc.visual || ""} ${sc.dialogue || ""}`)].join("\n");
+      return { ...p, claimsToCheck: unsupportedClaims(said, ownWords) };
+    });
+  };
+  const problemsIn = (packages) => (!packages
+    ? [`The answer was incomplete. Return all 3 packages with exactly ${plan.baseScenes} scenes each.`]
+    : [
+      ...(hasActiveGuardrails(normGuardrails) ? packages.flatMap((p) => p.guardrailReport?.automatedChecks?.criticalViolations || []).map((v) => v.explanation) : []).slice(0, 4),
+      ...packages.filter((p) => p.claimsToCheck.length).map((p) => `"${p.title}" says ${p.claimsToCheck.map((c) => `"${c}"`).join(", ")}, which the brief does not say. Leave it out.`),
+    ]);
+
   try {
-    let raw = await callClaude({ system, content, maxTokens: 4000, thinking: false });
-    let parsed = parseJSONBlock(raw);
-    if (parsed && Array.isArray(parsed.packages) && parsed.packages.length === 3) {
-      let normalized = attachSimpleGuardrailReport(parsed.packages.map((pkg, idx) =>
-        normalizeSimpleAdPackage(
-          {
-            ...pkg,
-            id: pkg.id || `pkg_${idx + 1}`,
-            duration: pkg.duration || durStr,
-            aspectRatio: pkg.aspectRatio || arStr,
-          },
-          brand,
-          bType,
-          { duration: durStr, aspectRatio: arStr, hasLogo: Boolean(hasLogo) }
-        )
-      ));
-      const anyCritical = normalized.some((p) => p.guardrailReport?.hasCriticalViolation);
-      if (anyCritical && hasActiveGuardrails(normGuardrails)) {
-        const issueSummary = normalized
-          .flatMap((p) => p.guardrailReport?.automatedChecks?.criticalViolations || [])
-          .map((v) => v.explanation)
-          .slice(0, 4)
-          .join(" | ");
-        const retryContent = `${content}\n\nGUARDRAIL CORRECTION: Previous packages had critical violations: ${issueSummary}. Fix and regenerate all 3 packages strictly satisfying every Do and avoiding every Don't.`;
-        raw = await callClaude({ system, content: retryContent, maxTokens: 4000, thinking: false });
-        const retryParsed = parseJSONBlock(raw);
-        if (retryParsed && Array.isArray(retryParsed.packages) && retryParsed.packages.length === 3) {
-          normalized = attachSimpleGuardrailReport(retryParsed.packages.map((pkg, idx) =>
-            normalizeSimpleAdPackage(
-              {
-                ...pkg,
-                id: pkg.id || `pkg_${idx + 1}`,
-                duration: pkg.duration || durStr,
-                aspectRatio: pkg.aspectRatio || arStr,
-              },
-              brand,
-              bType,
-              { duration: durStr, aspectRatio: arStr, hasLogo: Boolean(hasLogo) }
-            )
-          ));
-        }
-      }
-      return normalized;
+    let packages = readPackages(await callClaude({ system, content, maxTokens: 8000, thinking: false }));
+    const problems = problemsIn(packages);
+    if (problems.length) {
+      console.warn(`[simple-packages] second try: ${problems.join(" | ").slice(0, 600)}`);
+      const retry = readPackages(await callClaude({ system, content: `${content}\n\nCORRECTION: ${problems.join(" | ")}\nWrite all 3 packages again, satisfying every Do, avoiding every Don't and saying only what the brief says.`, maxTokens: 8000, thinking: false }));
+      if (retry) packages = retry; // a claim that is still there is shown to the user next to the script
     }
+    if (packages) return packages;
   } catch (e) {
     throw e && e.isProviderError ? e : providerError(`Simple Studio scripts could not be read: ${e.message}`, { provider: "script", kind: "malformed", operation: "simple-packages", cause: e });
   }

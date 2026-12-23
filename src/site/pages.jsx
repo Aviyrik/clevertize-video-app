@@ -40,7 +40,7 @@ const SPECS = [
   ['Languages', LANGUAGES],
   ['Lengths', '15, 20 or 30 seconds, planned as 3, 4 or 6 scenes. A logo adds a 5-second closing scene'],
   ['Shapes', '9:16 vertical, 1:1 square, 16:9 wide'],
-  ['Styles', 'A creator talking to camera, a voice-over with your product, or a short acted story'],
+  ['Styles', 'A creator talking to camera, a voice-over with your product, or a short acted story. In a voice-over ad, listen to the finished video first: if the voice is missing or wrong, record it in your editor'],
   ['Start from', 'A written or dictated brief, a product link, or your own script'],
   ['You can add', 'A product photo, your logo, the audience, an occasion, and do’s and don’ts'],
   ['Scripts', 'Three to choose from in Simple Studio. One that you shape step by step in Director Mode'],

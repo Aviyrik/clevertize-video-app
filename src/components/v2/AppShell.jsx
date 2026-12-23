@@ -1142,7 +1142,7 @@ export default function AppShell({
             <ChevronRight className="header-crumb-parent" size={14} style={{ color: 'var(--text-tertiary)', opacity: 0.7 }} />
             <span className="header-crumb-current" style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--text-primary)' }}>
               {(activeView === 'projects' || activeView === 'library')
-                ? 'Video Commercials & Projects'
+                ? 'Video ads & projects'
                 : (activeView === 'businesses' || activeView === 'business')
                 ? 'Brand Profiles & Context'
                 : activeView === 'credits'
