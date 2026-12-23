@@ -1,19 +1,19 @@
 import React, { useRef } from 'react';
-import { Check, Clapperboard, Download, MessageCircle, Mic, Ratio, Timer } from 'lucide-react';
+import { Check, Clapperboard, Copy, Download, MessageCircle, Mic, Ratio, RotateCcw, Share2, Timer } from 'lucide-react';
 import { Film, useInView, useSteps } from '../site/motion.jsx';
 
 /** How an ad gets made, shown with the studio's own screens. The shop, brief and scripts are samples written for this page. */
 const BRIEF = 'New winter jackets at our store in Pune. Flat 20% off till Sunday. For people who want one good jacket for work and weekends.';
 const SCRIPTS = [
-  ['It’s just a jacket', 'Emotional turn', '“It’s just a jacket.” Then she turns to the mirror.'],
-  ['Monday to Sunday', 'Everyday use', 'One jacket. A meeting, a wedding, a train.'],
-  ['Do you have this in M?', 'Urgency', '“Do you have this in M?” The answer is why she came today.'],
+  ['It’s just a jacket', 'Problem and relief', '“It’s just a jacket.” Then she turns to the mirror.'],
+  ['Monday to Sunday', 'Customer experience', 'One jacket. A meeting, a wedding, a train.'],
+  ['Do you have this in M?', 'Limited-time offer', '“Do you have this in M?” The answer is why she came today.'],
 ];
 const SCENES = [
-  ['Opening', '0:00', 'She lifts a jacket off the rail and holds it up.', '“It’s just a jacket.”'],
-  ['Turn', '0:05', 'She turns it to the light and stops smiling politely.', '“Oh.”'],
-  ['Mirror', '0:10', 'She sees herself in it.', '“Okay. Maybe not just.”'],
-  ['Offer', '0:15', 'The shop window at dusk, the price and the last day.', '“Flat 20% off, till Sunday.”'],
+  ['Opening', '0:00 – 0:05', 'She lifts a jacket off the rail and holds it up.', '“It’s just a jacket.”'],
+  ['Turn', '0:05 – 0:10', 'She turns it to the light and stops smiling politely.', '“Oh.”'],
+  ['Mirror', '0:10 – 0:15', 'She sees herself in it.', '“Okay. Maybe not just.”'],
+  ['Offer', '0:15 – 0:20', 'She walks out wearing it, past the shop window at dusk.', '“Flat 20% off, till Sunday.”'],
 ];
 
 const Steps = ({ at }) => (
@@ -31,7 +31,7 @@ function BriefScreen({ on }) {
         <span className="ui-row"><em>{n} characters</em><span className="ui-chip"><Mic size={12} />Dictate</span></span>
       </div>
       <div className="ui-pair">
-        <div className="ui-card"><small>Language</small><span className="ui-choices"><b>English</b><b>हिन्दी</b><b className="on">Hinglish</b><b>मराठी</b></span></div>
+        <div className="ui-card"><small>Language</small><span className="ui-choices"><b className="on">English</b><b>हिन्दी</b><b>Hinglish</b><b>मराठी</b></span></div>
         <div className="ui-card"><small>Length</small><span className="ui-choices"><b>15s</b><b className="on">20s</b><b>30s</b></span></div>
         <div className="ui-card"><small>Shape</small><span className="ui-choices"><b className="on">9:16</b><b>1:1</b><b>16:9</b></span></div>
       </div>
@@ -56,23 +56,24 @@ function ScriptScreen({ on }) {
   );
 }
 
-function SceneScreen({ on }) {
-  const n = useSteps(on, 22, 190);
-  const passed = Math.max(0, Math.min(18, n - 4));
+/** What the app shows before a video is made: the script in words. There are no pictures of the scenes at this point. */
+function ReadScreen({ on }) {
+  const n = useSteps(on, SCENES.length, 520);
   return (
     <>
       <Steps at={1} />
-      <div className="ui-scenes">
-        {SCENES.map(([beat, at, shows, says], i) => (
-          <div key={beat} className={`ui-card ui-scene${n > i ? ' ready' : ''}`}>
-            <img src={`/videos/scene-${i + 1}.webp`} alt="" loading="lazy" />
-            <span className="ui-row"><strong>{beat}</strong><em>{at}</em></span>
-            <p><Clapperboard size={12} />{shows}</p>
-            <p><MessageCircle size={12} />{says}</p>
-          </div>
-        ))}
+      <div className="ui-card ui-read">
+        <span className="ui-row"><strong>It’s just a jacket</strong><em>20s, 9:16</em></span>
+        <ol>
+          {SCENES.map(([beat, at, shows, says], i) => (
+            <li key={beat} className={n > i ? 'ready' : ''}>
+              <span className="ui-row"><strong>Scene {i + 1}, {beat.toLowerCase()}</strong><em>{at}</em></span>
+              <p><Clapperboard size={13} />{shows}</p>
+              <p className="ui-says"><MessageCircle size={13} />{says}</p>
+            </li>
+          ))}
+        </ol>
       </div>
-      <div className="ui-card ui-gate"><span className="ui-row"><strong>Script check</strong><em>{passed} of 18 passed</em></span><span className="ui-ticks">{Array.from({ length: 18 }, (_, i) => <i key={i} className={i < passed ? 'on' : ''} />)}</span></div>
     </>
   );
 }
@@ -82,11 +83,11 @@ function VideoScreen() {
     <>
       <Steps at={2} />
       <div className="ui-player">
-        <div className="ui-video"><Film name="film-shop" /><span>“It’s just a jacket.”</span></div>
+        <div className="ui-video"><Film name="film-shop" /></div>
         <div className="ui-side">
           <strong>It’s just a jacket</strong>
-          <em>20 seconds, 9:16, Hinglish</em>
-          <ul>{SCENES.map(([beat, at], i) => <li key={beat} className={i === 0 ? 'now' : ''}><img src={`/videos/scene-${i + 1}.webp`} alt="" loading="lazy" /><span>{beat}<em>{at}</em></span></li>)}</ul>
+          <em>20 seconds, 9:16, English</em>
+          <ul>{[[Share2, 'Share'], [RotateCcw, 'Make it again'], [Copy, 'Copy the script']].map(([Icon, t]) => <li key={t}><Icon size={15} />{t}</li>)}</ul>
           <span className="ui-button"><Download size={14} />Download</span>
         </div>
       </div>
@@ -96,9 +97,9 @@ function VideoScreen() {
 
 const CHAPTERS = [
   { Screen: BriefScreen, title: 'Say what you are selling', text: 'Write it the way you would explain it to a new shop assistant, or dictate it. Or paste a product link, from Amazon or your own store, and the brief is drafted from that page with its photo. You can bring a script you already have, too.', facts: ['A few lines are enough', 'Eleven languages', 'Product photo and logo optional'] },
-  { Screen: ScriptScreen, title: 'Choose between three different ads', text: 'You don’t get one script reworded three times. Each has its own idea, its own opening line and its own reason to buy today. Read them side by side, pick one and change any line you like.', facts: ['No credit used yet', 'Ask for three more if none fit'] },
-  { Screen: SceneScreen, title: 'See every scene before it is made', text: 'The script is laid out second by second: who is on screen, what happens and what is said. Then it is checked on 18 points, from the language of the dialogue to whether each claim was really in your brief.', facts: ['Edit any scene', 'Problems are explained in plain words'] },
-  { Screen: VideoScreen, title: 'Get an ad you can run today', text: 'The video is made in the shape and length you chose. Watch it with the sound on, download it and put it on Instagram, YouTube or your own site. If a video fails, the credit comes back by itself.', facts: ['Yours to use in paid ads', 'Saved in your projects'] },
+  { Screen: ScriptScreen, title: 'Choose between three scripts', text: 'Each one takes its own angle: a problem you solve, a customer’s moment, or the offer itself. Compare the opening lines side by side and pick the one that sounds like you.', facts: ['Scripts don’t use credits', 'Ask for three more if none fit'] },
+  { Screen: ReadScreen, title: 'Read the whole script first', text: 'Open a script and read it scene by scene: what happens, what is said and how long each part takes. It is all in words. The first time you see the pictures is in the finished video, so read it closely.', facts: ['Nothing is made until you say so', 'Change single lines in Director Mode'] },
+  { Screen: VideoScreen, title: 'Then watch the video', text: 'It is made from the script you picked, in the shape and length you chose. Watch it with the sound on, download it and post it where you advertise. If a video fails, the credit comes back by itself.', facts: ['Yours to use in paid ads', 'Saved in your projects'] },
 ];
 
 function Chapter({ chapter: c, index }) {

@@ -483,10 +483,10 @@ export default function CreationEntryHub({
           <CheckCircle2 size={15} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
           <div>
             <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)' }}>
-              18-Point Continuity Gate
+              Script checks
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
-              Setting and dialogue consistency checks
+              In Director Mode and on your own scripts
             </div>
           </div>
         </div>

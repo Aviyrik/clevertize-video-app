@@ -54,13 +54,14 @@ const RULES = [['Say', 'Free alterations'], ['Say', 'Till Sunday only'], ['Don�
 const OCCASIONS = ['Diwali', 'Wedding season', 'Onam', 'Eid', 'Navratri', 'Monsoon', 'Pongal', 'Store opening', 'Durga Puja', 'New Year', 'Raksha Bandhan', 'Anniversary sale'];
 const SHAPES = [['tall', '9:16', 'Reels, Shorts and Stories'], ['square', '1:1', 'Instagram and Facebook feeds'], ['wide', '16:9', 'YouTube and your website']];
 const FIT = [
-  ['Use CleverCut when', ['The offer is this week, not next quarter', 'You want to compare three ideas before spending', 'You need the same ad in two languages', 'The product photo is all you have', 'You run ads often and the old one is tired']],
+  ['Use CleverCut when', ['The offer is this week, not next quarter', 'You want to compare three scripts before spending', 'You need the same ad in two languages', 'The product photo is all you have', 'You run ads often and the old one is tired']],
   ['Hire a film crew when', ['Your real shop, chef or founder has to be on screen', 'A known face is part of the deal', 'The film will run on TV or in cinemas', 'You are filming a customer’s true story']],
 ];
 
 const QUESTIONS = [
-  ['Do I need to know how to write a script?', 'No. Say what you sell in your own words and you get three finished scripts to pick from. You can change any line before the video is made.'],
-  ['Can I use a script I already have?', 'Yes. Paste it in and it is split into scenes for you to review. You approve the scenes, then make the video.'],
+  ['Do I need to know how to write a script?', 'No. Say what you sell in your own words and you get three scripts to pick from. If you want to change single lines yourself, use Director Mode.'],
+  ['Can I use a script I already have?', 'Yes. Paste it in and it is laid out scene by scene for you to read. When you are happy with it, you make the video.'],
+  ['Do I see the scenes before the video is made?', 'You read them. The script says what happens in each scene, what is said and how long it lasts, but there are no pictures or previews. You see the pictures for the first time in the finished video.'],
   ['What happens when I paste a product link?', 'CleverCut opens that one page, reads what the product is and what the page says about it, and takes the product photo. It drafts the brief from that, and you correct it before any script is written. It works best with a page for a single product.'],
   ['Which languages can the ad be in?', 'English, Hindi, Hinglish, Marathi, Gujarati, Bengali, Punjabi, Tamil, Telugu, Kannada and Malayalam.'],
   ['How long can the video be?', '15, 20 or 30 seconds, in vertical, square or wide.'],
@@ -217,7 +218,7 @@ function Control() {
       <div className="lp-head"><h2>You stay in charge of what gets said</h2><p>An ad with a wrong price or a promise you can’t keep is worse than no ad. These are the parts that keep it true to your business.</p></div>
       <div className="lp-bento">
         <article className="bn bn-check" ref={ref}>
-          <div><ShieldCheck size={20} aria-hidden="true" /><h3>Checked on 18 points before it is made</h3><p>Every script is read again before a video is started. If something is off, you are told what and where, and nothing is spent.</p></div>
+          <div><ShieldCheck size={20} aria-hidden="true" /><h3>Scripts are checked before they are filmed</h3><p>In Director Mode the script goes through a list of checks like these. Some are fixed rules, others are the AI reviewing its own work, so read it yourself as well.</p></div>
           <ul>{CHECKS.map((c, i) => <li key={c} className={i < n ? 'on' : ''}><i><Check size={12} strokeWidth={3} aria-hidden="true" /></i>{c}</li>)}</ul>
         </article>
         <article className="bn bn-rules">
@@ -227,7 +228,7 @@ function Control() {
         </article>
         <article className="bn bn-product">
           <img src="/photos/skincare.webp" alt="" loading="lazy" />
-          <div><ImagePlus size={20} aria-hidden="true" /><h3>Your real product and logo</h3><p>Add a photo of the piece you are selling and your logo. They are used in the video, so the ad shows what is on your shelf.</p></div>
+          <div><ImagePlus size={20} aria-hidden="true" /><h3>Your real product and logo</h3><p>Add a photo of the piece you are selling and your logo. They go to the video maker with your script. AI can still get a detail wrong, so compare the video with the real thing before you post it.</p></div>
         </article>
         <article className="bn bn-days">
           <div><CalendarDays size={20} aria-hidden="true" /><h3>Knows what day it is</h3><p>Set the occasion and choose how strongly it should show: the whole mood of the ad, or just a mention at the end.</p></div>
@@ -302,7 +303,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
         <div className="lp-hero-in">
           <div className="lp-hero-text">
             <h1><span>Tell us what you sell.</span> <span>Get a video ad.</span></h1>
-            <p className="lp-lede">CleverCut writes three ads for your shop or brand, checks the one you pick, and makes the video. In English, Hindi and nine more Indian languages.</p>
+            <p className="lp-lede">CleverCut writes three scripts for your shop or brand. You read them, pick one, and it makes the video. In English, Hindi and nine more Indian languages.</p>
           </div>
           <div>
             <StartBox onStart={onStart} />
@@ -321,7 +322,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
       </section>
 
       <section className="lp-section" id="how">
-        <div className="lp-head lp-head--mid"><h2>From a few lines to a finished ad</h2><p>Four steps, and you decide at each one. This is how it goes for a clothing store in Pune.</p></div>
+        <div className="lp-head lp-head--mid"><h2>From a few lines to a finished ad</h2><p>Four steps, and nothing is filmed until you have read the script. The clothing store, its scripts and the film below are samples made for this page.</p></div>
         <Story />
       </section>
 
@@ -341,7 +342,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
           <div><h2>Pay per video, not per month</h2><p>Start free during early access. After that, buy credits when you need them. There is no subscription to cancel.</p><a className="cc-btn cc-btn--secondary cc-btn--lg" href="/pricing">See pricing</a></div>
           <dl>
             <div><dt>1 credit</dt><dd>One video of up to 30 seconds, in any shape and language</dd></div>
-            <div><dt>0 credits</dt><dd>Writing scripts, changing them, and asking for new ones</dd></div>
+            <div><dt>0 credits</dt><dd>Writing scripts, changing them and asking for new ones</dd></div>
             <div><dt>Returned</dt><dd>If a video fails, its credit goes back to your balance by itself</dd></div>
           </dl>
         </div>
@@ -356,7 +357,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
 
       <section className="lp-end">
         <Film name="film-cafe" />
-        <div><h2>What are you selling this week?</h2><p>Write a few lines and see three ads for it.</p><button type="button" className="cc-btn cc-btn--primary cc-btn--lg" onClick={backToBox}>Start an ad</button></div>
+        <div><h2>What are you selling this week?</h2><p>Write a few lines and read three scripts for it.</p><button type="button" className="cc-btn cc-btn--primary cc-btn--lg" onClick={backToBox}>Start an ad</button></div>
       </section>
     </SiteLayout>
   );

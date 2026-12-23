@@ -380,13 +380,13 @@ const CHECKPOINT_PIPELINES = {
       },
       {
         phase: 'QUALITY GATE VERIFICATION',
-        title: 'Running 18-point Section 8 Quality Gate…',
-        detail: 'Validating single location, zero on-screen text, Devanagari script, and strict claim boundaries.',
+        title: 'Checking the script…',
+        detail: 'Checking the location, on-screen text, language and claims.',
       },
       {
         phase: 'AUTO-REPAIR PASS',
         title: 'Finalizing production camera prompts & sound cues…',
-        detail: 'Locking camera cuts, eye-line continuity, and audio notes ready for Storyboard Studio review.',
+        detail: 'Locking camera cuts, eye-line continuity, and audio notes for you to read.',
       },
     ],
     tips: [
@@ -406,7 +406,7 @@ const SCRIPT_GEN_TIPS = CHECKPOINT_PIPELINES.script.tips;
 const RENDER_STAGES = [
   {
     phase: 'SCENE INITIALIZATION',
-    title: 'Preparing scene assets & storyboard…',
+    title: 'Preparing the scenes…',
     detail: 'Staging visual prompts, character anchors, and duration settings.',
   },
   {
@@ -426,15 +426,15 @@ const RENDER_STAGES = [
   },
   {
     phase: 'FINAL MASTERING',
-    title: 'Mastering final 1080p video…',
-    detail: 'Encoding broadcast-quality video formatted for mobile feeds.',
+    title: 'Finishing the video…',
+    detail: 'Putting the final file together in the shape you chose.',
   },
 ];
 
 const RENDER_TIPS = [
   'Consistent lighting across all scenes ensures a unified visual style.',
-  'Commercials with front-loaded value propositions retain up to 3× higher engagement on mobile feeds.',
-  'Our engine renders in broadcast-ready 1080p resolution, optimized for 9:16 mobile feeds.',
+  'Put the product or the offer early: people decide in the first seconds whether to keep watching.',
+  'Watch the finished video with the sound on before you post it.',
   'Seamless scene transitions keep pacing snappy without causing visual jarring for the viewer.',
   'Voiceover cadence and background audio volume are dynamically balanced for vocal clarity.',
 ];

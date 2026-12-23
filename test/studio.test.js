@@ -955,7 +955,7 @@ test('Studio Stage 06 Story: Synthesis loading screen renders with steps, tips, 
   assert.ok(guidedStudioSource.includes('Elapsed: {elapsedTime'), 'Loading screen must display elapsed time');
   assert.ok(guidedStudioSource.includes('synthesisSteps'), 'Loading screen must include dynamic pipeline steps');
   assert.ok(guidedStudioSource.includes('filmmakingTips'), 'Loading screen must include filmmaking tips');
-  assert.ok(guidedStudioSource.includes('Section 8 Quality Gate'), 'Steps should include Section 8 Quality Gate');
+  assert.ok(guidedStudioSource.includes("label: 'Checking the script'"), 'Steps should include the script check');
 });
 
 test('Studio Stage 06 Story: Error during synthesis stops loading and stays on Story stage', async () => {
@@ -1081,7 +1081,7 @@ test('Studio Stage 06 Story: Synthesis loading screen dynamically paces steps us
   assert.ok(guidedStudioSrc.includes('parseElapsedSeconds'), 'Must parse elapsed seconds from timer');
   assert.ok(guidedStudioSrc.includes('elapsedSec < 8 ? 0 : elapsedSec < 17 ? 1 : elapsedSec < 27 ? 2 : 3'), 'Must dynamically calculate active step based on elapsed seconds');
   assert.ok(!guidedStudioSrc.includes('setInterval(() => {\n      setActiveStepIdx'), 'Should not use fixed 4s interval that rushes to last step');
-  assert.ok(guidedStudioSrc.includes('Directing broadcast scenes & running Section 8 quality checks'), 'Must include realistic synthesis reassurance text');
+  assert.ok(guidedStudioSrc.includes('Writing the scenes and running the script check'), 'Must include realistic synthesis reassurance text');
 });
 
 test('Creative Engine: Master Script Synthesis enforces UGC Section 6 and M13d Eye-line rules', () => {
@@ -1617,7 +1617,7 @@ test('V2 Entry Points: CreationEntryHub exposes Brief, Existing Script, and Webs
   assert.ok(hubSrc.includes('Start with a Brief'), 'Hub must feature Start with a Brief');
   assert.ok(hubSrc.includes('Start with an Existing Script'), 'Hub must feature Start with an Existing Script');
   assert.ok(hubSrc.includes('Start with a Product Link'), 'Hub must feature Start with a Product Link');
-  assert.ok(hubSrc.includes('18-Point Continuity Gate'), 'Hub must highlight 18-point continuity gate');
+  assert.ok(hubSrc.includes('Script checks') && !hubSrc.includes('18-Point'), 'Hub names the script checks without a number the code does not back');
   assert.ok(hubSrc.includes('Devanagari script support'), 'Hub must highlight regional script support');
   assert.ok(hubSrc.includes('Every Platform Format'), 'Hub must highlight multi-format output');
   assert.ok(!/video engine|in-house/i.test(hubSrc), 'Hub must not claim an in-house video engine');
@@ -2414,8 +2414,8 @@ test('Streamlined Script Stage: Directly follows Opening Hook, embedding Cast & 
 
   // 4. Script Stage (Screen07Script) presents Story Continuity with inline edit capabilities
   assert.ok(
-    guidedStudioSrc.includes("Here's your script: Broadcast & Camera Direction"),
-    'Script page title must emphasize broadcast execution & camera direction'
+    guidedStudioSrc.includes("Here's your script, scene by scene"),
+    'Script page title must say the script is read scene by scene'
   );
   assert.ok(
     guidedStudioSrc.includes('Story Continuity:'),

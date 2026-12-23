@@ -13,14 +13,14 @@ const anchor = (t) => t.toLowerCase().replace(/[^a-z]+/g, '-');
 const dateText = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 const Head = ({ title, lead, children }) => <header className="st-head"><h1>{title}</h1><div>{lead && <p className="st-lead">{lead}</p>}{children}</div></header>;
-const Closing = ({ title = 'Start with one product and one offer', text = 'Write a few lines and see three ads for it.' }) => (
+const Closing = ({ title = 'Start with one product and one offer', text = 'Write a few lines and read three scripts for it.' }) => (
   <section className="st-closing"><div><h2>{title}</h2><p>{text}</p></div><a className="cc-btn cc-btn--primary cc-btn--lg" href="/#start">Start an ad</a></section>
 );
 
 const STARTS = [
   ['From a brief', 'Type what you sell, the offer and who it is for, or dictate it. If you get stuck there are sample ideas for your kind of business.', 'You get three scripts to choose from.'],
   ['From a product link', 'Paste the link to one product, on Amazon or in your own store. CleverCut reads that page, takes the product photo and drafts the brief.', 'You correct the draft before anything is written.'],
-  ['From your own script', 'Paste a script in any language. It is split into scenes with timings, characters and settings.', 'You review the scenes, then make the video.'],
+  ['From your own script', 'Paste a script in any language. It is laid out scene by scene, with timings, characters and the setting.', 'You read it through, then make the video.'],
 ];
 const STAGES = [
   ['Brief', 'What you sell, the offer and who it is for. The same brief works in both modes, so you can start simple and switch.'],
@@ -28,7 +28,7 @@ const STAGES = [
   ['Understanding', 'CleverCut shows what it understood about your business, your customer and why they would buy. Correct it here and every later step improves.'],
   ['Ideas', 'Several directions for the ad, each with its plot and its reason. Keep one, or ask for others.'],
   ['Opening', 'The first line and the first shot decide whether anyone stays. Compare openings for the idea you chose.'],
-  ['Script', 'The full ad, scene by scene. Change what is said, who says it, where it happens. The 18-point check runs here.'],
+  ['Script', 'The full ad, scene by scene. Change what is said, who says it or where it happens. It is in words, not pictures. The script check runs here.'],
   ['Video', 'The video is made from the script you approved. Watch it, download it, or go back and change a scene.'],
 ];
 const GATE = [
@@ -43,8 +43,9 @@ const SPECS = [
   ['Styles', 'A creator talking to camera, a voice-over with your product, or a short acted story'],
   ['Start from', 'A written or dictated brief, a product link, or your own script'],
   ['You can add', 'A product photo, your logo, the audience, an occasion, and do’s and don’ts'],
-  ['Scripts each time', 'Three, each with a different idea'],
-  ['Checks', '18 points on every script, before any credit is used'],
+  ['Scripts', 'Three to choose from in Simple Studio. One that you shape step by step in Director Mode'],
+  ['Before the video', 'You read the script scene by scene. There are no pictures or previews of the scenes'],
+  ['Script check', 'In Director Mode, and on scripts you bring yourself'],
   ['Keeps', 'Drafts, scripts and videos in your projects, for every business on your account'],
   ['Use of the ads', 'Yours, including in paid ads'],
 ];
@@ -73,8 +74,8 @@ function Product() {
       <section className="pd-pair" id="scripts">
         <div>
           <h2>Read the whole ad before it exists</h2>
-          <p>Each script opens into its scenes, with the seconds each one takes, what the camera sees and what people say. You are approving an ad, not a prompt.</p>
-          <p>If the first three miss, change the brief or ask again. Scripts don’t use credits.</p>
+          <p>Each script opens into its scenes, in words: the seconds each one takes, what the camera sees and what people say. There are no pictures at this stage, so what you read is what you approve.</p>
+          <p>If the first three miss, change the brief or ask again. To rewrite single lines, use Director Mode. Scripts don’t use credits.</p>
         </div>
         <img src="/screen-scenes.webp" width="1410" height="1030" loading="lazy" alt="A script called It’s just a jacket, opened to show four scenes with their timings, visuals and dialogue." />
       </section>
@@ -82,15 +83,15 @@ function Product() {
       <section className="pd-block" id="director">
         <h2>Two ways to work</h2>
         <div className="pd-modes">
-          <div><h3>Simple Studio</h3><p>Brief, pick a script, video. Three steps, for this week’s offer.</p></div>
-          <div><h3>Director Mode</h3><p>The same start, with a say in every decision. Seven steps, for a launch or a campaign. You can switch from one to the other and your brief comes with you.</p></div>
+          <div><h3>Simple Studio</h3><p>Brief, pick a script, video. Three steps, for this week’s offer. You choose a script as it is written.</p></div>
+          <div><h3>Director Mode</h3><p>The same start, with a say in every decision, down to a single line. Seven steps, for a launch or a campaign. You can switch from one to the other and your brief comes with you.</p></div>
         </div>
         <Stages />
       </section>
 
       <section className="pd-block" id="checks">
-        <h2>What the 18-point check looks for</h2>
-        <p className="pd-lead">It runs on the script, before the video, because a mistake is free to fix there. These are the main ones.</p>
+        <h2>What the script check looks for</h2>
+        <p className="pd-lead">It runs in Director Mode and on scripts you paste in, before the video, because a mistake is free to fix there. Some checks are fixed rules. Others are the AI reviewing its own script, so it can miss things. The last read is yours.</p>
         <div className="pd-gate">{GATE.map(([t, items]) => <div key={t}><h3>{t}</h3><ul>{items.map((x) => <li key={x}><Check size={16} aria-hidden="true" />{x}</li>)}</ul></div>)}</div>
       </section>
 
@@ -114,7 +115,7 @@ function Product() {
 
 const PRICE_QUESTIONS = [
   ['When is a credit used?', 'When you press the button to make the video. Not when you write, read or change scripts.'],
-  ['What if I don’t like the video?', 'A finished video uses its credit even if it isn’t what you hoped for, because making it costs us computing time. That is why you see every scene first. If the video has a clear fault, such as missing sound or the wrong product, tell us and we will look at returning it.'],
+  ['What if I don’t like the video?', 'A finished video uses its credit even if it isn’t what you hoped for, because making it costs us computing time. That is why you read the full script first. If the video has a clear fault, such as missing sound or the wrong product, tell us and we will look at returning it.'],
   ['What if the video fails?', 'The credit goes back to your balance by itself, even if you have closed the page.'],
   ['Do I need a card to start?', 'No. Early access is free and there is nothing to pay yet.'],
   ['Where do I put an invite code?', 'Open Credits in the app and type it there. If you came through an invite link, it is added for you.'],
@@ -151,7 +152,7 @@ function Pricing() {
         <h2>What uses a credit</h2>
         <div className="st-table" tabIndex={0} role="region" aria-label="What uses a credit"><table>
           <thead><tr><th scope="col">What you do</th><th scope="col">Credits</th></tr></thead>
-          <tbody>{[['Write a brief, or have one drafted from a product link', 'Free'], ['Get three scripts, and ask for more', 'Free'], ['Change scenes, dialogue or characters', 'Free'], ['Run the 18-point check', 'Free'], ['Make a video of 15, 20 or 30 seconds', '1 credit'], ['Make a new version after changing the script', '1 credit'], ['A video that fails', 'Returned']].map(([a, b]) => <tr key={a}><th scope="row">{a}</th><td>{b}</td></tr>)}</tbody>
+          <tbody>{[['Write a brief, or have one drafted from a product link', 'Free'], ['Get three scripts, and ask for more', 'Free'], ['Change scenes, dialogue or characters in Director Mode', 'Free'], ['Run the script check', 'Free'], ['Make a video of 15, 20 or 30 seconds', '1 credit'], ['Make a new version after changing the script', '1 credit'], ['A video that fails', 'Returned']].map(([a, b]) => <tr key={a}><th scope="row">{a}</th><td>{b}</td></tr>)}</tbody>
         </table></div>
       </section>
       <section className="lp-questions pd-block"><h2>Questions about paying</h2><div>{PRICE_QUESTIONS.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}<p className="st-after">See the <a href="/refunds">refund and cancellation policy</a>.</p></div></section>
@@ -223,12 +224,12 @@ function About() {
         <p><a href={COMPANY.site} target="_blank" rel="noopener">See the agency’s work</a></p>
       </div></section>
       <section className="ab"><h2>What we think about AI</h2><div><dl>
-        <div><dt>An ad should be true</dt><dd>Whoever or whatever made it. Our <a href="/acceptable-use">acceptable use policy</a> says so, and the script check looks for it.</dd></div>
+        <div><dt>An ad should be true</dt><dd>Whoever or whatever made it. Our <a href="/acceptable-use">acceptable use policy</a> says so, and the script check in Director Mode looks for it.</dd></div>
         <div><dt>People should be told</dt><dd>When it matters to what they decide. We wrote a <a href="/guides/ai-ad-labels-india">guide to AI labels in India</a>.</dd></div>
         <div><dt>A person should approve every ad</dt><dd>In CleverCut that person is you.</dd></div>
       </dl></div></section>
       <section className="ab"><h2>The pictures on this site</h2><div>
-        <p>The moving film was made with AI. The studio screens are real, with a sample shop in them. The shop photos are real places photographed by contributors to <a href="https://unsplash.com/license" target="_blank" rel="noopener">Unsplash</a>, and they are not our customers. Sample briefs and scripts were written for these pages.</p>
+        <p>The moving films are samples made with AI for this site. They are not customers’ ads. The studio screens are real, with a sample shop in them. The shop photos are real places photographed by contributors to <a href="https://unsplash.com/license" target="_blank" rel="noopener">Unsplash</a>, and they are not our customers. Sample briefs and scripts were written for these pages.</p>
       </div></section>
       <Closing />
     </>
@@ -237,16 +238,17 @@ function About() {
 
 export const HELP = [
   ['Getting started', [
-    ['Do I need to know how to write a script?', 'No. Say what you sell in your own words and you get three scripts to pick from. You can change any line before the video is made.'],
+    ['Do I need to know how to write a script?', 'No. Say what you sell in your own words and you get three scripts to pick from. If you want to change single lines yourself, use Director Mode.'],
     ['What do I need before I start?', 'Your business name, what you want to advertise and the offer. A clear product photo and your logo help, but you can start without them.'],
-    ['Can I use a script I already have?', 'Yes. Paste it in. It is split into scenes for you to review before the video is made.'],
+    ['Can I use a script I already have?', 'Yes. Paste it in. It is laid out scene by scene for you to read before the video is made.'],
     ['Can I start from a product link?', 'Yes. Paste the link to one product page, on Amazon or in your own store. CleverCut reads that page and its photo and drafts a brief. It doesn’t go through the rest of the site. Some shops block automatic reading; if a link can’t be opened you are told why, and you can write the brief yourself.'],
   ]],
   ['Making videos', [
     ['Which languages can the ad be in?', `${LANGUAGES}. Ask someone who speaks the language to check the script before you publish.`],
     ['How long can a video be?', '15, 20 or 30 seconds, in vertical, square or wide.'],
+    ['Can I see the scenes before the video is made?', 'You can read them: what happens, what is said and how long each scene lasts. There are no pictures or previews. You see the pictures for the first time in the finished video.'],
     ['How long does it take?', 'Scripts take a minute or two. A video takes longer, usually some minutes. You can close the page and find it in your projects.'],
-    ['Can I change a finished video?', 'You can change the script and make a new version, which uses another credit. Small edits such as trimming are quicker in a video editor.'],
+    ['Can I change a finished video?', 'You can change the script in Director Mode and make a new version, which uses another credit. Small edits such as trimming are quicker in a video editor.'],
     ['Are the people in the videos real?', 'No. They are made by AI. Never present them as real customers or doctors.'],
   ]],
   ['Credits and payment', [
@@ -303,7 +305,7 @@ const Legal = ({ doc }) => (
 const page = (path, title, description, render, extra = {}) => ({ path, title, description, render, ...extra });
 /** Every public page except the home page: address, search title and description, and what it shows. */
 export const PAGES = [
-  page('/product', 'How it works: from a brief to a video ad', 'Three scripts from one brief, an 18-point check, and a video in 11 Indian languages and every shape. See each step, both modes and the full details.', () => <Product />),
+  page('/product', 'How it works: from a brief to a video ad', 'Three scripts from one brief, read before anything is filmed, and a video in 11 languages and three shapes. See each step, both modes and the full details.', () => <Product />),
   page('/pricing', 'Pricing: pay per video, no subscription', 'One credit makes one video ad of up to 30 seconds. Start free during early access. No monthly fee, and failed videos return the credit.', () => <Pricing />),
   page('/industries', 'Video ads by industry', 'How to advertise a fashion, jewellery, food, skincare, fitness or real estate business: a sample brief, three ad ideas and what to include for each.', () => <Industries />),
   page('/guides', 'Guides to making better video ads', 'Practical guides on briefs, video sizes, AI labels in India and the 2027 festival calendar.', () => <GuidesList />),

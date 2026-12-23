@@ -56,3 +56,15 @@ test('server: website pages answer 200 and may be listed; app screens may not', 
     server.close();
   }
 });
+
+test('website: says what the app really does before a video is made', () => {
+  const text = ['src/landing/Story.jsx', 'src/landing/LandingPage.jsx', 'src/site/pages.jsx', 'index.html'].map(read).join('\n');
+  // a script is read in words: the app has no scene pictures or previews before the video
+  assert.ok(!/see (every|each) scene|videos\/scene-|storyboard/i.test(text), 'no page may say or show that scenes can be seen first');
+  assert.match(text, /no pictures or previews/);
+  // the checks run in Director Mode and on pasted scripts, not on Simple Studio's three
+  assert.ok(!/18[- ]point|18 points|points on every script/i.test(text), 'no numbered check on every script');
+  // Simple Studio has no line editor
+  assert.ok(!/change any line/i.test(text), 'editing lines is Director Mode only');
+  assert.ok(!/high-converting|broadcast|guaranteed/i.test(text), 'no unproven promises');
+});

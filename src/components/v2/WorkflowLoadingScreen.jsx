@@ -875,7 +875,7 @@ export function SimpleVideoProductionLoader({
       estimatedDuration="~2–3 mins"
       metadata={[
         businessName ? { label: 'Brand', value: businessName, isPill: true } : null,
-        { label: 'Quality', value: '1080p MP4', isPill: true },
+        { label: 'File', value: 'MP4', isPill: true },
       ].filter(Boolean)}
       nextStep="Watch, share, or download MP4"
       compact={compact}
@@ -1021,7 +1021,7 @@ export function ScriptVerificationLoader({
       stallRecoveryAfterSec={45}
       metadata={[
         businessName ? { label: 'Brand', value: businessName, isPill: true } : null,
-        { label: 'Checks', value: '18 Rules', isPill: true },
+        { label: 'Checks', value: 'Script check', isPill: true },
       ].filter(Boolean)}
       nextStep="Review extracted cast, setting, and shots"
       compact={compact}

@@ -58,6 +58,7 @@ const POPULAR_LANGUAGES = [
   'Gujarati',
   'Bengali',
   'Punjabi',
+  'Malayalam',
 ];
 
 // The three Creative Style options (shared with Director Mode)
@@ -1080,7 +1081,7 @@ export default function SimpleBusinessStudio({
               Choose Your Ad Script
             </h2>
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
-              Pick a script below to generate your video.
+              Read each script, then pick one. You see the pictures in the finished video.
             </p>
           </div>
 
@@ -1118,7 +1119,7 @@ export default function SimpleBusinessStudio({
                           color: isSelected ? 'var(--cc-text-1)' : 'var(--cc-emphasis)',
                         }}
                       >
-                        {pkg.badge || `Ad Concept ${idx + 1}`}
+                        {`Script ${idx + 1}`}
                       </span>
                       <span style={{ fontSize: 12, color: 'var(--text-tertiary)', fontWeight: 600 }}>
                         {pkg.angle}
@@ -1208,7 +1209,7 @@ export default function SimpleBusinessStudio({
                         gap: 4,
                       }}
                     >
-                      <span>{isExpanded ? 'Hide Scenes' : 'Preview Scenes'}</span>
+                      <span>{isExpanded ? 'Hide script' : 'Read full script'}</span>
                       {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                     </button>
 
@@ -1302,7 +1303,7 @@ export default function SimpleBusinessStudio({
             {isProducingVideo ? (
               <SimpleVideoProductionLoader
                 businessName={businessName}
-                renderStatusText={`Rendering broadcast scenes for "${selectedPackage?.title}". Synchronizing camera angles, character continuity, and audio mastering.`}
+                renderStatusText={`Making the video for "${selectedPackage?.title}" from the script you picked.`}
               />
             ) : producedVideoUrl ? (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
