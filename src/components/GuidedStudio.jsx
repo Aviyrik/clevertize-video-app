@@ -3571,6 +3571,7 @@ export function Screen07Script({
   userContext = {},
   onApproveScript,
   onBack,
+  isWritingScript = false, // the whole script is being written (again): show that, not the old script
   onTryAnotherVersion,
   onOpenRewriteModal,
   isBusy = false,
@@ -3747,6 +3748,8 @@ export function Screen07Script({
     }
   };
 
+  if (isWritingScript) return <ScriptGenerationLoader businessName={userContext?.businessName} elapsedTime={elapsedTime} />;
+
   if (!scenes || scenes.length === 0) {
     if (isBusy) {
       return (
@@ -3868,7 +3871,7 @@ export function Screen07Script({
       const lines = dialogueSection.split('\n').map((l) => l.trim()).filter(Boolean);
       for (const line of lines) {
         if (/^(?:none|n\/a|silent|music\s+only)$/i.test(line)) continue;
-        const speakerMatch = line.match(/^([A-Za-z0-9\s._'-]+?)(?:\s*\([^)]*\))?\s*:\s*(.+)$/);
+        const speakerMatch = line.match(/^([\p{L}\p{M}\p{N}\s._'-]+?)(?:\s*\([^)]*\))?\s*:\s*(.+)$/u);
         if (speakerMatch) {
           let spk = speakerMatch[1].trim();
           let txt = speakerMatch[2].trim().replace(/^["']|["']$/g, '');
@@ -3889,7 +3892,8 @@ export function Screen07Script({
       }
     }
 
-    if (dialogues.length === 0) {
+    // only for text without a dialogue section: in a scene that says nobody speaks, a quote is what a phone or laptop shows
+    if (dialogues.length === 0 && !dialogueSection) {
       const diaMatch = rawText.match(/(?:Dialogue|Dialogue \([^)]+\)|says):\s*"?([^"\n]+)"?/i) || rawText.match(/"([^"]+)"/);
       if (diaMatch) {
         const charMatch = rawText.match(/(?:^|\n)([A-Z][A-Z0-9\s_]{1,16})(?:\s*\([^)]*\))?:\s*"/m);

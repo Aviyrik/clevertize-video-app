@@ -2720,3 +2720,11 @@ test('Sample ideas and tips never put a claim, a price or a made-up number in th
     assert.doesNotMatch(fs.readFileSync(path.join(__dirname, f), 'utf8'), /\d(\.\d)?x better|by \d(\.\d)?x|Over \d+% of|Rule M\d+/, f);
   }
 });
+
+test('"Try another version" shows that the script is being written, not the old script', () => {
+  const read = (p) => fs.readFileSync(path.join(__dirname, p), 'utf8');
+  assert.ok(read('../src/App.jsx').includes("isWritingScript={isBusy && currentStep === 'generating'}"));
+  assert.ok(read('../src/components/GuidedStudio.jsx').includes('if (isWritingScript) return <ScriptGenerationLoader'));
+  // a scene where nobody speaks never shows the words on a screen as a spoken line
+  assert.ok(read('../src/components/GuidedStudio.jsx').includes('dialogues.length === 0 && !dialogueSection'));
+});
