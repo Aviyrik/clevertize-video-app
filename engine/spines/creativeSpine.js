@@ -13,6 +13,7 @@ const { callClaude } = require('../claude');
 const { parseJSONBlock } = require('../parse');
 const { loadSpine } = require('./index');
 const contracts = require('./contracts');
+const { ensureEnglish } = require('../languageCheck');
 const HOOKS = require('../hooks.json');
 
 // C-M4: hooks come only from the two fixed libraries (Section 3), with Annex 1 (in creative.md) as the fallback.
@@ -35,12 +36,17 @@ Rules for AI generation (Section 6): ${r.generation}
 Do not score or change the format (C-M8: the format is chosen first — here, by the user).`;
 }
 
+// S-M2 / C-M25: a hook's line and super are the audience's words, in the film's language. Do's and Don'ts are quoted as
+// the user wrote them. Every other field of a creative answer is English: the app shows them, and the script is built on them.
+const NOT_ENGLISH_FIELDS = ['line', 'super', 'rule', 'compliance_flags'];
+
 // One retry when the answer can't be read; no canned fallback ideas (C-M2: every idea traces back to the brief).
-async function runStage({ key, stage, instruction, input, call, maxTokens = 5000, isUsable = (p) => Boolean(p && typeof p === 'object' && Object.keys(p).length) }) {
+// what: how a message to the user names this stage's answer ("The ideas").
+async function runStage({ key, stage, what, instruction, input, call, maxTokens = 5000, isUsable = (p) => Boolean(p && typeof p === 'object' && Object.keys(p).length) }) {
   const spine = loadSpine('creative');
   const req = {
     stage: key,
-    system: `${spine.text}\n\n=== RUN NOW (CleverCut app) — ${stage} ===\n${instruction}`,
+    system: `${spine.text}\n\n=== RUN NOW (CleverCut app) — ${stage} ===\n${instruction}\n${contracts.languageRule(input.BRIEF)}`,
     content: Object.entries(input).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n\n'),
     maxTokens,
     thinking: false,
@@ -51,6 +57,10 @@ async function runStage({ key, stage, instruction, input, call, maxTokens = 5000
       if (e.configMissing) throw e;
       parsed = null;
     }
+  }
+  if (isUsable(parsed)) {
+    const company = (input.BRIEF && input.BRIEF.company) || {};
+    await ensureEnglish(parsed, { what, skip: NOT_ENGLISH_FIELDS, names: [company.brand, company.product], call });
   }
   return { parsed, version: spine.version };
 }
@@ -91,6 +101,7 @@ async function runInsight(input = {}, { call = callClaude } = {}) {
   const { parsed, version } = await runStage({
     key: 'creative.insight',
     stage: 'Checkpoint 2 – Insight',
+    what: 'The ideas',
     call,
     instruction: `Read BRIEF (brief.json; C-M13: never the raw user text). Pick the insight lens (Section 1 scoring), run Prompt A (lens scan), Prompt C (human truth) and Prompt D (tension pick).
 ${formatBlock(format)}${regenerate}
@@ -164,6 +175,7 @@ async function runIdeaExpansion(input = {}, { call = callClaude } = {}) {
   const ask = (twoCharacterCorrection) => runStage({
     key: 'creative.idea_expansion',
     stage: 'Section 5b – Existing idea expansion',
+    what: 'The versions of your idea',
     call,
     maxTokens: 6000,
     instruction: `BRIEF.user_idea is the user's own idea from the Brief step (Section 1d). Run Section 5b on it for BRIEF: understand it, keep its core (its central idea, characters and any line the user wrote stay unless they break a Do or Don't or a safety rule), diagnose it with Section 8's criteria, then improve it into exactly 3 versions in this order: Polished (the same idea, only the weak parts fixed), Sharper (a stronger hook and payoff, same story), Bolder (the same insight pushed further: change the route; the film format never changes, it is the user's style, Section 6).
@@ -281,6 +293,7 @@ async function runFraming(input = {}, { call = callClaude } = {}) {
   const { parsed, version } = await runStage({
     key: 'creative.framing',
     stage: 'Section 4 – Framing',
+    what: 'The framings',
     call,
     instruction: `Run Section 4 (Framing) for INSIGHT, using BRIEF only. Return only JSON between @@JSON@@ and @@END@@:
 {"framings": [{"framing": "two lines", "why": "one line"}]} — the top 2 of the 3 you write, best first.`,
@@ -307,6 +320,7 @@ async function runAngles(input = {}, { call = callClaude } = {}) {
   const ask = (twoCharacterCorrection) => runStage({
     key: 'creative.angles',
     stage: 'Checkpoint 3 – Angles',
+    what: 'The openings',
     call,
     maxTokens: 7000,
     instruction: `Using INSIGHT, FRAMINGS, the routes (Section 2) and the HOOK LIBRARY (Section 3), run Section 5 and write 5–10 angles for BRIEF.
@@ -387,6 +401,7 @@ async function runConcept(input = {}, { call = callClaude, ideaSource = 'engine'
   const ask = (twoCharacterCorrection) => runStage({
     key: 'creative.concept',
     stage: 'Checkpoint 4 – Story & format',
+    what: 'The story',
     call,
     instruction: `Build the concept for CHOSEN_ANGLE (Sections 7, 9 and 10) from BRIEF and INSIGHT.
 ${formatBlock(format)}

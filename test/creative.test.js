@@ -1440,7 +1440,7 @@ test("32. Production Format & Language Intelligence: auto-detection, Conversatio
   // 1. Language auto-detection
   assert.strictEqual(detectScriptLanguage("102 fever. Consult doctor without leaving bed."), "English");
   assert.strictEqual(detectScriptLanguage("नमस्ते, आज हमारे पास खास दिवाली ऑफर है।"), "Hindi");
-  assert.strictEqual(detectScriptLanguage("Ye phone online se sasta hai bhai, offer check karo!"), "Hinglish");
+  assert.strictEqual(detectScriptLanguage("Ye phone online se sasta hai bhai, offer check karo!"), "Hindi", "Hindi typed in Roman letters: Hinglish is not one of the ten film languages");
   assert.strictEqual(detectScriptLanguage("हा चहा खूप छान आहे, नक्की ट्राय करा."), "Marathi");
   assert.strictEqual(detectScriptLanguage("வணக்கம், எங்கள் சிறப்பு சலுகை இன்று கிடைக்கிறது."), "Tamil");
 

@@ -279,9 +279,7 @@ test('Brief & Settings Cognitive Load Redesign: Progressive disclosure, cleaner 
 
   // Compact Language select, 4 compact Creative Style tiles, 3 compact Video Dimensions, and segmented Video Length
   assert.ok(simpleSrc.includes('<select') && simpleSrc.includes('data-testid="simple-language-select"'));
-  for (const lang of ['English', 'Hindi', 'Hinglish', 'Marathi', 'Kannada', 'Tamil', 'Telugu', 'Gujarati', 'Bengali', 'Punjabi']) {
-    assert.ok(simpleSrc.includes(`'${lang}'`), `Simple Studio retains supported language: ${lang}`);
-  }
+  assert.ok(simpleSrc.includes('languageOptions(language).map('), 'Simple Studio offers the shared list of film languages');
   assert.ok(simpleSrc.includes('9:16 Vertical') && simpleSrc.includes('16:9 Landscape') && simpleSrc.includes('1:1 Square'));
   assert.ok(simpleSrc.includes("const SIMPLE_DURATION_OPTIONS = ['15s', '20s', '30s'];"));
   assert.ok(simpleSrc.includes('data-testid="simple-duration-segmented"'));
@@ -341,7 +339,7 @@ test('Brief & Settings Cognitive Load Redesign: Progressive disclosure, cleaner 
 
   // 4. All Simple Studio languages, creative styles, dimensions & durations persist & switch without loss
   const drafts = require('../src/utils/drafts.js');
-  const languages = ['English', 'Hindi', 'Hinglish', 'Marathi', 'Kannada', 'Tamil', 'Telugu', 'Gujarati', 'Bengali', 'Punjabi'];
+  const languages = require('../src/utils/languages.js').FILM_LANGUAGES;
   const styles = ['UGC / Creator-style', 'Product Demo', 'Situational Comedy', 'Storytelling'];
   const ratios = ['9:16', '16:9', '1:1'];
   const durations = ['15s', '20s', '30s'];
@@ -390,11 +388,9 @@ test('Director Mode Compact Video Settings Redesign: dropdown language, compact 
 
   const dirSettings = guidedSrc.slice(guidedSrc.indexOf('export function Screen03Settings'), guidedSrc.indexOf('export function Screen04Idea'));
 
-  // 1. Language dropdown with all 11 supported languages including Malayalam
+  // 1. Language dropdown with the ten film languages, the same list as Simple Studio (test/spine_language.test.js)
   assert.ok(dirSettings.includes('<select') && dirSettings.includes('data-testid="director-language-select"'));
-  for (const lang of ['English', 'Hindi', 'Hinglish', 'Marathi', 'Tamil', 'Telugu', 'Bengali', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi']) {
-    assert.ok(dirSettings.includes(`'${lang}'`), `Director Mode supports ${lang}`);
-  }
+  assert.ok(dirSettings.includes('languageOptions(currentLang).map('), 'Director Mode offers the shared list of film languages');
 
   // 2. Video Dimension: aspect-ratio visual frames + 3 compact labels only (no platform subtitles)
   assert.ok(dirSettings.includes('data-testid="director-dimension-group"'));

@@ -12,7 +12,8 @@
 
 const { callClaude } = require('../claude');
 const { parseJSONBlock } = require('../parse');
-const { runScriptGate, SCRIPT_BEATS } = require('../gate');
+const { runScriptGate, SCRIPT_BEATS, MAX_CTA_WORDS } = require('../gate');
+const { ensureEnglish, notEnglish } = require('../languageCheck');
 const { loadSpine } = require('./index');
 const contracts = require('./contracts');
 const storyboard = require('./storyboard');
@@ -74,11 +75,29 @@ function contextBlockText(cb) {
     `Characters: ${(cb.characters || []).map(characterLine).join(' | ')}`,
     `Product: ${describe(cb.product)}${cb.product && cb.product.ref ? ` [ref: ${cb.product.ref}]` : ''}`,
     `Setting: ${settingLine(cb.setting)}`,
-    `Brand elements (rendered by Production): ${describe(cb.brand_elements)}`,
+    `Brand elements (rendered by Production): ${brandElementsText(cb.brand_elements)}`,
   ].join('\n');
 }
 
-/** One scene in the Section 3 scene format. */
+// Section 2: brand elements hold placement and on/off only; the words are written in the scenes, in the film's language.
+const isNone = (v) => /^\s*(none|n\/a|-)?\s*$/i.test(String(v || ''));
+/** Placement and on/off, read from the scenes themselves, so the Context Block can't hold words or disagree with them. */
+function brandElements(raw, scenes) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const used = (k) => (scenes.some((sc) => !isNone(sc[k])) ? 'on' : 'off');
+  const place = String(r.logo_placement || r.logo || '').trim();
+  return {
+    logo_placement: place && !notEnglish(place, { quoted: false }) ? place : 'end card',
+    supers: used('super'),
+    callouts: used('callout'),
+    disclaimers: used('disclaimer'),
+    captions: /^off\b/i.test(String(r.captions || '').trim()) ? 'off' : 'on',
+  };
+}
+const BRAND_ELEMENT_LABELS = { logo_placement: 'logo', supers: 'supers', callouts: 'callouts', disclaimers: 'disclaimers', captions: 'captions' };
+const brandElementsText = (b) => Object.entries(b || {}).filter(([k, v]) => BRAND_ELEMENT_LABELS[k] && v).map(([k, v]) => `${BRAND_ELEMENT_LABELS[k]}: ${v}`).join(', ') || describe(b);
+
+/** One scene in the Section 3 scene format. (No CTA bullet: the CTA is the last scene's VO, S-M15.) */
 function renderScene(sc) {
   const end = sc.start_s + sc.duration_s;
   const lines = (sc.dialogue || []).filter((d) => d.line).map((d) => `${d.speaker}: "${d.line}"`);
@@ -94,7 +113,6 @@ function renderScene(sc) {
     'On-screen elements (rendered by Production, never generated; a phone, app or website screen may be AI-generated):',
     `• Super: ${sc.super || 'none'}`,
     `• Callout: ${sc.callout || 'none'}`,
-    `• CTA: ${sc.cta || 'none'}`,
     `• Disclaimer: ${sc.disclaimer || 'none'}`,
     `• Screen / UI asset: ${sc.ui_mockup || 'none'}`,
     `• Logo: ${sc.logo || 'none'}`,
@@ -165,35 +183,55 @@ function shapeScript(raw, { concept, brief, format, plan }) {
     duration_s: contracts.SCENE_SECONDS,
     visual: named(sc.visual),
     dialogue: (format === 'VO-led' ? sc.dialogue : sc.dialogue.filter((d) => d.line)).map((d) => ({ ...d, speaker: named(d.speaker) })),
-    vo: format === 'VO-led' ? sc.vo : sc.vo,
   }));
+  s.context_block.brand_elements = brandElements(s.context_block.brand_elements, s.scenes);
   return s;
 }
+
+/**
+ * The writer's note of what it translated in each scene ("english"): the brief's own words behind the callout and the
+ * disclaimer, and what the spoken CTA says. It is for the gate only, so it stays out of script.json (the contract has
+ * no such field) and travels beside the scenes.
+ */
+function englishNotes(raw, count) {
+  const scenes = raw && Array.isArray(raw.scenes) ? raw.scenes : [];
+  return Array.from({ length: count }, (_, i) => {
+    const n = scenes[i] && typeof scenes[i].english === 'object' && scenes[i].english ? scenes[i].english : {};
+    return Object.fromEntries(['callout', 'disclaimer', 'cta'].map((k) => [k, isNone(n[k]) ? '' : String(n[k]).slice(0, 400)]));
+  });
+}
+/** The scenes as a repair pass sees them: script.json's, each with its note. */
+const withNotes = (scenes, notes) => scenes.map((sc, i) => (notes[i] && Object.values(notes[i]).some(Boolean) ? { ...sc, english: notes[i] } : sc));
 
 function runInstruction({ format, plan, brief, mode }) {
   const r = contracts.FORMAT_RULES[format];
   const beats = BEATS_BY_COUNT[plan.count];
   const vo = contracts.voWordRange(plan.length_s);
   const productRef = (brief.mandatories.product_images || [])[0] || (brief.company.product_images || [])[0] || 'none';
+  const lang = brief.language.name || 'English';
+  const translated = !(/^english$/i.test(lang) && (brief.language.script || 'Latin') === 'Latin');
+  const last = plan.count;
+  const cta = String(brief.mandatories.cta || '').trim();
   return `=== RUN NOW (CleverCut app) — ${mode} ===
 FILM FORMAT: ${format} (the user's Creative Style). Section 6 rules: ${r.generation}
-Dialogue (S-M7): ${r.dialogue}${r.hasVo ? ` Total VO across all scenes: ${vo.min}–${vo.max} words. Leave "dialogue" empty in every scene.` : ' Leave "vo" empty.'}
+Dialogue (S-M7): ${r.dialogue}${r.hasVo ? ` Total VO across all scenes: ${vo.min}–${vo.max} words, the CTA included. Leave "dialogue" empty in every scene.` : ` "vo" is empty in every scene except scene ${last}, where it is the spoken CTA.`}
+CTA (S-M15): scene ${last} lands the small payoff beat first, then a short CTA spoken in VO only${r.hasVo ? ', as the last sentence of its "vo"' : `, in its "vo": the voice is off-screen and nobody in the scene says it. Keep scene ${last}'s dialogue to a few words (or none), so the payoff and the CTA both fit in 5 seconds`}. A few words (${MAX_CTA_WORDS} at most), an action and not a slogan, like "Book your visit today". ${cta ? `The brief's CTA is "${cta}": say that.` : 'The brief gives no CTA: use the one action that fits this business best (order, book, call, visit, shop, download, get a quote…).'} The CTA is never on screen: "cta" is "none" in every scene, no super, callout or screen repeats it, and the end card is the logo only.
 Length ${plan.length_s}s → exactly ${plan.count} scenes (S-M3), beats in order: ${beats.join(', ')} (Section 1).
-Language: ${brief.language.name}, script ${brief.language.script} (S-M2). Visual fields in English.
-TWO CHARACTERS (the app's production rule): ${contracts.TWO_CHARACTERS_RULE} context_block.characters has exactly two entries, "char_1" and "char_2"${format === 'UGC' ? ' (in UGC the creator is char_1)' : ''}. Only they speak${r.hasVo ? ' (the VO is off-screen and is not a character)' : ''}, and every visual and frame shows only them.
-Context Block: each character has "ref" ("char_1", "char_2"); the product "ref" is "${productRef}". Give the product's colour, packaging and label side. Refs are for the Context Block: speakers and visuals use each character's name.
-Fill every on-screen element with its text or "none". Each "must include" from BRIEF.dos_donts that applies to the script is placed in a scene and noted in that scene's edit_notes as "Must include: <rule>" (S-M13).
-Screen / UI asset ("ui_mockup", S-M5): nothing is written inside the picture except a phone, app or website screen the scene needs (a chat or message, an order or payment screen, an app view, a product interface). Describe exactly what the screen shows, each piece of text on it in double quotes (for example: Phone screen, WhatsApp chat: "1 box kaju katli please" / reply "Delivered in 30 min"). Keep it simple, clean and true to the brand's real product: 12 words at most a piece, and only figures from BRIEF.rtbs and the offer. Write "none" if the scene shows no screen. No other writing anywhere in the picture, in the Visual or the frames: no signs, boards, posters, notes or writing on a cake; words the viewer must read are a Super or Callout, which Production renders. Supers, callouts, CTA, disclaimer and the logo stay Production's: never ask the model to draw a logo or a caption over the picture.
+Language: ${brief.language.name}, script ${brief.language.script} (S-M2).${translated ? ` In ${lang}, in its own script: what the audience hears or reads — dialogue lines, "vo", "super", "callout" and "disclaimer" — each written the way people there really say it, not translated word for word, with everyday English words spelled as they are spoken in that script (codes like T&C or FSSAI may stay). In English: everything else — the Context Block, names of characters and speakers, "visual", "shot", "camera", "ambience", "sfx", "music_mood", "transition_out", "edit_notes" and every frame note. When one of those has to mention a spoken line or a super, quote it.` : ' Everything is in English.'}
+TWO CHARACTERS (the app's production rule): ${contracts.TWO_CHARACTERS_RULE} context_block.characters has exactly two entries, "char_1" and "char_2"${format === 'UGC' ? ' (in UGC the creator is char_1)' : ''}. Only they speak (the VO is off-screen and is not a character), and every visual and frame shows only them.
+Context Block: each character has "ref" ("char_1", "char_2"); the product "ref" is "${productRef}". Give the product's colour, packaging and label side. Refs are for the Context Block: speakers and visuals use each character's name. brand_elements is placement and on/off only: the words themselves are written in the scenes.
+Fill every on-screen element with its text or "none".${translated ? ` For each scene, "english" is a note for the app's checks (never shown): copy into "callout" and "disclaimer" the exact words of BRIEF.rtbs, the offer or BRIEF.mandatories.disclaimers that the scene's callout and disclaimer translate, and in scene ${last} put into "cta" what the spoken CTA says in English${cta ? ", using the words of the brief's CTA" : ''}; "" where there is none. A callout with no such words in BRIEF is a claim you may not make. Every disclaimer in BRIEF.mandatories.disclaimers appears in one scene, in ${lang}.` : ''} Each "must include" from BRIEF.dos_donts that applies to the script is placed in a scene and noted in that scene's edit_notes as "Must include: <rule>" (S-M13).
+Screen / UI asset ("ui_mockup", S-M5): nothing is written inside the picture except a phone, app or website screen the scene needs (a chat or message, an order or payment screen, an app view, a product interface). Describe exactly what the screen shows, each piece of text on it in double quotes (for example: Phone screen, WhatsApp chat: "1 box kaju katli please" / reply "Delivered in 30 min"). Keep it simple, clean and true to the brand's real product: 12 words at most a piece, and only figures from BRIEF.rtbs and the offer. Write "none" if the scene shows no screen. No other writing anywhere in the picture, in the Visual or the frames: no signs, boards, posters, notes or writing on a cake; words the viewer must read are a Super or Callout, which Production renders. Supers, callouts, disclaimers and the logo stay Production's: never ask the model to draw a logo or a caption over the picture.
 Storyboard (Section 4): in "frames", one note per scene — camera_angle; composition (foreground, middle and background, where the subject sits, safe zones kept clear); subject (who is in frame by their Context Block name and what they are doing: present tense, physical details, one action per sentence); product (where it is, which side faces camera, how it's held or used — or "not in frame"). The app adds the aspect ratio, shot, camera move, the Context Block descriptions word for word, the setting and light, the scene's Screen / UI asset word for word, the placeholders and the line. Never ask for text or a logo inside a frame: the only writing drawn is a phone, app or website screen, and that is the scene's Screen / UI asset.
 Run the Annex B checklist yourself before answering (S-M11).
 Return only JSON between @@JSON@@ and @@END@@:
 {"context_block": {"characters": [{"ref": "char_1", "name": "", "role": "", "age": "", "gender": "", "skin_tone": "", "hair": "", "build": "", "wardrobe": "", "accessories": ""}, {"ref": "char_2", "name": "", "role": "", "age": "", "gender": "", "skin_tone": "", "hair": "", "build": "", "wardrobe": "", "accessories": ""}],
   "product": {"ref": "", "sku": "", "colour": "", "packaging": "", "size_in_hand": "", "label_side": "", "how_used": ""},
   "setting": {"location": "", "time_of_day": "", "light_source": "", "surfaces": "", "background_activity": "", "brand_colour_cues": ""},
-  "brand_elements": {"logo_placement": "", "supers": "", "callouts": "", "cta": "", "disclaimers": "", "captions": "on|off"}},
+  "brand_elements": {"logo_placement": "", "supers": "on|off", "callouts": "on|off", "disclaimers": "on|off", "captions": "on|off"}},
  "scenes": [{"visual": "", "shot": "wide|medium|close-up|macro", "camera": "static|slow push-in|gentle pan|handheld drift|orbit",
    "dialogue": [{"speaker": "", "line": ""}], "vo": "",
-   "super": "", "callout": "", "cta": "", "disclaimer": "", "ui_mockup": "", "logo": "corner bug|none",
+   "super": "", "callout": "", "cta": "none", "disclaimer": "", "ui_mockup": "", "logo": "corner bug|none",${translated ? '\n   "english": {"callout": "", "disclaimer": "", "cta": ""},' : ''}
    "ambience": "", "sfx": "", "music_mood": "", "transition_out": "", "edit_notes": ""}],
  "frames": [{"scene": 1, "camera_angle": "", "composition": "", "subject": "", "product": ""}]}`;
 }
@@ -268,7 +306,9 @@ const PLAIN_PROBLEMS = {
   in_scene_text: 'A scene asked for words inside the picture, or a phone screen didn’t say exactly what it shows. Only phone, app and website screens are drawn in the scene; other words are added on top afterwards.',
   dialogue: 'Some spoken lines were too long, or one person had too many lines.',
   two_characters: 'The story kept bringing in a third person — every film has exactly two people.',
-  language: 'Some lines weren’t in the language you chose.',
+  language: 'Some lines or words on screen weren’t in the language you chose.',
+  english_fields: 'Some scene descriptions weren’t written in English, which the video needs.',
+  cta: 'The film didn’t end on a short spoken call to action, or it was put on screen.',
   sound: 'Some scenes were missing their sound notes.',
   transitions: 'Some scenes didn’t lead smoothly into the next one.',
   edit_notes: 'Some editing notes weren’t written the right way.',
@@ -326,6 +366,12 @@ async function writeScript(input = {}, { call = callClaude } = {}) {
   const format = ['UGC', 'VO-led', 'Storytelling'].includes(c.concept.format) ? c.concept.format : contracts.filmFormatFromBrief(b);
   c.concept.format = format;
   const plan = contracts.scenePlan((b.formats.lengths_s || [])[0]);
+  // The header is built from the story and the brief, and no rewrite of the scenes can change it. One saved before the
+  // spines kept these in English (S-M2) is put right here, once, instead of failing every pass.
+  const chosenAngle = c.angles.find((a) => a.id === c.chosen_angle_id) || c.angles[0];
+  await ensureEnglish({ insight: c.insight, angle: chosenAngle, concept: c.concept, occasion_use: c.occasion_use, objective: b.objective, kpis: b.kpis }, {
+    what: 'The story', skip: ['line', 'super', 'rule'], names: [b.company.brand, b.company.product, b.occasion.event], call,
+  });
   const header = buildHeader({ concept: c, brief: b });
   // The header comes from concept.json and brief.json, not from the writer: if it's incomplete, no rewrite can fix it.
   const missingHeader = ['brand', 'objective', 'film_format', 'angle', 'lens', 'hook', 'ending', 'mood', 'language'].filter((k) => !String(header[k] || '').trim());
@@ -353,7 +399,8 @@ async function writeScript(input = {}, { call = callClaude } = {}) {
     const raw = previous ? mergeRepair(previous, parsed, plan.count) : parsed;
     script = shapeScript(raw, { concept: c, brief: b, format, plan });
     frameNotes = Array.isArray(raw.frames) ? raw.frames : [];
-    gate = runScriptGate(script, { header, brief: b, concept: c, storyboard: boardFor(script, frameNotes, c, b) });
+    const english = englishNotes(raw, script.scenes.length);
+    gate = runScriptGate(script, { header, brief: b, concept: c, storyboard: boardFor(script, frameNotes, c, b), english });
     gate.passes = pass;
     console.log(`[script spine] pass #${pass}: ${gate.passed ? 'passed' : `${gate.failures.length} failing checks`}`);
     if (!gate.passed && process.env.SPINE_DEBUG) {
@@ -367,7 +414,7 @@ async function writeScript(input = {}, { call = callClaude } = {}) {
       }
     }
     if (gate.passed) break;
-    previous = { context_block: script.context_block, scenes: script.scenes, frames: frameNotes };
+    previous = { context_block: script.context_block, scenes: withNotes(script.scenes, english), frames: frameNotes };
   }
   const flagged = flagFrames(gate);
   gate = flagged.gate;
@@ -416,10 +463,15 @@ Instead of the full JSON, return only this between @@JSON@@ and @@END@@: {"scene
     });
     const next = contracts.conform(contracts.SCENE_TEMPLATE, (parsed && parsed.scene) || parsed);
     s.scenes[idx] = { ...next, n: target.n, beat: target.beat, start_s: target.start_s, duration_s: target.duration_s };
+    // a changed super, callout or disclaimer turns its on/off (not in a script saved while these still held words)
+    if (/^(on|off)$/.test(s.context_block.brand_elements.supers || '')) s.context_block.brand_elements = brandElements(s.context_block.brand_elements, s.scenes);
     const frames = [...board.frames];
     frames[idx] = storyboard.buildFrame(s.scenes[idx], (parsed && parsed.frame) || {}, s.context_block, aspect);
     board = contracts.normalizeStoryboard({ ...board, frames });
-    gate = runScriptGate(s, { header: header || {}, brief: b, storyboard: board });
+    // the note covers the rewritten scene; the other scenes aren't judged here (mine)
+    const english = [];
+    english[idx] = englishNotes({ scenes: [(parsed && parsed.scene) || parsed] }, 1)[0];
+    gate = runScriptGate(s, { header: header || {}, brief: b, storyboard: board, english });
     failuresForScene = gate.failures.filter(mine);
     if (!failuresForScene.length) break;
   }
@@ -438,6 +490,7 @@ async function importScript(input = {}, { call = callClaude } = {}) {
   let script = null;
   let frameNotes = [];
   let previous = null;
+  let notes = [];
   let hints = {};
   for (let pass = 1; pass <= MAX_PASSES; pass++) {
     const input = { "USER'S SCRIPT": rawScript, BRIEF: b };
@@ -448,19 +501,20 @@ async function importScript(input = {}, { call = callClaude } = {}) {
       input,
       instruction: `${runInstruction({ format, plan, brief: b, mode: 'import the user\'s own script' })}
 Turn the USER'S SCRIPT into this scene format. Keep the user's story, characters and lines where they meet the rules; change only what breaks a rule (a third person in the user's script becomes one of the two characters or leaves the scene).
-Also add "header_hints": {"hook_pattern": "", "ending": "", "mood": ""} describing the user's script.`,
+Also add "header_hints": {"hook_pattern": "", "ending": "", "mood": ""} describing the user's script, in English.`,
     });
     hints = (parsed && parsed.header_hints) || hints;
     const attempt = shapeScript(parsed, { concept: c, brief: b, format, plan });
     const attemptNotes = Array.isArray(parsed.frames) ? parsed.frames : [];
     const header = importHeader(b, format, hints, plan);
-    const attemptGate = runScriptGate(attempt, { header, brief: b, concept: c, storyboard: boardFor(attempt, attemptNotes, c, b) });
+    const attemptEnglish = englishNotes(parsed, attempt.scenes.length);
+    const attemptGate = runScriptGate(attempt, { header, brief: b, concept: c, storyboard: boardFor(attempt, attemptNotes, c, b), english: attemptEnglish });
     attemptGate.passes = pass;
     // keep the best attempt (fewest failing checks), so a failed repair never loses the user's script
-    if (!gate || attemptGate.failures.length < gate.failures.length) { script = attempt; frameNotes = attemptNotes; gate = attemptGate; }
+    if (!gate || attemptGate.failures.length < gate.failures.length) { script = attempt; frameNotes = attemptNotes; notes = attemptEnglish; gate = attemptGate; }
     gate.passes = pass;
     if (gate.passed) break;
-    previous = { context_block: script.context_block, scenes: script.scenes, frames: frameNotes };
+    previous = { context_block: script.context_block, scenes: withNotes(script.scenes, notes), frames: frameNotes };
   }
   const flagged = flagFrames(gate);
   gate = flagged.gate;
@@ -486,4 +540,4 @@ function importHeader(b, format, hints, plan) {
   };
 }
 
-module.exports = { writeScript, rewriteScene, importScript, buildHeader, headerText, renderScene, productionFields, scriptNotices, contextBlockText, boardFor, plainProblems, PLAIN_PROBLEMS, GATE_FAILED_MESSAGE, BEATS_BY_COUNT, MAX_PASSES, SCRIPT_BEATS };
+module.exports = { runInstruction, writeScript, rewriteScene, importScript, buildHeader, headerText, renderScene, productionFields, scriptNotices, contextBlockText, boardFor, plainProblems, PLAIN_PROBLEMS, GATE_FAILED_MESSAGE, BEATS_BY_COUNT, MAX_PASSES, SCRIPT_BEATS };

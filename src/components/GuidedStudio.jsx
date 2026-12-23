@@ -80,6 +80,7 @@ import ProductPhotoSection from './v2/ProductPhotoSection.jsx';
 import TargetAudienceSection from './v2/TargetAudienceSection.jsx';
 import { CREATIVE_STYLE_OPTIONS, normalizeCreativeStyle, creativeStyleShortLabel } from '../utils/creativeStyle.js';
 import { userFacingMessage } from '../utils/brandSafeText.js';
+import { languageOptions } from '../utils/languages.js';
 import { listOf } from '../utils/briefInputs.js';
 
 /**
@@ -1486,12 +1487,6 @@ export function Screen03Settings({
   onContinue,
   onBack,
 }) {
-  const LANGUAGES = [
-    'English', 'Hindi', 'Hinglish', 'Marathi',
-    'Tamil', 'Telugu', 'Bengali', 'Gujarati',
-    'Kannada', 'Malayalam', 'Punjabi'
-  ];
-
   const DIMENSION_OPTIONS = [
     { id: '9:16', label: '9:16 Vertical', frameWidth: 11, frameHeight: 17 },
     { id: '16:9', label: '16:9 Landscape', frameWidth: 17, frameHeight: 11 },
@@ -1564,7 +1559,7 @@ export function Screen03Settings({
                 outline: 'none',
               }}
             >
-              {(LANGUAGES.includes(currentLang) ? LANGUAGES : [currentLang, ...LANGUAGES]).map((lang) => (
+              {languageOptions(currentLang).map((lang) => (
                 <option key={lang} value={lang}>
                   {lang}
                 </option>

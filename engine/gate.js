@@ -307,13 +307,15 @@ function runGate(parsed, f, { scriptMode = "devanagari", previous = [], approved
 // =====================================================================================================
 const contracts = require("./spines/contracts");
 const storyboardLib = require("./spines/storyboard");
+const { lineProblem, notEnglish } = require("./languageCheck");
 
 const SCRIPT_BEATS = ["Hook", "Real moment", "Turn", "Payoff"];
-const BROCHURE = /\b(best quality|premium quality|best-in-class|100% natural|no\.?\s*1\b|number one|trusted by millions|world[- ]class|one-?stop shop|shop now!?$|download now!?$)\b|सर्वोत्तम गुणवत्ता|उत्तम गुणवत्ता|नंबर\s*(1|वन)/i;
+const BROCHURE = /\b(best quality|premium quality|best-in-class|100% natural|no\.?\s*1\b|number one|trusted by millions|world[- ]class|one-?stop shop)\b|सर्वोत्तम गुणवत्ता|उत्तम गुणवत्ता|नंबर\s*(1|वन)/i;
+// "Shop now" is a brochure line in someone's mouth, but the plain action S-M15 asks for as the closing spoken CTA
+const SALES_LINE = /\b(shop|download) now\s*[.!]?$/i;
 const TESTIMONIAL = /\b(real customer|genuine review|customer review|testimonial|5[- ]star review)\b|असली ग्राहक/i;
 const NAMED_TRACK = /\b(song|track)\s*[:"“]|"[^"]+"\s+by\s+[A-Z]|\bby (arijit|a\.?\s*r\.?\s*rahman|badshah|diljit)\b/i;
 const FLAT_CUT = /^(hard\s+|flat\s+|straight\s+|plain\s+)?cut\.?$/i;
-const SUPPORTED_SCRIPTS = { Devanagari: /[ऀ-ॿ]/, Tamil: /[஀-௿]/, Telugu: /[ఀ-౿]/, Kannada: /[ಀ-೿]/, Malayalam: /[ഀ-ൿ]/, Bengali: /[ঀ-৿]/, Gujarati: /[઀-૿]/, Gurmukhi: /[਀-੿]/ };
 const words = (s) => String(s || "").trim().split(/\s+/).filter(Boolean);
 // a frame sentence about keeping space clear, or about what to avoid, isn't asking for that thing
 // …and neither is a note on what Production adds later ("the callout will be placed by Production", "composited in post")
@@ -321,8 +323,29 @@ const FRAME_CAUTION = /\b(clear|free|empty|kept|keep|keeps|reserved|space for|ro
 const isNone = (s) => /^\s*(none|n\/a|-)?\s*$/i.test(String(s || ""));
 const filled = (s) => String(s || "").trim().length > 0;
 // S-M7 and S-M17: "up to about 12 words in a 5-second scene" (every scene is 5 seconds); one word of slack for "about".
-// Annex B still says "about 8 words"; the spine's own rule settles the conflict: the lower-numbered rule wins (Section 0).
 const MAX_LINE_WORDS = 13;
+
+// ---------- S-M15: the CTA is spoken in VO in the last scene and never shown on screen ----------
+const MAX_CTA_WORDS = 8; // "a few words like 'Book your visit today'"
+// an action, not a slogan: the words a call to action is made of, looked for in what the CTA says in English
+const CTA_ACTION = /\b(order|book|reserve|call|phone|ring|whatsapp|message|text|dm|visit|come|drop (by|in)|stop by|walk in|step in|head|go|swing by|shop|buy|get|grab|pick|claim|download|install|try|taste|start|begin|join|sign up|register|enrol+|subscribe|follow|apply|ask|request|enquire|inquire|contact|chat|talk|speak|write|meet|check|see|find|explore|discover|browse|choose|switch|scan|tap|click|search|learn|schedule|plan|bring|send|share|donate|play|watch|save|open|log ?in|compare|upgrade|rent|hire|gift|collect|take)\b/i;
+// an English super or callout that is a call to action, whatever the spoken one says
+const CTA_ON_SCREEN = /^\W*(order|book|call|whatsapp|message|visit|shop|buy|download|explore|get a quote|sign up|register|apply|reserve|enquire)\b(\W+\w+){0,2}\W+(now|today|us)\W*$|^\W*(shop|order|buy|book|call|download|explore) now\W*$/i;
+const CTA_FILLER = new Set(["now", "today", "your", "our", "the", "for", "and", "with", "from", "this", "here", "just", "one"]);
+/** The CTA in the last scene's VO: all of it, or in a VO-led film (whose VO also tells the story) its last sentence. */
+function ctaLineOf(vo, hasVo) {
+  const parts = String(vo || "").trim().split(/(?<=[.!?।॥…])\s+/).filter((p) => /\p{L}/u.test(p));
+  return hasVo ? parts[parts.length - 1] || "" : parts.join(" ");
+}
+
+// ---------- S-M10 with S-M2: callouts and disclaimers are translated, the brief is in English ----------
+const wordTokens = (s) => String(s || "").normalize("NFC").toLowerCase().split(/[^\p{L}\p{M}\p{N}%₹]+/u).filter((t) => t.length > 2);
+/** The figures in a text, Indian digits included: "₹१,५००" → ["1500"]. */
+const figuresIn = (s) => (String(s || "").replace(/\p{Nd}/gu, (c) => (c <= "9" ? c : String((c.codePointAt(0) & 0xf) - 6))).match(/\d[\d,]*(?:\.\d+)?/g) || []).map((n) => n.replace(/,/g, ""));
+// "free" in the nine Indian languages (and as the English word is spoken in their scripts): the claim most often made up
+const SAYS_FREE = new RegExp(["मुफ़्त", "मुफ्त", "मोफत", "निःशुल्क", "नि:शुल्क", "फ़्री", "फ्री", "ਮੁਫ਼ਤ", "ਮੁਫਤ", "ਫ੍ਰੀ", "ਫ਼੍ਰੀ", "বিনামূল্যে", "বিনা মূল্যে", "ফ্রি", "ফ্রী", "ମାଗଣା", "ମୁଫତ", "ଫ୍ରି", "இலவச", "ஃப்ரீ", "ఉచిత", "ఫ్రీ", "ಉಚಿತ", "ಫ್ರೀ", "സൗജന്യ", "ഫ്രീ"]
+  .map((w) => (/फ|ਫ|ফ|ଫ|ஃ|ఫ|ಫ|ഫ/.test(w[0]) ? `${w}(?![\\p{L}\\p{M}])` : w).normalize("NFC")).join("|"), "u");
+const BRIEF_SAYS_FREE = /\bfree\b|complimentary|\bbogo\b|\bget (one|1)\b|on the house|\b(no|zero|without) (\w+ ){0,2}(cost|charge|fee)s?\b/i;
 
 // S-M5 (Script Spine 3.0.0): no baked-in text. The one exception is a phone, app or website screen: the AI may draw a
 // screen, an app view or a product interface the scene needs, described exactly in the scene's "Screen / UI asset"
@@ -363,7 +386,12 @@ function quotedPieces(text) {
   return out.filter(Boolean);
 }
 
-function runScriptGate(script, { header = {}, brief = {}, concept = null, storyboard = null } = {}) {
+/**
+ * english: one entry per scene, the writer's note of what it translated — { callout, disclaimer } are the brief's own
+ * words behind the scene's callout and disclaimer, { cta } says the spoken CTA in English. Only read for a film that
+ * isn't in English; the note itself is checked against the brief, so it can't vouch for a claim the brief doesn't make.
+ */
+function runScriptGate(script, { header = {}, brief = {}, concept = null, storyboard = null, english = [] } = {}) {
   const fails = [];
   const checks = [];
   const check = (id, text, problems, status) => {
@@ -408,10 +436,10 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
   });
   check("visual", "Visual fields are complete pictures, physical actions only, inside the safe zones", visProblems);
 
-  // 4. On-screen elements filled for every scene; nothing asks the model to generate text, UI or logo
+  // 4. On-screen elements filled for every scene (Section 3's five; the CTA is no longer one of them, S-M15)
   const osProblems = [];
   scenes.forEach((sc, i) => {
-    for (const k of ["super", "callout", "cta", "disclaimer", "ui_mockup", "logo"]) if (!filled(sc[k])) osProblems.push(`${S(sc, i)} on-screen element "${k === "ui_mockup" ? "Screen / UI asset" : k}" is empty — write it, or "none".`);
+    for (const k of ["super", "callout", "disclaimer", "ui_mockup", "logo"]) if (!filled(sc[k])) osProblems.push(`${S(sc, i)} on-screen element "${k === "ui_mockup" ? "Screen / UI asset" : k}" is empty — write it, or "none".`);
     if (!isNone(sc.super) && words(sc.super).length > 6) osProblems.push(`${S(sc, i)} super is longer than 6 words.`);
   });
   check("on_screen", "On-screen elements filled for every scene", osProblems);
@@ -483,26 +511,86 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
   });
   check("two_characters", "Exactly two characters; no third featured person in any scene", twoProblems);
 
-  // 6. Dialogue in brief.language and its correct script
+  // 6. Everything the audience hears or reads is in brief.language and its script (S-M2): dialogue, VO, supers,
+  // callouts and disclaimers. The words on a phone screen are the brand's real product and stay as the writer quotes them.
   const langProblems = [];
   const scriptName = (script.language && script.language.script) || "Latin";
-  const brandWords = words((brief.company && brief.company.brand) || "").map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const brandRe = brandWords.length ? new RegExp(brandWords.join("|"), "gi") : null;
+  const languageName = (script.language && script.language.name) || "English";
+  const inEnglish = scriptName === "Latin" && /^english$/i.test(languageName);
+  const brandName = (brief.company && brief.company.brand) || "";
   const spoken = [];
   scenes.forEach((sc, i) => {
     for (const d of sc.dialogue || []) if (filled(d.line)) spoken.push([S(sc, i), d.line]);
     if (filled(sc.vo)) spoken.push([S(sc, i), sc.vo]);
   });
   for (const [where, line] of spoken) {
-    const text = brandRe ? line.replace(brandRe, "") : line;
-    if (scriptName === "Latin") {
-      if (/[ऀ-ॿ஀-ൿঀ-੿]/.test(text)) langProblems.push(`${where}: "${line.slice(0, 40)}" is not in Latin script.`);
-    } else if (SUPPORTED_SCRIPTS[scriptName]) {
-      if (!SUPPORTED_SCRIPTS[scriptName].test(text)) langProblems.push(`${where}: "${line.slice(0, 40)}" is not in ${scriptName}.`);
-      else if (scriptName === "Devanagari" && LATIN.test(text)) langProblems.push(`${where}: "${line.slice(0, 40)}" mixes Roman letters into a ${scriptName} line — write English words as spoken (S-M2).`);
+    const why = lineProblem(line, scriptName, { names: [brandName] });
+    if (why) langProblems.push(`${where}: "${line.slice(0, 40)}" ${why} (S-M2).`);
+  }
+  scenes.forEach((sc, i) => {
+    for (const k of ["super", "callout", "disclaimer"]) {
+      const why = isNone(sc[k]) ? "" : lineProblem(sc[k], scriptName, { names: [brandName], onScreen: true });
+      if (why) langProblems.push(`${S(sc, i)} ${k} "${String(sc[k]).slice(0, 40)}" ${why} (S-M2).`);
+    }
+  });
+  check("language", "Dialogue, VO, supers, callouts and disclaimers in brief.language and its correct script", langProblems);
+
+  // 6b. Everything else is in English (S-M2). Annex B has no line for this: it enforces the rule itself. The brand and
+  // product names, the user's event and the user's own Do's keep their spelling; quoted words (a spoken line, a
+  // screen's text) are the film's. Brand elements aren't checked: they are only placement and on/off.
+  const englishProblems = [];
+  const ownNames = [brandName, brief.company && brief.company.product, brief.occasion && brief.occasion.event];
+  const userRules = (brief.dos_donts || []).filter((d) => d.source === "user" && d.rule).map((d) => String(d.rule));
+  const foreign = (text, opts) => notEnglish(userRules.reduce((t, r) => t.split(r).join(" "), String(text || "")), { names: ownNames, ...opts });
+  const flat = (v) => (v && typeof v === "object" ? Object.values(v).map(flat).join(" ") : String(v || ""));
+  const onlyWords = `only what the audience hears or reads is in ${languageName} (S-M2)`;
+  for (const k of ["objective", "film_format", "angle", "lens", "hook", "ending", "mood", "moment"]) {
+    if (foreign(header[k], { quoted: k === "ending" })) englishProblems.push(`Script header "${k}" must be in English — ${onlyWords}.`);
+  }
+  for (const k of ["characters", "product", "setting"]) {
+    if (foreign(flat(cb[k]))) englishProblems.push(`Context Block ${k} must be in English — ${onlyWords}.`);
+  }
+  scenes.forEach((sc, i) => {
+    const bad = ["visual", "shot", "camera", "ui_mockup", "logo", "ambience", "sfx", "music_mood", "transition_out", "edit_notes"].filter((k) => foreign(sc[k]));
+    if (bad.length) englishProblems.push(`${S(sc, i)} ${bad.join(", ")} must be in English — ${onlyWords}.`);
+  });
+  for (const f of (storyboard && storyboard.frames) || []) {
+    const bad = [["composition", storyboardLib.ownComposition(f)], ["subject", String(f.subject || "").split(" As in the Context Block: ")[0]], ["product", String(f.product || "").split(" — ").slice(1).join(" — ")]].filter(([, v]) => foreign(v)).map(([k]) => k);
+    if (bad.length) englishProblems.push(`Frame ${f.scene} ${bad.join(", ")} must be in English — ${onlyWords}.`);
+  }
+  check("english_fields", "Script header, Context Block, Visual, Sound Design, Editing Notes and frame descriptions in English (S-M2; not in Annex B)", englishProblems);
+
+  // 6c. The last scene carries the CTA, spoken in VO only and never on screen (S-M15)
+  const ctaProblems = [];
+  const lastIndex = scenes.length - 1;
+  const last = scenes[lastIndex] || {};
+  const ctaLine = ctaLineOf(last.vo, rules.hasVo);
+  const lastName = S(last, lastIndex);
+  if (!ctaLine) ctaProblems.push(`${lastName} has no spoken CTA — after the payoff beat, end on a short call to action in "vo", said off-screen (S-M15).`);
+  else {
+    if (words(ctaLine).length > MAX_CTA_WORDS) ctaProblems.push(`${lastName} CTA has ${words(ctaLine).length} words — a few words only (${MAX_CTA_WORDS} at most), as its own ${rules.hasVo ? "last sentence in \"vo\"" : "VO line"} (S-M15).`);
+    const says = inEnglish ? ctaLine : String((english[lastIndex] && english[lastIndex].cta) || "");
+    if (!says.trim()) ctaProblems.push(`${lastName} CTA: write what "${ctaLine.slice(0, 60)}" says in English in that scene's "english" → "cta", so it can be checked (S-M15).`);
+    else {
+      // the user's own CTA, in whatever words they typed it, is right as it is; without one, the CTA has to ask for an action
+      const wanted = wordTokens(brief.mandatories && brief.mandatories.cta).filter((t) => /\p{L}/u.test(t) && !CTA_FILLER.has(t));
+      const saysTheirs = wordTokens(`${says} ${ctaLine}`).some((t) => wanted.includes(t));
+      if (wanted.length && !saysTheirs) ctaProblems.push(`${lastName} CTA doesn't say the brief's CTA, "${brief.mandatories.cta}"${inEnglish ? "" : ` — say it in ${languageName}, and use the brief's words in "english" → "cta"`} (S-M15).`);
+      else if (!wanted.length && !CTA_ACTION.test(says)) ctaProblems.push(`${lastName} CTA ("${says.slice(0, 60)}") isn't an action — ask the viewer to do one thing: order, book, call, visit… (S-M15).`);
     }
   }
-  check("language", "Dialogue in brief.language and its correct script", langProblems);
+  const ctaTokens = new Set(wordTokens(ctaLine));
+  scenes.forEach((sc, i) => {
+    if (!isNone(sc.cta)) ctaProblems.push(`${S(sc, i)} has an on-screen CTA ("${String(sc.cta).slice(0, 40)}") — the CTA is only spoken, in the last scene's VO; write "none" (S-M15).`);
+    for (const k of ["super", "callout"]) {
+      if (isNone(sc[k])) continue;
+      const t = [...new Set(wordTokens(sc[k]))];
+      const same = t.filter((w) => ctaTokens.has(w)).length;
+      const repeats = t.length > 0 && same >= 2 && same / Math.max(t.length, ctaTokens.size) >= 0.6;
+      if (repeats || CTA_ON_SCREEN.test(sc[k])) ctaProblems.push(`${S(sc, i)} ${k} "${String(sc[k]).slice(0, 40)}" puts the CTA on screen — it is only spoken, in the last scene's VO (S-M15).`);
+    }
+  });
+  check("cta", "Last scene carries the CTA (spoken in VO only, never on screen)", ctaProblems);
 
   // 4b. Nothing asks the model to generate text or a logo; screen / UI assets are described exactly (S-M5, Annex B).
   // Writing inside the picture is only ever a phone, app or website screen. A scene that shows one says exactly what it
@@ -576,24 +664,59 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
   check("human_truth", "One human truth and one clear emotional turn (Scene 3 or 4)", [], "self-check");
 
   // 14. No brochure or slogan lines
-  check("brochure", "No brochure or slogan lines; the last line or beat is specific to this brand", spoken.filter(([, l]) => BROCHURE.test(l)).map(([w, l]) => `${w}: "${l.slice(0, 40)}" is a brochure line — write how people actually talk.`));
+  check("brochure", "No brochure or slogan lines; the last line or beat is specific to this brand", spoken.filter(([, l]) => BROCHURE.test(l) || (SALES_LINE.test(l) && !String(l).trim().endsWith(ctaLine || "\n"))).map(([w, l]) => `${w}: "${l.slice(0, 40)}" is a brochure line — write how people actually talk.`));
 
   // 15. Claims and callouts from brief.rtbs or the offer; all required disclaimers present
   const claimProblems = [];
   const allowedClaims = [...((brief.rtbs || []).map((r) => `${r.claim} ${r.proof}`)), brief.mandatories && brief.mandatories.offer, brief.company && brief.company.offer].filter(Boolean).join(" ").toLowerCase();
-  const tokens = (s) => String(s || "").toLowerCase().split(/[^\p{L}\p{N}%₹]+/u).filter((t) => t.length > 2);
+  const tokens = wordTokens;
+  const allowedTokens = tokens(allowedClaims);
+  const allowedFigures = new Set(figuresIn(allowedClaims));
+  // a translated callout's source is the brief's own words, near enough word for word: at most one word in three is new
+  const inBrief = (t) => allowedTokens.some((a) => a === t || (Math.min(a.length, t.length) >= 4 && (a.startsWith(t) || t.startsWith(a))));
+  const plainText = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}%₹&]+/gu, " ").trim();
+  const fromBrief = (source) => {
+    const t = tokens(source);
+    if (!t.length) return plainText(source).length > 0 && ` ${plainText(allowedClaims)} `.includes(` ${plainText(source)} `); // "24/7"
+    return t.filter((w) => !inBrief(w)).length <= Math.floor(t.length / 3);
+  };
+  const noteOf = (i, k) => String((english[i] && english[i][k]) || "").trim();
   scenes.forEach((sc, i) => {
-    if (!isNone(sc.callout)) {
-      const t = tokens(sc.callout);
-      if (!allowedClaims || (t.length && !t.some((w) => allowedClaims.includes(w)))) claimProblems.push(`${S(sc, i)} callout "${sc.callout}" is not from brief.rtbs or the offer (S-M10).`);
+    if (isNone(sc.callout)) return;
+    const where = `${S(sc, i)} callout "${sc.callout}"`;
+    const t = tokens(sc.callout);
+    if (inEnglish) {
+      if (!allowedClaims || (t.length && !t.some((w) => allowedClaims.includes(w)))) claimProblems.push(`${where} is not from brief.rtbs or the offer (S-M10).`);
+      return;
     }
+    // The brief is in English and the callout is in the film's language, so their words can't be compared. The writer
+    // says which words of the brief it translated; that note must be in the brief, and no figure or "free" can be new.
+    const source = noteOf(i, "callout");
+    const briefInLanguage = t.some((w) => /\p{M}|[\u0900-\u0D7F]/u.test(w) && allowedTokens.includes(w)); // the user wrote the offer in the language
+    if (!allowedClaims || (source && !fromBrief(source))) claimProblems.push(`${where}${source ? ` ("${source}")` : ""} is not from brief.rtbs or the offer (S-M10).`);
+    else if (!source && !briefInLanguage && t.some((w) => /\p{L}/u.test(w))) claimProblems.push(`${where}: copy the words of brief.rtbs or the offer it translates into that scene's "english" → "callout", so it can be checked (S-M10).`);
+    const newFigure = [...figuresIn(sc.callout), ...figuresIn(source)].find((n) => !allowedFigures.has(n));
+    if (newFigure) claimProblems.push(`${where} shows "${newFigure}", which isn't in brief.rtbs or the offer (S-M10).`);
+    if (SAYS_FREE.test(String(sc.callout).normalize("NFC")) && !BRIEF_SAYS_FREE.test(allowedClaims) && !SAYS_FREE.test(allowedClaims.normalize("NFC"))) claimProblems.push(`${where} says something is free, which isn't in brief.rtbs or the offer (S-M10).`);
   });
   const disclaimersText = scenes.map((sc) => sc.disclaimer).join(" ").toLowerCase();
   // Only the words to show are matched. An entry that is guidance about a disclaimer (a brief.json saved before the
   // Brief Spine kept these apart) is never matched word for word — it couldn't appear in any script: the words it
   // names are, and the guidance itself goes to the writer's self-check below.
   const { disclaimers: requiredDisclaimers, guidance: disclaimerGuidance } = contracts.splitDisclaimers((brief.mandatories && brief.mandatories.disclaimers) || []);
-  for (const d of requiredDisclaimers) if (!disclaimersText.includes(String(d).toLowerCase().slice(0, 24))) claimProblems.push(`Required disclaimer missing: "${d}".`);
+  for (const d of requiredDisclaimers) {
+    const key = String(d).toLowerCase().slice(0, 24);
+    // shown in the film's language: some scene has a disclaimer whose note names these words of the brief
+    const translated = !inEnglish && scenes.some((sc, i) => !isNone(sc.disclaimer) && plainText(noteOf(i, "disclaimer")).includes(plainText(d)));
+    if (!disclaimersText.includes(key) && !translated) claimProblems.push(`Required disclaimer missing: "${d}".${inEnglish ? "" : ` Show it in ${languageName} in one scene's Disclaimer, and copy the brief's words into that scene's "english" → "disclaimer".`}`);
+  }
+  if (!inEnglish) {
+    const disclaimerFigures = new Set(figuresIn(JSON.stringify(brief))); // a date, a licence number or a limit, from anywhere in it
+    scenes.forEach((sc, i) => {
+      const n = isNone(sc.disclaimer) ? "" : figuresIn(sc.disclaimer).find((x) => !disclaimerFigures.has(x));
+      if (n) claimProblems.push(`${S(sc, i)} disclaimer shows "${n}", which isn't in the brief (S-M10).`);
+    });
+  }
   check("claims", "Every claim and callout comes from brief.rtbs or the offer; all required disclaimers present", claimProblems);
   if (disclaimerGuidance.length) check("disclaimer_guidance", "Disclaimer guidance in the brief is followed (the writer's self-check: it is guidance, not words to show)", disclaimerGuidance, "self-check");
 
@@ -688,4 +811,4 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
   return { failures: [...new Set(fails)], checks, passed: !fails.length };
 }
 
-module.exports = { runGate, speakerMatches, formatMatches, runScriptGate, SCRIPT_BEATS, MAX_LINE_WORDS };
+module.exports = { runGate, speakerMatches, formatMatches, runScriptGate, SCRIPT_BEATS, MAX_LINE_WORDS, MAX_CTA_WORDS };

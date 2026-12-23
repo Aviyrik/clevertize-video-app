@@ -15,6 +15,8 @@ const { parseJSONBlock } = require('../parse');
 const { loadSpine } = require('./index');
 const contracts = require('./contracts');
 const briefInputsUtil = require('../briefInputs');
+const { scriptOf } = require('../../src/utils/languages.js');
+const { ensureEnglish } = require('../languageCheck');
 
 const clean = (v) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim());
 
@@ -27,21 +29,11 @@ function platformsOf(platform) {
   return [name || p];
 }
 
-// B-M5 + S-M2: Hindi/Marathi (and Hinglish, as the app writes it) in Devanagari, other Indian languages in their
-// own script, Roman only when the brand voice is Roman (the app's "roman" test mode) or the language is English.
+// B-M5 + S-M2: each of the ten languages in its own script (Devanagari for Hindi and Marathi, Gurmukhi for Punjabi);
+// Latin for English and for the app's "roman" test mode. The list and its scripts are src/utils/languages.js.
 function languageOf(language, scriptMode) {
   const name = clean(language) || 'English';
-  const l = name.toLowerCase();
-  let script = 'Latin';
-  if (/hindi|hinglish|marathi/.test(l)) script = scriptMode === 'roman' ? 'Latin' : 'Devanagari';
-  else if (/tamil/.test(l)) script = 'Tamil';
-  else if (/telugu/.test(l)) script = 'Telugu';
-  else if (/kannada/.test(l)) script = 'Kannada';
-  else if (/malayalam/.test(l)) script = 'Malayalam';
-  else if (/bengali|bangla/.test(l)) script = 'Bengali';
-  else if (/gujarati/.test(l)) script = 'Gujarati';
-  else if (/punjabi/.test(l)) script = 'Gurmukhi';
-  return { name, script };
+  return { name, script: scriptOf(name, scriptMode) };
 }
 
 function lengthOf(duration) {
@@ -188,6 +180,7 @@ You are running the Brief Spine above for one film inside the CleverCut app, at 
 - POLISHED_BRIEF_FROM_CHECKPOINT is the polished brief the user approves at Checkpoint 1 (Section 5b). Keep everything you write consistent with it; where it and the raw inputs disagree, it wins.
 - This run has no live web access, so Sections 2–3 (company and competitor scans) and the Section 5 benchmark lookup are not run here. Use only RESEARCH if it is given. Never invent statistics, ratings, ad counts or benchmarks.
 - Do not ask questions: infer what is unknown and list it in polished_brief.assumptions.
+- Language (B-M5): write everything here in English, whatever language the film is in or the user wrote in. Only consumer.own_words may quote people in their own language. disclaimers are the English words; the script translates them for the screen.
 - FESTIVAL_CALENDAR is the app's calendar for the next 45 days; score moments with Section 4.5. If EVENT_CONTEXT is set, the user chose that event: score it and give its do's and don'ts.
 - If the brief is off-limits under B-M12, return only {"off_limits": "<one polite sentence>"}.
 Write to Section 5b's lengths: one sentence where it says one sentence (20 words at most), at most 3 items in any list, each item 10 words at most. No explanations and no restating of the inputs.
@@ -359,6 +352,8 @@ async function runBriefSpine(inputs, { call = callClaude, today } = {}) {
   }
   if (!usable(parsed)) throw new Error('The Brief Spine did not return a complete brief.json (objective and SMP).');
   if (parsed && parsed.off_limits) throw offLimitsError(String(parsed.off_limits));
+  // B-M5: all internal working and summaries stay in English (the user's own words are added after this, as given)
+  await ensureEnglish(parsed, { what: 'The brief', skip: ['own_words'], names: [inputs.forced.company.brand, inputs.forced.company.product], call });
   const brief = assembleBrief(parsed, inputs, date);
   return { brief, spineVersion: spine.version };
 }

@@ -44,6 +44,19 @@ function dialogueOf(scene) {
   return { found: true, lines, stray };
 }
 
+// Speakers nobody sees: their line is narrated off-screen and never lip-synced
+const VO_SPEAKER = /^(?:text\s*[+&]\s*)?(?:vo|v\.o\.|v\/o|voice[\s-]?over|narrator|narration|off[\s-]screen|audio)\b/i;
+
+/**
+ * A scene's spoken part, 'Asha: "…" | VO: "…"' (or one line each), as what the characters say on camera and what an
+ * off-screen voice says: { onCamera, voiceover }, each in the same form, '' when there is none.
+ */
+function splitVoiceover(dialogue) {
+  const parts = String(dialogue || "").split(/\n+|\s+\|\s+(?=[^:"“”|]{1,60}:\s*["“])/).map((p) => p.trim()).filter(Boolean);
+  const pick = (vo) => parts.filter((p) => VO_SPEAKER.test(p) === vo).join(" | ");
+  return { onCamera: pick(false), voiceover: pick(true) };
+}
+
 function parseOutput(text) {
   const clean = String(text || "").replace(/```[a-z]*\n?/gi, "");
   const headerRaw = section(clean, "@@HEADER@@");
@@ -104,6 +117,11 @@ function sceneForGeneration(scene, ctx = {}) {
   }
   lock.push("PERFORMANCE: lively, natural, upbeat acting — real expressions and reactions (smiles, raised eyebrows, laughs, quick gestures), people move and behave like real neighbours, never stiff or posed. When the characters speak to each other they look at each other and keep natural eye contact; nobody stares into the distance or looks blankly past the other person" + (isStoryFmt ? "." : " (only a UGC owner speaking to the viewer looks into the lens)."));
   lock.push("CAMERA: follow this scene's camera direction exactly (shot size, angle, movement) — smooth, motivated movement only, no whip pans or fast cuts.");
+  // the last scene can hold both: a character's line and the off-screen CTA (S-M15)
+  const voices = splitVoiceover(dialogueOf(scene).lines.map((l) => `${l.speaker}: "${l.text}"`).join(" | "));
+  if (voices.voiceover) {
+    lock.push(`VOICEOVER: the VO line is an off-screen narrator${voices.onCamera ? ", heard after the characters have finished speaking" : ""}. Nobody in the scene says it, mouths it or lip-syncs to it.`);
+  }
   if (inSceneText) {
     lock.push(`SCREEN / UI ASSET — render exactly what this phone, app or website screen shows, these words and nothing added (no logo): ${inSceneText}`);
   }
@@ -187,4 +205,4 @@ function escapeStrayQuotes(json) {
   return out;
 }
 
-module.exports = { parseOutput, dialogueOf, sceneForGeneration, inSceneTextOf, parseJSONBlock };
+module.exports = { parseOutput, dialogueOf, splitVoiceover, sceneForGeneration, inSceneTextOf, parseJSONBlock };

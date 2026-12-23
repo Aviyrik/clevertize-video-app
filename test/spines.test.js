@@ -296,7 +296,7 @@ test("storyboard: one written frame description per scene (Section 4), no images
   assert.ok(sb.frames[0].frame.startsWith("9:16 · medium shot"));
   const ravi = scriptSpine.productionFields(out.script).character2;
   assert.ok(sb.frames[2].subject.includes(ravi), "a character in frame is described exactly as in the Context Block");
-  assert.match(sb.frames[0].placeholders, /Super "Oil ran out\?" — lower third/);
+  assert.match(sb.frames[0].placeholders, /Super "तेल खत्म\?" — lower third/);
   assert.equal(sb.frames[1].product, "Not in frame.");
   assert.equal(sb.locks.characters.length, 2);
   assert.ok(sb.locks.product.includes("golden"));
@@ -344,7 +344,7 @@ test("render prompts: every scene exactly 5s, the same static world in each, the
 test("Section 5: a repair pass rewrites only the failing scene and frame; the rest of the script is kept", async () => {
   const full = JSON.parse(answers.scriptFor({ format: "Storytelling", script: "Devanagari" }).replace(/^@@JSON@@\n|\n@@END@@$/g, ""));
   full.scenes[1].super = "one two three four five six seven eight"; // fails: super longer than 6 words
-  const fixed = { ...full.scenes[1], n: 2, super: "Oil on its way" };
+  const fixed = { ...full.scenes[1], n: 2, super: "तेल आ रहा है" };
   const seen = [];
   const call = async (req) => {
     seen.push(req);
@@ -358,7 +358,7 @@ test("Section 5: a repair pass rewrites only the failing scene and frame; the re
   assert.equal(seen.length, 2);
   assert.match(seen[1].system, /REPAIR \(Section 5: rewrite only the parts that fail/);
   assert.match(seen[1].system, /Rewrite only scene 2\b/);
-  assert.equal(out.script.scenes[1].super, "Oil on its way");
+  assert.equal(out.script.scenes[1].super, "तेल आ रहा है");
   assert.equal(out.script.scenes[0].visual, full.scenes[0].visual, "scenes that passed are kept as they were");
   assert.equal(out.storyboard.frames.length, 4);
 });
@@ -627,7 +627,7 @@ test("API: an edit to the polished brief at Checkpoint 1 makes the Brief Spine r
 test("S-M7: the gate and the writer's format rules allow what the spine says, up to about 12 words in a 5-second scene", () => {
   const { MAX_LINE_WORDS } = require("../engine/gate");
   const spine = fs.readFileSync(path.join(__dirname, "..", "engine", "spines", "script.md"), "utf8");
-  // the rule the gate follows is the one the spine writes (Annex B's "about 8 words" loses to S-M7, the lower-numbered rule)
+  // the rule the gate follows is the one the spine writes (S-M7; Annex B says the same since 3.1.0)
   assert.ok(/S-M7 – Dialogue\.[^\n]*up to about 12 words in a 5-second scene/.test(spine), "script.md S-M7 still says about 12 words");
   assert.equal(MAX_LINE_WORDS, 13, "about 12, with one word of slack");
   for (const f of ["UGC", "Storytelling"]) assert.ok(C.FORMAT_RULES[f].dialogue.includes("up to about 12 words in a 5-second scene (S-M7)"), f);

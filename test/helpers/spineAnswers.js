@@ -58,8 +58,29 @@ const concept = {
 };
 const char = (ref, name, role) => ({ ref, name, role, age: '34', gender: 'female', skin_tone: 'wheatish', hair: 'long braid', build: 'medium', wardrobe: 'cotton salwar kameez', accessories: 'glass bangles' });
 
-function scenesFor(format, n, script) {
-  const hi = script === 'Devanagari';
+// What the audience hears and reads, per script (S-M2). cta: the last scene's off-screen VO (S-M15); call: the same for a
+// brief whose own CTA is to call.
+const SPOKEN = {
+  Latin: {
+    lines: ['The oil just ran out!', 'Bhaiya, one bottle please.', 'Here you go, in thirty minutes.', 'Now the tadka is perfect.', 'Dinner is ready.', 'Food is served.'],
+    vo: ['The pan is hot, but the oil bottle is suddenly empty tonight.', 'One quick message, and the shop sends a fresh bottle on its way.', 'In thirty minutes the new bottle reaches the kitchen door, still sealed.', 'In the same pan the tadka sizzles again.'],
+    super: 'Oil ran out?', callout: '30-minute delivery', cta: 'Order on WhatsApp today.', call: 'Call us today.', chat: 'Bhaiya, one bottle of oil please',
+  },
+  Devanagari: {
+    lines: ['तेल खत्म हो गया!', 'भैया, एक बोतल भेजो।', 'लीजिए दीदी, तीस मिनट में।', 'अब तड़का पूरा होगा।', 'बस, डिनर तैयार।', 'खाना लग गया।'],
+    vo: ['तड़का गरम है, पर तेल की बोतल अचानक खाली हो गई।', 'एक छोटा सा मैसेज, और दुकान से तुरंत बोतल चल पड़ी।', 'तीस मिनट में ताज़ी बोतल सीधे रसोई के दरवाज़े तक।', 'उसी कढ़ाई में तड़का फिर से खुशबू के साथ चटकने लगा।'],
+    super: 'तेल खत्म?', callout: '30 मिनट में डिलीवरी', cta: 'आज ही व्हाट्सऐप पर ऑर्डर करें।', call: 'आज ही कॉल करें।', chat: 'भैया, एक बोतल तेल भेजो',
+  },
+  Gurmukhi: {
+    lines: ['ਤੇਲ ਮੁੱਕ ਗਿਆ!', 'ਭਾਜੀ, ਇੱਕ ਬੋਤਲ ਭੇਜ ਦਿਓ।', 'ਲਓ ਭੈਣ ਜੀ, ਤੀਹ ਮਿੰਟਾਂ ਵਿੱਚ।', 'ਹੁਣ ਤੜਕਾ ਪੂਰਾ ਹੋਵੇਗਾ।', 'ਬੱਸ, ਖਾਣਾ ਤਿਆਰ।', 'ਖਾਣਾ ਲੱਗ ਗਿਆ।'],
+    vo: ['ਤੜਕਾ ਗਰਮ ਹੈ, ਪਰ ਤੇਲ ਦੀ ਬੋਤਲ ਅਚਾਨਕ ਖਾਲੀ ਹੋ ਗਈ।', 'ਇੱਕ ਛੋਟਾ ਜਿਹਾ ਮੈਸੇਜ, ਤੇ ਦੁਕਾਨ ਤੋਂ ਬੋਤਲ ਤੁਰੰਤ ਤੁਰ ਪਈ।', 'ਤੀਹ ਮਿੰਟਾਂ ਵਿੱਚ ਤਾਜ਼ੀ ਬੋਤਲ ਸਿੱਧੀ ਰਸੋਈ ਦੇ ਦਰਵਾਜ਼ੇ ਤੱਕ।', 'ਉਸੇ ਕੜਾਹੀ ਵਿੱਚ ਤੜਕਾ ਫਿਰ ਖੁਸ਼ਬੂ ਨਾਲ ਚਟਕਣ ਲੱਗਾ।'],
+    super: 'ਤੇਲ ਮੁੱਕ ਗਿਆ?', callout: '30 ਮਿੰਟਾਂ ਵਿੱਚ ਡਿਲੀਵਰੀ', cta: 'ਅੱਜ ਹੀ ਵਟਸਐਪ ਤੇ ਆਰਡਰ ਕਰੋ।', call: 'ਅੱਜ ਹੀ ਕਾਲ ਕਰੋ।', chat: 'ਭਾਜੀ, ਇੱਕ ਬੋਤਲ ਤੇਲ ਭੇਜ ਦਿਓ',
+  },
+};
+
+function scenesFor(format, n, script, briefCta = '') {
+  const say = SPOKEN[script] || SPOKEN.Latin;
+  const cta = /\bcall\b/i.test(briefCta) ? 'call' : 'cta';
   const visuals = [
     'Asha stands at the stove and tilts an empty oil bottle over a hot pan in the small kitchen.',
     'Asha picks up her phone from the counter and types a quick message to the shop.',
@@ -68,21 +89,18 @@ function scenesFor(format, n, script) {
     'Asha smiles at the sizzling pan and stirs the tadka slowly with a steel ladle.',
     'Asha serves dal to her family at the small table near the kitchen window.',
   ];
-  const lines = hi ? ['तेल खत्म हो गया!', 'भैया, एक बोतल भेजो।', 'लीजिए दीदी, तीस मिनट में।', 'अब तड़का पूरा होगा।', 'बस, डिनर तैयार।', 'खाना लग गया।']
-    : ['The oil just ran out!', 'Bhaiya, one bottle please.', 'Here you go, in thirty minutes.', 'Now the tadka is perfect.', 'Dinner is ready.', 'Food is served.'];
   const speakers = ['Asha', 'Asha', 'Ravi', 'Asha', 'Ravi', 'Asha'];
-  const vo = hi
-    ? ['तड़का गरम है, पर तेल की बोतल अचानक खाली हो गई।', 'एक छोटा सा मैसेज, और दुकान से तुरंत बोतल चल पड़ी।', 'तीस मिनट में ताज़ी बोतल सीधे रसोई के दरवाज़े तक।', 'उसी कढ़ाई में तड़का फिर से खुशबू के साथ चटकने लगा।']
-    : ['The pan is hot, but the oil bottle is suddenly empty tonight.', 'One quick message, and the shop sends a fresh bottle on its way.', 'In thirty minutes the new bottle reaches the kitchen door, still sealed.', 'In the same pan the tadka sizzles again with the cumin smell.'];
   return Array.from({ length: n }, (_, i) => ({
     visual: visuals[i], shot: 'medium', camera: i === 0 ? 'slow push-in' : 'handheld drift',
-    dialogue: format === 'VO-led' ? [] : (format === 'UGC' && i === 2 ? [] : [{ speaker: format === 'UGC' ? 'Asha' : speakers[i], line: lines[i] }]),
-    vo: format === 'VO-led' ? (vo[i] || vo[3]) : '',
-    super: i === 0 ? 'Oil ran out?' : 'none',
-    callout: i === 2 ? '30-minute delivery' : 'none',
-    cta: i === n - 1 ? 'end card only' : 'none',
+    dialogue: format === 'VO-led' ? [] : (format === 'UGC' && i === 2 ? [] : [{ speaker: format === 'UGC' ? 'Asha' : speakers[i], line: say.lines[i] }]),
+    vo: [format === 'VO-led' ? (say.vo[i] || say.vo[3]) : '', i === n - 1 ? say[cta] : ''].filter(Boolean).join(' '),
+    super: i === 0 ? say.super : 'none',
+    callout: i === 2 ? say.callout : 'none',
+    cta: 'none',
     // S-M5: the message she types is on her phone screen (the Screen / UI asset), spelled out word for word
-    disclaimer: 'none', ui_mockup: i === 1 ? (hi ? 'Phone screen, WhatsApp chat: "भैया, एक बोतल तेल भेजो"' : 'Phone screen, WhatsApp chat: "Bhaiya, one bottle of oil please"') : 'none', logo: 'none',
+    disclaimer: 'none', ui_mockup: i === 1 ? `Phone screen, WhatsApp chat: "${say.chat}"` : 'none', logo: 'none',
+    // the note for the gate: which words of the brief a translated callout states, and what the spoken CTA says
+    ...(script === 'Latin' ? {} : { english: { callout: i === 2 ? SPOKEN.Latin.callout : '', disclaimer: '', cta: i === n - 1 ? SPOKEN.Latin[cta] : '' } }),
     ambience: 'kitchen hum', sfx: 'pan sizzle', music_mood: 'Playful, plucky',
     transition_out: i === n - 1 ? 'soft dissolve – to the end card' : 'match cut – the bottle',
     edit_notes: i === 2 ? 'Must include: show the offer. Hold on the bottle.' : 'Hold 1s.',
@@ -109,7 +127,7 @@ const frameNote = (i) => ({
 function scriptAnswer(system) {
   const format = (system.match(/FILM FORMAT: (UGC|VO-led|Storytelling)/) || [])[1] || 'UGC';
   const count = Number((system.match(/exactly (\d+) scenes/) || [])[1] || 4);
-  const script = (system.match(/script (Devanagari|Latin)/) || [])[1] || 'Latin';
+  const script = (system.match(/script (Devanagari|Gurmukhi|Latin)/) || [])[1] || 'Latin';
   // every film has exactly two characters (UGC: the creator is char_1)
   const chars = [char('char_1', 'Asha', format === 'UGC' ? 'creator, disclosed' : 'home cook'), { ...char('char_2', 'Ravi', 'shop delivery boy'), gender: 'male', age: '22' }];
   return J({
@@ -117,9 +135,9 @@ function scriptAnswer(system) {
       characters: chars,
       product: { ref: 'none', sku: 'Groundnut oil 1L', colour: 'golden', packaging: 'plain bottle', size_in_hand: 'one hand', label_side: 'away from camera', how_used: 'poured into pan' },
       setting: { location: 'small home kitchen', time_of_day: 'evening', light_source: 'tube light', surfaces: 'steel counter', background_activity: 'pressure cooker hiss', brand_colour_cues: 'yellow' },
-      brand_elements: { logo_placement: 'end card', supers: 'Scene 1', callouts: 'Scene 3', cta: 'end card', disclaimers: 'none', captions: 'on' },
+      brand_elements: { logo_placement: 'end card', supers: 'on', callouts: 'on', disclaimers: 'off', captions: 'on' },
     },
-    scenes: scenesFor(format, count, script),
+    scenes: scenesFor(format, count, script, (system.match(/The brief's CTA is "([^"]*)"/) || [])[1]),
     frames: Array.from({ length: count }, (_, i) => frameNote(i)),
     header_hints: { hook_pattern: 'Everyday crisis', ending: 'The tadka sizzles', mood: 'Light humour' },
   });
@@ -145,4 +163,4 @@ function answer({ system = '' }) {
 }
 // A script.json answer for a format / scene count / script, as the Script & Storyboard Spine would return it
 const scriptFor = ({ format = 'Storytelling', count = 4, script = 'Devanagari' } = {}) => scriptAnswer(`FILM FORMAT: ${format} exactly ${count} scenes script ${script}`);
-module.exports = { answer, J, brief, insight, angles, expansion, concept, scriptFor };
+module.exports = { answer, J, brief, insight, angles, expansion, concept, SPOKEN, scriptFor };

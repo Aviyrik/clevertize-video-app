@@ -3,6 +3,7 @@ import WorkflowLoadingScreen, {
   BrandResearchLoader,
   SceneRewriteLoader,
 } from './v2/WorkflowLoadingScreen.jsx';
+import { languageOptions } from '../utils/languages.js';
 import {
   Sparkles,
   Check,
@@ -1470,7 +1471,7 @@ export function CreativePanelsWorkspace({
                     Spoken Dialogue Language
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {['English', 'Hindi', 'Hinglish', 'Marathi', 'Tamil', 'Telugu', 'Gujarati', 'Bengali'].map((lang) => (
+                    {languageOptions(userContext.language).map((lang) => (
                       <button
                         key={lang}
                         type="button"
@@ -1636,7 +1637,6 @@ export function SceneAIRewriteModal({
   const PRESETS = [
     { label: 'Make this funnier', prompt: 'Make the dialogue witty and situational, with playful comedic timing.' },
     { label: 'Shorter dialogue', prompt: 'Cut the dialogue down to punchy one-liners. Let physical action drive the moment.' },
-    { label: 'Use Hinglish', prompt: 'Adapt spoken lines into natural conversational urban Hinglish.' },
     { label: 'Feature product earlier', prompt: 'Introduce the product interaction right away in the first action beat.' },
     { label: 'More tension', prompt: 'Raise the stakes and urgency of the customer problem.' },
   ];

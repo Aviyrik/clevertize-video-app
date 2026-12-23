@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ScriptVerificationLoader } from './WorkflowLoadingScreen.jsx';
 import { summarizeScriptImportInput } from '../../utils/scriptSummary.js';
 import { userFacingMessage } from '../../utils/brandSafeText.js';
+import { detectFilmLanguage, languageOptions } from '../../utils/languages.js';
 import {
   X,
   FileCode2,
@@ -244,29 +245,6 @@ function parseSceneParts(rawText, idx) {
 const VO_TERM_REGEX = /(?:^|\n)\s*(?:(?:TEXT\s*[\+&]\s*)?(?:VO|V\.O\.|V\/O|Voiceover|Voice[\s-]over|Narrator|Narration|Off[\s-]screen|Audio))\s*:\s*["']?/gi;
 const DIALOGUE_SPEAKER_REGEX = /(?:^|\n)\s*(?!VO\b|Voiceover\b|Voice[\s-]over\b|Narrator\b|Visual\b|Camera\b|Action\b|Audio\b|Sound\b|Editing\b)[A-Z][A-Za-z0-9\s]{1,18}\s*:\s*["']/g;
 
-const DEVANAGARI_REGEX = /[\u0900-\u097F]/;
-const TAMIL_REGEX = /[\u0B80-\u0BFF]/;
-const TELUGU_REGEX = /[\u0C00-\u0C7F]/;
-const KANNADA_REGEX = /[\u0C80-\u0CFF]/;
-const MALAYALAM_REGEX = /[\u0D00-\u0D7F]/;
-
-function detectScriptLanguage(scriptText, fallback = 'English') {
-  if (!scriptText || typeof scriptText !== 'string') return fallback;
-  if (TAMIL_REGEX.test(scriptText)) return 'Tamil';
-  if (TELUGU_REGEX.test(scriptText)) return 'Telugu';
-  if (KANNADA_REGEX.test(scriptText)) return 'Kannada';
-  if (MALAYALAM_REGEX.test(scriptText)) return 'Malayalam';
-  if (DEVANAGARI_REGEX.test(scriptText)) {
-    if (/(?:आहे|नाही|कसा|बघा|कशी|झाला|झाली|खूप|नक्की)/.test(scriptText)) return "Marathi";
-    if (/[a-zA-Z]{3,}/.test(scriptText)) return "Hinglish";
-    return "Hindi";
-  }
-  if (/\b(?:kya|hai|nahi|karo|dekho|apna|bhaiya|bhai|yaar|acha|theek|chahiye|pe|wala|wali|dost)\b/i.test(scriptText)) {
-    return 'Hinglish';
-  }
-  return fallback || 'English';
-}
-
 function detectScriptFormat(scriptText, fallback = 'Conversational / Dialogue') {
   if (!scriptText || typeof scriptText !== 'string') return fallback;
   const lower = scriptText.toLowerCase();
@@ -387,7 +365,7 @@ export default function ExistingScriptModal({
   const handleLoadSample = (sample) => {
     setScriptText(sample.text);
     setLoadedSampleName(sample.name);
-    const sLang = sample.lang || detectScriptLanguage(sample.text);
+    const sLang = sample.lang || detectFilmLanguage(sample.text);
     const sStyle = sample.style || detectScriptFormat(sample.text);
     setSelectedLang(sLang);
     setSelectedStyle(sStyle);
@@ -428,7 +406,7 @@ export default function ExistingScriptModal({
     setErrorMsg('');
 
     try {
-      const detectedL = detectScriptLanguage(scriptText, language || 'English');
+      const detectedL = detectFilmLanguage(scriptText, language || 'English');
       const detectedF = detectScriptFormat(scriptText, creativeStyle || 'Conversational / Dialogue');
 
       const token = localStorage.getItem('clevertize_token');
@@ -1301,13 +1279,9 @@ export default function ExistingScriptModal({
                         cursor: 'pointer',
                       }}
                     >
-                      <option value="English">English</option>
-                      <option value="Hindi">Hindi (Devanagari)</option>
-                      <option value="Hinglish">Hinglish</option>
-                      <option value="Tamil">Tamil</option>
-                      <option value="Telugu">Telugu</option>
-                      <option value="Kannada">Kannada</option>
-                      <option value="Marathi">Marathi</option>
+                      {languageOptions(selectedLang).map((lang) => (
+                        <option key={lang} value={lang}>{lang}</option>
+                      ))}
                     </select>
                   </div>
 

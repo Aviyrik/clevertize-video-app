@@ -49,11 +49,11 @@ function settingLine(s) {
 }
 
 // Section 3 on-screen elements Production renders → where each placeholder sits, inside the platform safe zones.
+// (The CTA isn't one: it is spoken in the last scene's VO and never shown, S-M15.)
 // ("Screen / UI asset" isn't one: a phone, app or website screen is drawn inside the scene (S-M5) — see buildFrame.)
 const PLACEHOLDERS = [
   ['super', 'Super', 'lower third, above the caption safe zone'],
   ['callout', 'Callout', 'upper third, right side'],
-  ['cta', 'CTA', 'lower third, centred'],
   ['disclaimer', 'Disclaimer', 'small, bottom band above the platform UI'],
   ['logo', 'Logo', 'top-right corner bug'],
 ];

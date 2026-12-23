@@ -16,6 +16,7 @@ import ContextualTipBanner from './ContextualTipBanner.jsx';
 import { HELP_TOOLTIPS, CONTEXTUAL_TIPS } from '../../data/tourSteps.js';
 import { shouldShowContextualTip } from '../../utils/onboarding.js';
 import { userFacingMessage } from '../../utils/brandSafeText.js';
+import { languageOptions } from '../../utils/languages.js';
 import {
   Sparkles,
   Zap,
@@ -46,19 +47,6 @@ import {
   Clapperboard,
   MessageCircle,
 } from 'lucide-react';
-
-const POPULAR_LANGUAGES = [
-  'English',
-  'Hindi',
-  'Hinglish',
-  'Marathi',
-  'Kannada',
-  'Tamil',
-  'Telugu',
-  'Gujarati',
-  'Bengali',
-  'Punjabi',
-];
 
 // The three Creative Style options (shared with Director Mode)
 const AD_STYLES = CREATIVE_STYLE_OPTIONS;
@@ -800,10 +788,7 @@ export default function SimpleBusinessStudio({
                             outline: 'none',
                           }}
                         >
-                          {(POPULAR_LANGUAGES.includes(language)
-                            ? POPULAR_LANGUAGES
-                            : [language, ...POPULAR_LANGUAGES]
-                          ).map((lang) => (
+                          {languageOptions(language).map((lang) => (
                             <option key={lang} value={lang}>
                               {lang}
                             </option>

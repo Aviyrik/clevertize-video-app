@@ -10,6 +10,8 @@ const { runGate } = require("./gate");
 const { compileShotSpecification } = require("./compiler");
 const { getFestivals, todayIST } = require("./festivals");
 const HOOKS = require("./hooks.json");
+const languageCheck = require("./languageCheck");
+const { scriptOf, detectFilmLanguage } = require("../src/utils/languages.js");
 const {
   normalizeCreativeGuardrails,
   mergeGuardrailsWithLegacy,
@@ -1415,7 +1417,7 @@ async function rewriteScene({ sceneText, sceneIndex, totalScenes, instruction, f
   const eventBlock = formattedEvent ? `\n\n${formattedEvent}` : "";
 
   const system = `You are a precision scene script editor for a 4-scene commercial ad film.
-Your task is to rewrite ONLY this specific scene based on the user's creative note (e.g. "make it funnier", "make dialogue shorter", "use Hinglish", "feature product earlier").
+Your task is to rewrite ONLY this specific scene based on the user's creative note (e.g. "make it funnier", "make dialogue shorter", "feature product earlier").
 
 Rules:
 - Keep the scene template structure (Visual:, Animation Elements:, Audio / Dialogue / Voiceover:, Sound Design:, Editing Notes:).
@@ -1423,7 +1425,7 @@ Rules:
 - Visual MUST start with "Same setting:" preserving the approved room: ${setting || "Same room"}.
 - Keep characters consistent: ${characters || "Same characters"}.
 - Maximum 2 spoken lines per character.
-- Dialogue in ${form?.language || "English"} (${isEng ? "natural conversational English" : /hindi|hinglish|marathi/i.test(form?.language) ? "Devanagari script if Hindi/Hinglish/Marathi" : `authentic ${form?.language} script`}).
+- Dialogue in ${form?.language || "English"} (${isEng ? "natural conversational English" : `written in ${scriptOf(form?.language)} script`}). Everything else — Visual, Animation Elements, Sound Design and Editing Notes — is in English.
 - Output ONLY the revised scene starting with SCENE ${sceneIndex + 1} and ending with Editing Notes.${eventBlock}${guardrailBlock}`;
 
   const content = `ORIGINAL SCENE:
@@ -1744,7 +1746,7 @@ function normalizeSimpleAdPackage(pkg, brand, bType, options = {}) {
 /**
  * Curated fallback ad packages for instant recovery when offline or LLM limit reached.
  */
-function getFallbackAdPackages({ businessName, businessType = "Local Business", town = "", brief = "", language = "English", duration = "20s", aspectRatio = "9:16", hasLogo = false }) {
+function curatedFallbackPackages({ businessName, businessType = "Local Business", town = "", brief = "", language = "English", duration = "20s", aspectRatio = "9:16", hasLogo = false }) {
   const isEng = !language || /eng/i.test(language);
   const isHin = language && /hin/i.test(language);
   const isMar = language && /mar/i.test(language);
@@ -2356,6 +2358,56 @@ function getFallbackAdPackages({ businessName, businessType = "Local Business", 
   ].map((pkg) => normalizeSimpleAdPackage(pkg, businessName, businessType, { duration, aspectRatio, hasLogo }));
 }
 
+/** The languages the curated packages have spoken lines in. */
+const fallbackSpeaks = (language) => !language || /eng|hindi|hinglish|marathi/i.test(language);
+
+/** The curated packages. Their hook headline is a label the app shows, so it is in English whatever the film's language is. */
+function getFallbackAdPackages(args = {}) {
+  const pkgs = curatedFallbackPackages(args);
+  if (!args.language || /eng/i.test(args.language)) return pkgs;
+  const english = curatedFallbackPackages({ ...args, language: "English" });
+  return pkgs.map((p, i) => ({ ...p, hook: (english[i] || {}).hook || p.hook, hookHeadline: (english[i] || {}).hookHeadline || p.hookHeadline }));
+}
+
+// ---------- Simple Studio: which words are in the film's language (S-M2) ----------
+// The spoken words (every scene's dialogue or VO, and the closing callToAction) are in the film's language and script.
+// The title, hook headline, summary, setting, characters and visuals are English: the app shows them, and the video
+// model reads them. A line quoted inside them may be in the language.
+const spokenPart = (text) => String(text || "").split(/\n+/).map((l) => l.replace(/^\s*[^:"“”]{1,40}:\s*/, "")).join(" ");
+/** The spoken lines of raw or finished packages: [{ holder, key, text, path }]. */
+function simpleSpokenLines(pkgs) {
+  const out = [];
+  (pkgs || []).forEach((p, i) => {
+    if (!p || typeof p !== "object") return;
+    (Array.isArray(p.scenes) ? p.scenes : []).forEach((sc, j) => {
+      if (sc && sc.dialogue && !sc.isLogoOutro) out.push({ holder: sc, key: "dialogue", text: String(sc.dialogue), path: `package ${i + 1} scene ${j + 1} dialogue` });
+    });
+    if (p.callToAction) out.push({ holder: p, key: "callToAction", text: String(p.callToAction), path: `package ${i + 1} callToAction` });
+  });
+  return out;
+}
+const SIMPLE_SPOKEN_FIELDS = ["dialogue", "callToAction", "fullScriptText", "guardrailReport", "brief"];
+/** What breaks the language rule in Simple Studio packages, one entry per field ([] when nothing does). */
+function simplePackagesLanguageProblems(pkgs, { script = "Latin", brand = "" } = {}) {
+  return [
+    ...languageCheck.wrongFields(pkgs, { skip: SIMPLE_SPOKEN_FIELDS, names: [brand] }).map((w) => `${w.path} is not in English`),
+    ...simpleSpokenLines(pkgs).map((l) => [l.path, languageCheck.lineProblem(spokenPart(l.text), script, { names: [brand] })]).filter(([, why]) => why).map(([where, why]) => `${where} ${why}`),
+  ];
+}
+/** Put right, in place, the fields of a packages answer that are in the wrong language: one small request, or none. */
+async function fixSimpleLanguage(pkgs, { language, script, brand }) {
+  const wrong = [
+    ...languageCheck.wrongFields(pkgs, { skip: SIMPLE_SPOKEN_FIELDS, names: [brand] }).map((w) => ({ ...w, want: "English" })),
+    ...simpleSpokenLines(pkgs).filter((l) => languageCheck.lineProblem(spokenPart(l.text), script, { names: [brand] })).map((l) => ({ ...l, want: `${language}, in ${script} script` })),
+  ];
+  for (const w of wrong) { const gloss = w.title && languageCheck.englishGloss(w.text); if (gloss) { w.holder[w.key] = gloss; w.done = true; } }
+  const left = wrong.filter((w) => !w.done);
+  if (!left.length) return;
+  console.log(`[simple packages] ${left.length} field(s) in the wrong language, corrected: ${left.slice(0, 6).map((w) => w.path).join(", ")}`);
+  const fixed = await languageCheck.fixFields(left.map((w) => ({ text: w.text, want: w.want })), { call: callClaude });
+  left.forEach((w, i) => { if (fixed[i]) w.holder[w.key] = fixed[i]; });
+}
+
 async function generateSimpleAdPackages({
   businessName,
   businessType = "Local Business",
@@ -2443,27 +2495,11 @@ CATEGORY-SPECIFIC MANDATES FOR FASHION & APPAREL:
   const simpleFormatRules = `- FILM FORMAT: ${filmFormat}. ${fr.looks_like} ${fr.generation}
 - DIALOGUE: ${fr.dialogue}${fr.hasVo ? " Write each scene's \"dialogue\" as \"VO: <line>\"; on-screen people act but do not speak." : ""}
 - CHARACTERS: ${spineContracts.TWO_CHARACTERS_RULE} character1 and character2 are those two.`;
-  const langLower = String(language || "English").toLowerCase().trim();
-  const isHinglish = langLower.includes("hinglish");
-  const isHin = langLower === "hindi";
-  const isMar = langLower === "marathi";
-  const isKan = langLower === "kannada";
-  const isTam = langLower === "tamil";
-  const isTel = langLower === "telugu";
-
+  // Script Spine S-M2, the rule Director Mode follows too: only the spoken words are in the film's language and script
+  const filmScript = scriptOf(language);
   const simpleLangInstruction = isEng
-    ? "Natural conversational English. Absolutely NO Hindi, Devanagari, or Indic scripts."
-    : isHinglish
-    ? "Conversational Hinglish (Hindi with everyday English words) written strictly in Devanagari script (Rule M4). Under NO circumstances output in Kannada, Tamil, Telugu, or other South Indian languages based on brand headquarters."
-    : isHin || isMar
-    ? `Conversational ${language} written in Devanagari script.`
-    : isKan
-    ? "Conversational Kannada written in Kannada script (ಕನ್ನಡ ಲಿಪಿ)."
-    : isTam
-    ? "Conversational Tamil written in Tamil script (தமிழ்)."
-    : isTel
-    ? "Conversational Telugu written in Telugu script (తెలుగు)."
-    : `Conversational dialogue written in authentic ${language} script.`;
+    ? "Everything is in natural conversational English. Absolutely NO Hindi, Devanagari, or Indic scripts."
+    : `Only the spoken words are in ${language}: every scene's "dialogue" (and any VO) and "callToAction" (the closing spoken line). Write them the way people there really talk, in ${filmScript} script, with everyday English words spelled as they are spoken in that script. ALWAYS IN ENGLISH, with no ${language} beside it: "title", "hookHeadline", "narrativeSummary", "setting", "characters", speaker names and every scene's "visual". The hook is spoken in scene 1's dialogue; "hookHeadline" says it in English.`;
 
   const system = `You are an elite short-form commercial video director creating high-converting ads for Indian local businesses and brands.
 Generate exactly 3 complete, distinct, and realistic Ad Packages for this business.
@@ -2478,7 +2514,7 @@ Ensure all 3 packages reflect this tone in actor performance, spoken dialogue ca
 
 CRITICAL SCRIPT CONSTRAINTS:
 - Language: ${language}. ${simpleLangInstruction}
-- CRITICAL: Never infer or substitute a regional language based on brand headquarters city or location. The explicit language setting (${language}) is the sole authority.
+- CRITICAL: Never infer or substitute a regional language based on brand headquarters city or location. The explicit language setting (${language}) is the sole authority for the spoken words.
 - Total Target Duration: ${plan.durationLabel} (${plan.totalSeconds}s total runtime, calibrated to ~5s per scene).
 - Video Aspect Ratio / Composition: ${arStr} (${arDesc}). Optimize all visual staging for this orientation.
 - Exactly ${plan.totalScenes} scenes per package, each exactly 5 seconds${plan.endFrame ? " (the logo end frame is added by production after the scenes — never write it as a scene, never put the logo in a scene)" : ""}:
@@ -2495,19 +2531,19 @@ Output strictly valid JSON between @@JSON@@ and @@END@@ markers:
       "id": "pkg_problem_relief",
       "badge": "Highest Converting",
       "angle": "Problem & Relief",
-      "title": "Short Punchy Title",
-      "hookHeadline": "Opening 5-second hook spoken line",
-      "narrativeSummary": "1-sentence description of the ad story",
-      "callToAction": "Clear final CTA line",
-      "setting": "Setting description",
+      "title": "Short punchy title${isEng ? "" : ", in English"}",
+      "hookHeadline": "Opening 5-second hook${isEng ? " spoken line" : ", in English"}",
+      "narrativeSummary": "1-sentence description of the ad story${isEng ? "" : ", in English"}",
+      "callToAction": "Clear final CTA line${isEng ? "" : `, spoken, in ${language}`}",
+      "setting": "Setting description${isEng ? "" : ", in English"}",
       "characters": { "lead": "Character 1", "customer": "Character 2" },
       "scenes": [
 ${plan.beats.map((b, i) => `        {
           "sceneNumber": ${i + 1},
           "beat": "${b.name}",
           "timing": "${b.timing}",
-          "visual": "Action description",
-          "dialogue": "Lead: Spoken words"
+          "visual": "Action description${isEng ? "" : ", in English"}",
+          "dialogue": "Lead: Spoken words${isEng ? "" : ` in ${language} (${filmScript} script)`}"
         }`).join(",\n")}
       ]
     }
@@ -2520,7 +2556,7 @@ CATEGORY: ${bType}
 LOCATION: ${city || "City"}
 OFFER / PROMOTION: ${offer}
 TARGET AUDIENCE: ${audience}
-LANGUAGE: ${language}
+LANGUAGE: ${language}${isEng ? "" : ` (${filmScript} script), for the spoken words only`}
 STYLE: ${creativeStyle}
 DURATION: ${durStr}
 SCENES: ${plan.totalScenes} scenes (~5s each)
@@ -2529,23 +2565,29 @@ BRAND TONE: ${brandTone || "Warm & Authentic"}${eventBlock}${aiUnderstanding ? `
 
 Create 3 distinct Ad Packages now:`;
 
+  // the three packages from an answer: each field put into its language first, then shaped for the studio
+  const finishPackages = async (list) => {
+    await fixSimpleLanguage(list, { language, script: filmScript, brand });
+    return attachSimpleGuardrailReport(list.map((pkg, idx) =>
+      normalizeSimpleAdPackage(
+        {
+          ...pkg,
+          id: pkg.id || `pkg_${idx + 1}`,
+          duration: pkg.duration || durStr,
+          aspectRatio: pkg.aspectRatio || arStr,
+        },
+        brand,
+        bType,
+        { duration: durStr, aspectRatio: arStr, hasLogo: Boolean(hasLogo) }
+      )
+    ));
+  };
+
   try {
     let raw = await callClaude({ stage: "simple.packages", system, content, maxTokens: 4000, thinking: false });
     let parsed = parseJSONBlock(raw);
     if (parsed && Array.isArray(parsed.packages) && parsed.packages.length === 3) {
-      let normalized = attachSimpleGuardrailReport(parsed.packages.map((pkg, idx) =>
-        normalizeSimpleAdPackage(
-          {
-            ...pkg,
-            id: pkg.id || `pkg_${idx + 1}`,
-            duration: pkg.duration || durStr,
-            aspectRatio: pkg.aspectRatio || arStr,
-          },
-          brand,
-          bType,
-          { duration: durStr, aspectRatio: arStr, hasLogo: Boolean(hasLogo) }
-        )
-      ));
+      let normalized = await finishPackages(parsed.packages);
       const anyCritical = normalized.some((p) => p.guardrailReport?.hasCriticalViolation);
       if (anyCritical && hasActiveGuardrails(normGuardrails)) {
         const issueSummary = normalized
@@ -2557,24 +2599,20 @@ Create 3 distinct Ad Packages now:`;
         raw = await callClaude({ stage: "simple.packages", system, content: retryContent, maxTokens: 4000, thinking: false });
         const retryParsed = parseJSONBlock(raw);
         if (retryParsed && Array.isArray(retryParsed.packages) && retryParsed.packages.length === 3) {
-          normalized = attachSimpleGuardrailReport(retryParsed.packages.map((pkg, idx) =>
-            normalizeSimpleAdPackage(
-              {
-                ...pkg,
-                id: pkg.id || `pkg_${idx + 1}`,
-                duration: pkg.duration || durStr,
-                aspectRatio: pkg.aspectRatio || arStr,
-              },
-              brand,
-              bType,
-              { duration: durStr, aspectRatio: arStr, hasLogo: Boolean(hasLogo) }
-            )
-          ));
+          normalized = await finishPackages(retryParsed.packages);
         }
+      }
+      const languageProblems = simplePackagesLanguageProblems(normalized, { script: filmScript, brand });
+      if (languageProblems.length) {
+        console.warn("[simple packages] still in the wrong language after the correction:", languageProblems.slice(0, 8).join(" | "));
+        throw languageCheck.languageError("The scripts");
       }
       return normalized;
     }
+    // the curated packages have no lines in this language: say it failed rather than show another language's lines
+    if (!fallbackSpeaks(language)) throw new Error("The packages answer could not be read.");
   } catch (e) {
+    if (e.code === "LANGUAGE_CHECK_FAILED" || !fallbackSpeaks(language)) throw e;
     console.warn("[generateSimpleAdPackages] fallback to curated packages:", e.message);
   }
 
@@ -2593,28 +2631,8 @@ Create 3 distinct Ad Packages now:`;
 const VO_TERM_REGEX = /(?:^|\n)\s*(?:(?:TEXT\s*[\+&]\s*)?(?:VO|V\.O\.|V\/O|Voiceover|Voice[\s-]over|Narrator|Narration|Off[\s-]screen|Audio))\s*:\s*["']?/gi;
 const DIALOGUE_SPEAKER_REGEX = /(?:^|\n)\s*(?!VO\b|Voiceover\b|Voice[\s-]over\b|Narrator\b|Visual\b|Camera\b|Action\b|Audio\b|Sound\b|Editing\b)[A-Z][A-Za-z0-9\s]{1,18}\s*:\s*["']/g;
 
-const DEVANAGARI_REGEX = /[\u0900-\u097F]/;
-const TAMIL_REGEX = /[\u0B80-\u0BFF]/;
-const TELUGU_REGEX = /[\u0C00-\u0C7F]/;
-const KANNADA_REGEX = /[\u0C80-\u0CFF]/;
-const MALAYALAM_REGEX = /[\u0D00-\u0D7F]/;
-
-function detectScriptLanguage(scriptText, fallbackLanguage = "English") {
-  if (!scriptText || typeof scriptText !== "string") return fallbackLanguage;
-  if (TAMIL_REGEX.test(scriptText)) return "Tamil";
-  if (TELUGU_REGEX.test(scriptText)) return "Telugu";
-  if (KANNADA_REGEX.test(scriptText)) return "Kannada";
-  if (MALAYALAM_REGEX.test(scriptText)) return "Malayalam";
-  if (DEVANAGARI_REGEX.test(scriptText)) {
-    if (/(?:आहे|नाही|कसा|बघा|कशी|झाला|झाली|खूप|नक्की)/.test(scriptText)) return "Marathi";
-    if (/[a-zA-Z]{3,}/.test(scriptText)) return "Hinglish";
-    return "Hindi";
-  }
-  if (/\b(?:kya|hai|nahi|karo|dekho|apna|bhaiya|bhai|yaar|acha|theek|chahiye|pe|wala|wali|dost)\b/i.test(scriptText)) {
-    return "Hinglish";
-  }
-  return fallbackLanguage || "English";
-}
+/** The film language of a pasted script: one of the ten the app offers (shared with the browser's importer). */
+const detectScriptLanguage = detectFilmLanguage;
 
 function detectScriptFormat(scriptText, fallbackFormat = "Conversational / Dialogue") {
   if (!scriptText || typeof scriptText !== "string") return fallbackFormat;
@@ -3120,6 +3138,7 @@ module.exports = {
   adaptPackageScenes,
   compileSimpleScriptText,
   normalizeSimpleAdPackage,
+  simplePackagesLanguageProblems,
   getFallbackAdPackages,
   BRAND_TONE_GUIDANCE,
   getBrandToneGuidance,

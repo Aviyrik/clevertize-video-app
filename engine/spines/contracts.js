@@ -323,7 +323,7 @@ function filmFormatFromBrief(brief) {
 }
 
 // S-M3: every scene is exactly 5 seconds, so the length sets the scene count and nothing else (15s → 3, 20s → 4,
-// 30s → 6). The CTA/logo end frame is added on top by Production after generation and isn't counted.
+// 30s → 6). The logo end frame is added on top by Production after generation and isn't counted.
 const SCENE_SECONDS = 5;
 function scenePlan(lengthS) {
   const len = [15, 20, 30].includes(Number(lengthS)) ? Number(lengthS) : 20;
@@ -393,6 +393,15 @@ function extraPeople(text, characters, { individualsOnly = false } = {}) {
   return [...found];
 }
 
+// ---------- which words are in the film's language (S-M2, C-M25, B-M5) ----------
+/** The language rule the Creative Spine's stages run with: only what the audience hears or reads is in the language. */
+function languageRule(brief) {
+  const l = (brief && brief.language) || {};
+  const name = String(l.name || 'English');
+  if (/^english$/i.test(name)) return 'LANGUAGE: the film is in English, and so is everything you write.';
+  return `LANGUAGE (C-M25, S-M2): the film is in ${name}, written in ${l.script} script. Only the words the audience hears or reads in the film are in ${name}: each hook's "line" and "super". EVERYTHING ELSE you write is in English, with no ${name} beside or before it: names and titles ("name" is a short English title, never "<${name}> (English)"), tensions, plots, "visual", "payoff", rationale, core idea, beats, ending, mood, cast and setting. When an English field has to mention a spoken line or a super, quote it.`;
+}
+
 // VO word range: about 40–50 words for 20s, scaled to the film length
 function voWordRange(lengthS) {
   const len = Number(lengthS) || 20;
@@ -407,5 +416,5 @@ module.exports = {
   briefForCreative, briefForScript, assertHandoff, SCRIPT_BRIEF_FIELDS,
   CREATIVE_STYLES, FILM_FORMATS, normalizeCreativeStyle, filmFormatOf, FORMAT_RULES, filmFormatRule, filmFormatFromBrief, FILM_FORMAT_RULE_RE,
   scenePlan, voWordRange, SCENE_SECONDS,
-  TWO_CHARACTERS_RULE, extraPeople, castTerms,
+  TWO_CHARACTERS_RULE, extraPeople, castTerms, languageRule,
 };

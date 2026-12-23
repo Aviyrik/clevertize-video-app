@@ -29,6 +29,7 @@ const {
   formatEventPromptBlock,
 } = require('./eventContext');
 const guardrailsSpine = require('./guardrailsSpine');
+const { ensureEnglish } = require('./languageCheck');
 
 /**
  * Valid approval statuses distinguishing user approval vs system/auto approval.
@@ -570,6 +571,7 @@ Strict Guidelines:
 7. Return ONLY a valid JSON object matching the required schema below. No markdown fences, no conversational preambles.
 8. Objective (Brief Spine Section 5): map the user's answer to "What should this video do for you?" (when it is missing, the brief) to exactly one funnel stage — Awareness, Consideration, Conversion, Retention or Launch — and pick the primary KPI from that stage's options only: Awareness: Reach, 3s hold rate, ThruPlay / VTR. Consideration: CTR, Landing page views. Conversion: CPA, ROAS, CVR. Retention: Repeat purchase rate, CRM CTR. Launch: Reach + CTR.
 9. Live research is off. Never fill in the customers' country or region, the competitors or what makes the brand different when the user didn't give them, and never invent them in any field.
+10. Write every field in plain English, whatever the selected language is and whatever language the user wrote in (the selected language is only for the words spoken and shown in the film). creative_guardrails entries the user wrote stay in the user's own words.
 
 Required JSON Structure:
 {
@@ -823,6 +825,8 @@ async function generateAiUnderstanding({
     if (!validateUnderstandingSchema(parsed)) {
       throw new Error('AI Understanding Spine output failed schema validation.');
     }
+    // B-M5: summaries are in English; Do's and Don'ts keep the user's words
+    await ensureEnglish(parsed, { what: 'The summary of your brief', skip: ['creative_guardrails'], names: [businessName] });
 
     const version = previousUnderstanding ? (previousUnderstanding.version || 1) + 1 : 1;
     // one of the five stages, and a KPI from that stage's row; a stage the model didn't give is taken from the words
@@ -890,6 +894,7 @@ async function generateAiUnderstanding({
   } catch (err) {
     // Point 2: If the actual AI service fails in production, do NOT mask it with mock data
     if (isProduction) {
+      if (err.code === 'LANGUAGE_CHECK_FAILED') throw err; // already says plainly what happened
       // The full cause is logged here and by the route; the browser gets plain language (engine/publicErrors.js)
       console.error('[understandingSpine] Spine generation failed in production:', err.message);
       throw new Error(`AI Understanding Spine failed in production: ${err.message}. Downstream generation aborted.`, { cause: err });

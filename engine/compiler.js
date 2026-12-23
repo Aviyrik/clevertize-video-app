@@ -9,7 +9,7 @@
 // - Physics intelligence (body weight, foot grounding, natural object interaction)
 // - Cause -> Action -> Reaction sequencing
 
-const { dialogueOf, inSceneTextOf } = require("./parse");
+const { dialogueOf, inSceneTextOf, splitVoiceover } = require("./parse");
 const { hasActiveGuardrails, formatGuardrailsPromptBlock } = require("./guardrails");
 const { framePromptText } = require("./spines/storyboard");
 const { SCENE_SECONDS } = require("./spines/contracts");
@@ -161,7 +161,7 @@ function compileShotPrompt(shot, staticWorld, options = {}) {
     : null;
 
   // The storyboard frame description for this scene (Section 4): framing, composition, who is doing what, where the
-  // product is. Placeholders are left out on purpose — supers, callouts, CTA, disclaimers and the logo are rendered by
+  // product is. Placeholders are left out on purpose — supers, callouts, disclaimers and the logo are rendered by
   // Production, never generated; a phone, app or website screen goes in through the SCREEN / UI ASSET line below.
   const frameText = shot.frame ? framePromptText(shot.frame) : "";
 
@@ -200,11 +200,15 @@ function compileShotPrompt(shot, staticWorld, options = {}) {
     // 6. Timing & Spacing
     `TIMING: This scene is exactly ${SCENE_SECONDS} seconds${sceneNo ? ` (scene ${sceneNo} of ${shotCount}` : ` (one of ${shotCount} scenes`}; the film is ${shotCount * SCENE_SECONDS}s of generated video, and the end frame is added afterwards, outside every scene). Fast, crisp, responsive pacing.`,
 
-    // 7. Audio Delivery (Voiceover vs. On-Screen Spoken Acting)
+    // 7. Audio Delivery (Voiceover vs. On-Screen Spoken Acting). A scene can hold both: the last scene's CTA is an
+    //    off-screen voice after a character's line (S-M15), and only the character's line is lip-synced.
     (() => {
       if (!shot.dialogue || shot.dialogue === "None" || /^\(?none\b/i.test(shot.dialogue)) return null;
-      const isVo = /^(?:text\s*[\+&]\s*)?(?:vo|v\.o\.|v\/o|voiceover|voice[\s-]over|narrator|narration|off[\s-]screen|audio)\b/i.test(shot.dialogue);
-      if (isVo) {
+      const { onCamera, voiceover } = splitVoiceover(shot.dialogue);
+      if (onCamera && voiceover) {
+        return `SPOKEN DIALOGUE & ACTING DELIVERY: ${onCamera}. The character visibly speaks this line on camera with natural expressive mouth/lip movement, engaged facial expressions, and authentic conversational delivery.\n\nAUDIO & NARRATION: Then, once the characters have finished speaking, Off-screen Voiceover narration (${voiceover}). Nobody on screen says this line: every mouth stays closed, with NO lip-sync, while the voiceover plays.`;
+      }
+      if (voiceover) {
         return `AUDIO & NARRATION: Off-screen Voiceover narration (${shot.dialogue}). The on-screen actor does NOT lip-sync or speak to camera; character performs physical action and authentic expressions matching the narrative tone.`;
       }
       return `SPOKEN DIALOGUE & ACTING DELIVERY: ${shot.dialogue}. The character visibly speaks this line on camera with natural expressive mouth/lip movement, engaged facial expressions, and authentic conversational delivery.`;
