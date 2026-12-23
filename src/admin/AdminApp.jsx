@@ -352,7 +352,7 @@ const phoneOf = (v) => { const d = String(v).replace(/\D/g, '').replace(/^0+/, '
 function Invite() {
   const { data: overview } = useLoad('/overview');
   const [channel, setChannel] = useState('whatsapp');
-  const [form, setForm] = useState({ name: '', phone: '', emails: '', credits: '1', expires: '', message: DEFAULT_MESSAGE });
+  const [form, setForm] = useState({ name: '', phone: '', emails: '', expires: '', message: DEFAULT_MESSAGE });
   const [status, setStatus] = useState({ busy: false, error: '', ok: '' });
   const [made, setMade] = useState([]);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -362,7 +362,7 @@ function Invite() {
     return m ? { name: m[1].replace(/"/g, '').trim(), to: m[2].trim() } : { name: '', to: line };
   });
   const invite = async (body) => {
-    const { invites } = await api('/invites', { method: 'POST', body: { credits: Number(form.credits), expires: form.expires, message: form.message, ...body } });
+    const { invites } = await api('/invites', { method: 'POST', body: { expires: form.expires, message: form.message, ...body } });
     setMade((old) => [...invites.map((i) => ({ ...i, message: form.message })), ...old]);
     return invites;
   };
@@ -398,7 +398,7 @@ function Invite() {
   };
   return (
     <>
-      <Head title="Invite people" note="Everyone gets their own code. Their link adds the credits when they sign up." loading={false} onReload={() => setMade([])} hideReload />
+      <Head title="Invite people" note="Everyone gets their own code, good for 2 videos. Their link adds it when they sign up." loading={false} onReload={() => setMade([])} hideReload />
       {settings && !settings.setupDone ? <div className="adm-card">The database is not ready yet. See the Overview.</div> : (
         <>
           {settings && !settings.creditsOn && <div className="adm-card adm-tag warn" style={{ whiteSpace: 'normal' }}><AlertTriangle size={14} aria-hidden="true" />Credits are switched off, so invite codes can’t be used yet. Turn them on under Settings before you invite people.</div>}
@@ -411,7 +411,6 @@ function Invite() {
             <div className="adm-grid" style={{ alignItems: 'end' }}>
               {channel !== 'email' && <label className="adm-label">Name (optional)<input className="adm-field" maxLength={80} value={form.name} onChange={set('name')} /></label>}
               {channel === 'whatsapp' && <label className="adm-label">Phone (optional)<input className="adm-field" type="tel" placeholder="Or pick the chat in WhatsApp" value={form.phone} onChange={set('phone')} /></label>}
-              <label className="adm-label">Free credits each<input className="adm-field" type="number" min="1" max="1000" required value={form.credits} onChange={set('credits')} /></label>
               <label className="adm-label">Last day to use it (optional)<input className="adm-field" type="date" value={form.expires} onChange={set('expires')} /></label>
             </div>
             {channel === 'email' && <label className="adm-label">Email addresses, one per line (up to 50)<textarea className="adm-field" rows={4} required placeholder={'asha@example.com\nRavi Kumar <ravi@example.com>'} value={form.emails} onChange={set('emails')} style={{ height: 'auto', padding: 12, resize: 'vertical' }} /></label>}
@@ -475,18 +474,18 @@ const CODE_STATES = { open: ['ok', 'Can be used'], used: ['', 'Used up'], stoppe
 
 function Codes() {
   const { data, error, loading, reload } = useLoad('/codes');
-  const [form, setForm] = useState({ howMany: '100', credits: '1', maxUses: '1', expires: '', note: 'Soft launch' });
+  const [form, setForm] = useState({ howMany: '100', expires: '', note: 'Soft launch' });
   const [status, setStatus] = useState({ busy: false, error: '', ok: '' });
   const [filter, setFilter] = useState('open');
   const codes = (data && data.codes) || [];
   const list = codes.filter((c) => filter === 'all' || codeState(c) === filter);
-  const most = Number(form.howMany) * Number(form.credits) * Number(form.maxUses);
+  const most = Number(form.howMany) * 2; // every code is 2 videos for one person (engine/credits.js)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const make = async (e) => {
     e.preventDefault();
     setStatus({ busy: true, error: '', ok: '' });
     try {
-      const { codes: made } = await api('/codes', { method: 'POST', body: { ...form, howMany: Number(form.howMany), credits: Number(form.credits), maxUses: Number(form.maxUses) } });
+      const { codes: made } = await api('/codes', { method: 'POST', body: { ...form, howMany: Number(form.howMany) } });
       setStatus({ busy: false, error: '', ok: `${made.length} ${made.length === 1 ? 'code' : 'codes'} made.` });
       setFilter('open');
       reload();
@@ -511,20 +510,18 @@ function Codes() {
   };
   return (
     <>
-      <Head title="Invite codes" note="Anyone with a code can use it, so share them one by one." loading={loading} onReload={reload} />
+      <Head title="Invite codes" note="One code is 2 videos for one person. Whoever uses it first gets them, so share codes one by one." loading={loading} onReload={reload} />
       {data && data.setupNeeded ? <div className="adm-card">The database is not ready yet. See the Overview.</div> : (
         <>
           <form className="adm-card" onSubmit={make} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <h2>Make codes</h2>
             <div className="adm-grid" style={{ alignItems: 'end' }}>
               <label className="adm-label">How many codes<input className="adm-field" type="number" min="1" max="1000" required value={form.howMany} onChange={set('howMany')} /></label>
-              <label className="adm-label">Credits per code<input className="adm-field" type="number" min="1" max="1000" required value={form.credits} onChange={set('credits')} /></label>
-              <label className="adm-label">People per code<input className="adm-field" type="number" min="1" max="100000" required value={form.maxUses} onChange={set('maxUses')} /></label>
               <label className="adm-label">Last day (optional)<input className="adm-field" type="date" value={form.expires} onChange={set('expires')} /></label>
               <label className="adm-label">Note<input className="adm-field" maxLength={200} value={form.note} onChange={set('note')} /></label>
             </div>
             <div className="adm-row" style={{ justifyContent: 'space-between' }}>
-              <span className="adm-dim">{most > 0 ? `If every code is used: ${num(most)} ${most === 1 ? 'credit' : 'credits'}.` : ''}</span>
+              <span className="adm-dim">{most > 0 ? `Each code gives one person 2 videos and then stops working. If every code is used: ${num(most)} videos.` : ''}</span>
               <button type="submit" className="cc-btn cc-btn--primary cc-btn--sm" disabled={status.busy}>{status.busy ? 'Working…' : 'Make codes'}</button>
             </div>
           </form>

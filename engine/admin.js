@@ -171,21 +171,21 @@ function createAdminRouter({ authRequired }) {
     for (const p of people) {
       let code;
       try {
-        [code] = await credits.createCodes({ credits: b.credits, expires: text(b.expires, 10), note: "Invite", sentTo: p.to || p.name });
+        [code] = await credits.createCodes({ expires: text(b.expires, 10), note: "Invite", sentTo: p.to || p.name });
       } catch (e) {
         throw e.badInput ? bad(e.message) : e;
       }
       const link = `${base}/?invite=${encodeURIComponent(code)}`;
       const invite = { ...p, code, link, sent: false };
       if (byEmail) {
-        const r = await emailService.sendInviteEmail({ to: p.to, name: p.name, message: message.replace(/\{name\}/g, p.name || "there"), link, code, credits: Number(b.credits), replyTo: req.user.email });
+        const r = await emailService.sendInviteEmail({ to: p.to, name: p.name, message: message.replace(/\{name\}/g, p.name || "there"), link, code, credits: credits.INVITE_CREDITS, replyTo: req.user.email });
         invite.sent = r.success;
         if (!r.success) console.error(`[admin] invite email not sent (${code}): ${r.error}`);
       }
       invites.push(invite);
     }
     const sent = invites.filter((i) => i.sent).length;
-    await did(req, byEmail ? `Emailed ${sent} of ${invites.length} invites` : `Made ${invites.length === 1 ? "an invite" : `${invites.length} invites`} to share`, invites.length === 1 ? invites[0].to || invites[0].name : "", `${b.credits} ${Number(b.credits) === 1 ? "credit" : "credits"} each`);
+    await did(req, byEmail ? `Emailed ${sent} of ${invites.length} invites` : `Made ${invites.length === 1 ? "an invite" : `${invites.length} invites`} to share`, invites.length === 1 ? invites[0].to || invites[0].name : "", `${credits.INVITE_CREDITS} videos each`);
     return { invites };
   }));
 
@@ -232,11 +232,11 @@ function createAdminRouter({ authRequired }) {
     const b = req.body || {};
     let made;
     try {
-      made = await credits.createCodes({ howMany: b.howMany, credits: b.credits, maxUses: b.maxUses, expires: text(b.expires, 10), note: text(b.note, 200), wanted: text(b.code, 60) });
+      made = await credits.createCodes({ howMany: b.howMany, expires: text(b.expires, 10), note: text(b.note, 200), wanted: text(b.code, 60) });
     } catch (e) {
       throw e.badInput ? bad(e.message) : e;
     }
-    await did(req, `Made ${made.length} ${made.length === 1 ? "code" : "codes"}`, made.length === 1 ? made[0] : "", `${b.credits} per use, ${b.maxUses || 1} ${Number(b.maxUses || 1) === 1 ? "use" : "uses"} each${b.note ? `. ${text(b.note, 200)}` : ""}`);
+    await did(req, `Made ${made.length} ${made.length === 1 ? "code" : "codes"}`, made.length === 1 ? made[0] : "", `${credits.INVITE_CREDITS} videos each, for one person${b.note ? `. ${text(b.note, 200)}` : ""}`);
     return { codes: made };
   }));
   router.post("/codes/:code/active", route(async (req) => {

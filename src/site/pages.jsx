@@ -205,7 +205,7 @@ export const HELP = [
   ]],
   ['Credits and payment', [
     ['What does it cost?', 'Signing up and writing scripts is free. Making a video uses a credit. A new account starts with 0 credits, and you get them with a plan or an invite code. The plans are on the pricing page.'],
-    ['Where do I enter an invite code?', 'Open Credits in the app and type it there. If you came through an invite link, it is added for you after you sign up.'],
+    ['Where do I enter an invite code?', 'Open Credits in the app and type it there. If you came through an invite link, it is added for you after you sign up. An invite code gives one person 2 videos.'],
     ['What if a video fails?', 'The credit goes back to your balance automatically.'],
   ]],
   ['Using your ads', [

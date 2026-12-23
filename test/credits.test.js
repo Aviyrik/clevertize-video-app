@@ -178,14 +178,14 @@ test("a promo code: any casing, once per person, and never past its limit", asyn
 test("one person can add many different single-use codes; each works for one person only", async () => {
   const { spawnSync } = require("child_process");
   const env = { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL || "" };
-  const out = spawnSync(process.execPath, [path.join(__dirname, "../scripts/credits.js"), "code", "batch", "100", "1", "--note", "Soft launch"], { env, encoding: "utf8" });
+  const out = spawnSync(process.execPath, [path.join(__dirname, "../scripts/credits.js"), "code", "batch", "100", "--note", "Soft launch"], { env, encoding: "utf8" });
   assert.equal(out.status, 0, out.stderr);
   const list = out.stdout.match(/^CLEVER-[A-Z0-9]{6}$/gm);
   assert.equal(new Set(list).size, 100);
   const a = await newUser("collector");
   const b = await newUser("latecomer");
   for (const code of list.slice(0, 7)) assert.equal((await redeem(a.token, code)).status, 200);
-  assert.equal(await balance(a.token), 9);
+  assert.equal(await balance(a.token), 16);
   assert.equal((await redeem(b.token, list[0])).body.code, "PROMO_USED_UP");
   assert.equal((await redeem(b.token, list[7])).status, 200);
 });
@@ -256,9 +256,13 @@ test("with nothing set, credits are on and a new account starts with 0: no video
     const refused = await render(token);
     assert.deepEqual([refused.status, refused.body.code], [402, "NOT_ENOUGH_CREDITS"]);
     assert.equal(provider.started, before, "nothing was spent");
-    const [code] = await credits.createCodes({ credits: 2 });
+    const [code] = await credits.createCodes({});
     assert.equal((await api("POST", "/api/credits/redeem", token, { code })).body.balance, 2);
     assert.equal((await render(token)).status, 200);
     assert.equal(await balance(token), 1);
+    assert.equal((await render(token)).status, 200);
+    assert.equal(await balance(token), 0, "2 videos, then nothing is left");
+    assert.equal((await render(token)).status, 402);
+    assert.equal((await api("POST", "/api/credits/redeem", token, { code })).body.code, "PROMO_ALREADY_USED");
   } finally { [process.env.CREDITS_ENABLED, process.env.FREE_CREDITS] = saved; }
 });

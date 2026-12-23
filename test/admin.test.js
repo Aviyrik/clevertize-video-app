@@ -136,20 +136,23 @@ test("a blocked account is signed out and can't come back until unblocked", asyn
 });
 
 test("codes are made, used, stopped and activated from the page", async () => {
-  const made = await asOwner("POST", "/codes", { howMany: 100, credits: 1, maxUses: 1, note: "Soft launch" });
+  const made = await asOwner("POST", "/codes", { howMany: 100, credits: 50, maxUses: 9, note: "Soft launch" });
   assert.equal(new Set(made.body.codes).size, 100);
   const [first, second] = made.body.codes;
   const { token } = await newUser("tester@shop.example");
   const use = (code) => call("POST", "/api/credits/redeem", token, { code });
-  assert.equal((await use(first)).body.balance, 1);
+  assert.equal((await use(first)).body.balance, 2, "always 2 videos, whatever was asked for");
   assert.equal((await asOwner("POST", `/codes/${second}/active`, { active: false })).status, 200);
   assert.equal((await use(second)).status, 404);
   assert.equal((await asOwner("POST", `/codes/${second}/active`, { active: true })).status, 200);
-  assert.equal((await use(second)).body.balance, 2);
+  assert.equal((await use(second)).body.balance, 4);
   const { codes } = (await asOwner("GET", "/codes")).body;
   assert.equal(codes.length, 100);
+  assert.ok(codes.every((c) => c.credits === 2 && c.maxUses === 1));
+  const late = await newUser("late@shop.example");
+  assert.equal((await call("POST", "/api/credits/redeem", late.token, { code: first })).body.code, "PROMO_USED_UP");
   assert.deepEqual(codes.find((c) => c.code === first).usedBy.map((u) => u.email), ["tester@shop.example"]);
-  for (const wrong of [{ howMany: 0, credits: 1 }, { howMany: 5000, credits: 1 }, { howMany: 1, credits: "lots" }, { howMany: 1, credits: 1, expires: "2020-01-01" }, { howMany: 1, credits: 1, expires: "soon" }]) {
+  for (const wrong of [{ howMany: 0, credits: 1 }, { howMany: 5000, credits: 1 }, { howMany: "lots" }, { howMany: 1, credits: 1, expires: "2020-01-01" }, { howMany: 1, credits: 1, expires: "soon" }]) {
     const r = await asOwner("POST", "/codes", wrong);
     assert.equal(r.status, 400, JSON.stringify(wrong));
     assert.match(r.body.error, /must be/);
@@ -166,20 +169,20 @@ test("credits can be given to an account, within reason", async () => {
 
 test("a code on someone's account can be switched off and on; credits already spent stay spent", async () => {
   const { user, token } = await newUser("switch@shop.example");
-  const [code] = (await asOwner("POST", "/codes", { howMany: 1, credits: 5 })).body.codes;
+  const [code] = (await asOwner("POST", "/codes", { howMany: 1 })).body.codes;
   const flip = (on) => asOwner("POST", `/accounts/${user.id}/codes/${code}`, { on });
   const balance = () => db.getCreditBalance(user.id);
   assert.equal((await flip(false)).status, 404, "not used yet");
   await call("POST", "/api/credits/redeem", token, { code });
-  assert.equal((await db.holdCredits({ userId: user.id, amount: 2, ref: "switch-hold" })).ok, true);
-  assert.equal((await flip(false)).body.amount, 3, "5 given, 2 spent");
+  assert.equal((await db.holdCredits({ userId: user.id, amount: 1, ref: "switch-hold" })).ok, true);
+  assert.equal((await flip(false)).body.amount, 1, "2 given, 1 spent");
   assert.equal(await balance(), 0);
   await Promise.all([flip(false), flip(false)]);
   assert.equal(await balance(), 0, "off twice takes nothing more");
-  assert.deepEqual((await asOwner("GET", "/accounts")).body.accounts.find((a) => a.id === user.id).codes.map((c) => [c.code, c.credits, c.off]), [[code, 5, true]]);
+  assert.deepEqual((await asOwner("GET", "/accounts")).body.accounts.find((a) => a.id === user.id).codes.map((c) => [c.code, c.credits, c.off]), [[code, 2, true]]);
   assert.equal((await call("POST", "/api/credits/redeem", token, { code })).body.code, "PROMO_ALREADY_USED", "it can't be added again to get round it");
   await Promise.all([flip(true), flip(true), flip(true)]);
-  assert.equal(await balance(), 3, "exactly what was taken comes back, once");
+  assert.equal(await balance(), 1, "exactly what was taken comes back, once");
   await flip(false); await flip(true); await flip(false);
   assert.equal(await balance(), 0);
 });
