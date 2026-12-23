@@ -1,82 +1,52 @@
-import React from 'react';
-import { ArrowRight, Compass } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import BrandMark from './BrandMark.jsx';
+import { loginThenReturn } from '../../utils/afterLogin.js';
+
+const isSignedOut = () => { try { return !localStorage.getItem('clevertize_token'); } catch { return true; } };
+
+// One short script about the missing page for each take
+const TAKES = [
+  ['Wide shot. An empty set.', 'Weren’t we meant to film a page here?', 'Someone moved it. Or the address has a typo.'],
+  ['Close-up. A chai going cold.', 'How long have you been waiting for this page?', 'Since the link was shared.'],
+  ['A phone rings. Nobody picks up.', 'Hello? Is this the page?', 'Wrong number. Try the home page.'],
+  ['Slow zoom on a locked shutter.', 'Is the shop closed?', 'No, this door never had a shop.'],
+];
 
 /**
- * Shown for addresses the app doesn't know (the server also answers them with a 404 status).
- * Works signed in or out: "Go to CleverCut" leads to the hub, or the log-in screen when signed out.
+ * Shown for addresses the app doesn't know (the server also answers them with a 404 status), and to anyone who opens a
+ * page they aren't allowed to see. The clapperboard is a button: every snap gives the next take of the missing scene.
  */
 export default function NotFoundScreen({ onGoHome }) {
+  const [take, setTake] = useState(1);
+  const [direction, first, second] = TAKES[(take - 1) % TAKES.length];
   return (
-    <main
-      data-testid="not-found-screen"
-      className="cc-keylight"
-      style={{
-        minHeight: '100vh',
-        backgroundColor: 'var(--cc-bg)',
-        color: 'var(--cc-text-1)',
-        fontFamily: 'var(--cc-font-text)',
-        display: 'flex',
-        flexDirection: 'column',
-        boxSizing: 'border-box',
-        padding: '24px 16px',
-      }}
-    >
-      <header style={{ display: 'flex', alignItems: 'center', gap: 10, maxWidth: 1080, width: '100%', margin: '0 auto' }}>
-        <BrandMark size={32} />
-        <span style={{ fontFamily: 'var(--cc-font-display)', fontWeight: 600, fontSize: 16 }}>CleverCut</span>
-      </header>
-
-      <section
-        aria-labelledby="not-found-title"
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          textAlign: 'center',
-          gap: 14,
-          maxWidth: 440,
-          margin: '0 auto',
-          padding: '40px 0',
-        }}
-      >
-        <div
-          aria-hidden="true"
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: 'var(--cc-radius-md)',
-            backgroundColor: 'var(--cc-raised)',
-            border: '1px solid var(--cc-line-2)',
-            color: 'var(--cc-text-2)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Compass size={24} />
-        </div>
-        <span style={{ fontFamily: 'var(--cc-font-mono)', fontSize: 13, color: 'var(--cc-text-3)' }}>Error 404</span>
-        <h1
-          id="not-found-title"
-          style={{ margin: 0, fontFamily: 'var(--cc-font-display)', fontSize: 28, fontWeight: 600, letterSpacing: '-0.02em' }}
-        >
-          Page not found
-        </h1>
-        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55, color: 'var(--cc-text-2)' }}>
-          This page doesn&rsquo;t exist or may have moved. Check the address, or head back to your studio.
-        </p>
-        <button
-          type="button"
-          className="cc-btn cc-btn--primary cc-btn--lg"
-          onClick={onGoHome}
-          style={{ marginTop: 10 }}
-        >
-          <span>Go to CleverCut</span>
-          <ArrowRight size={16} aria-hidden="true" />
+    <main data-testid="not-found-screen" className="nf cc-keylight">
+      <header><BrandMark size={32} /><span>CleverCut</span></header>
+      <section aria-labelledby="not-found-title">
+        <button type="button" className="nf-clap" onClick={() => setTake((t) => t + 1)} aria-label={`Scene 404, take ${take}. Snap the clapperboard for another take`}>
+          <span className="nf-arm" key={take} aria-hidden="true" />
+          <span className="nf-bar" aria-hidden="true" />
+          <span className="nf-slate" aria-hidden="true">
+            <span className="nf-scene">Scene<b>404</b></span>
+            <span>Take<b>{take}</b></span>
+            <span>Page<b>Missing</b></span>
+          </span>
         </button>
+        <div className="nf-text">
+          <h1 id="not-found-title">Page not found</h1>
+          <p className="nf-lead">This scene was cut, or it was never filmed.</p>
+          <div className="nf-script" key={take} aria-live="polite">
+            <p>{direction}</p>
+            <p><b>Customer</b>{first}</p>
+            <p><b>Shopkeeper</b>{second}</p>
+          </div>
+          <div className="nf-actions">
+            <button type="button" className="cc-btn cc-btn--primary cc-btn--lg" onClick={onGoHome}><span>Go to CleverCut</span><ArrowRight size={16} aria-hidden="true" /></button>
+            {isSignedOut() && <button type="button" className="cc-btn cc-btn--secondary cc-btn--lg" onClick={loginThenReturn}>Log in</button>}
+          </div>
+          {isSignedOut() && <p className="nf-note">Some pages only open after you log in.</p>}
+        </div>
       </section>
     </main>
   );

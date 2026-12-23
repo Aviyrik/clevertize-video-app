@@ -1097,7 +1097,7 @@ test('Studio Stage 08 Video: Enhanced video production loading screen has pipeli
   assert.ok(guidedStudioSrc.includes('videoProductionStages'), 'Must contain 4-stage video production pipeline');
   assert.ok(guidedStudioSrc.includes('Neural Video Pipeline'), 'Must show pipeline label');
   assert.ok(guidedStudioSrc.includes('videoProductionTips'), 'Must include rotating video production insights');
-  assert.ok(guidedStudioSrc.includes('Typical render: ~2–4 mins'), 'Must display realistic render duration');
+  assert.ok(guidedStudioSrc.includes('Typical render: ~4–8 mins'), 'Must display realistic render duration');
   assert.ok(guidedStudioSrc.includes('Read the 4 approved scenes while video renders'), 'Must provide interactive script accordion during render');
 });
 
@@ -1921,9 +1921,9 @@ test('Multi-Account Isolation & Video Library Auto-Save: Video never leaks acros
   assert.strictEqual(studioStage, 'brief');
 });
 
-test('Script-First Product: Screen07Script includes Section 8 Gate Passed badge, Copy Script, and Save Script', () => {
+test('Script-First Product: Screen07Script includes Script check passed badge, Copy Script, and Save Script', () => {
   const guidedStudioSrc = fs.readFileSync(path.join(__dirname, '../src/components/GuidedStudio.jsx'), 'utf8');
-  assert.ok(guidedStudioSrc.includes('Section 8 Gate: Passed'), 'Must display Section 8 Gate Passed badge');
+  assert.ok(guidedStudioSrc.includes('Script check passed'), 'Must display Script check passed badge');
   assert.ok(guidedStudioSrc.includes('Copy Script'), 'Must have Copy Script action');
   assert.ok(guidedStudioSrc.includes('Save Script'), 'Must have Save Script action');
   assert.ok(guidedStudioSrc.includes('onSaveProject'), 'Must support onSaveProject callback');

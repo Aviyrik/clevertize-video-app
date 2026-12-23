@@ -6,6 +6,7 @@
 //   VIDEO_COST_RUPEES    what one video costs you, for the estimate on the Overview (default 400)
 const crypto = require("crypto");
 const express = require("express");
+const { PROVIDERS, WHAT_TO_DO } = require("./providerAlerts");
 const db = require("./db");
 const credits = require("./credits");
 const settings = require("./settings");
@@ -322,6 +323,14 @@ function createAdminRouter({ authRequired }) {
   }));
 
   router.get("/log", route(async () => ((await db.hasSoftLaunchTables()) ? { log: await db.listAdminLog() } : { log: [], setupNeeded: true })));
+  // Problems with the script writer or the video maker (engine/providerAlerts.js). Named here, never to users.
+  router.get("/alerts", route(async () => ({
+    alerts: (await db.listServiceAlerts()).map((a) => ({ ...a, name: a.provider === "script" ? "Claude" : "Magnific", service: PROVIDERS[a.provider].label, vendor: PROVIDERS[a.provider].vendor, link: PROVIDERS[a.provider].console, whatToDo: WHAT_TO_DO[a.kind] || WHAT_TO_DO.provider_error })),
+  })));
+  router.post("/alerts/:id/fixed", route(async (req) => {
+    if (await db.fixServiceAlerts({ id: req.params.id, by: req.user.email })) await did(req, "Marked a service problem as fixed", "", req.params.id);
+    return { ok: true };
+  }));
   router.get("/feedback", route(async () => ({ feedback: await db.adminFeedback() })));
   router.use((req, res) => res.status(404).json({ error: "Not found." }));
   return router;

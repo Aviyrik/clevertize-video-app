@@ -94,7 +94,7 @@ async function callClaude({ system, content, maxTokens = 16000, thinking = true,
   if (!r.ok || !data || !Array.isArray(data.content)) {
     throw fail({ kind: r.ok ? "malformed" : classifyProviderFailure({ httpStatus: r.status }), httpStatus: r.status, requestId, message: `unexpected response shape (no content): ${raw.slice(0, 300)}`, raw });
   }
-  alerts.markProviderHealthy("script");
+  alerts.markProviderHealthy("script", { working: true });
   if (data.stop_reason === "max_tokens") console.warn("[claude] hit max_tokens — output may be cut off");
 
   return data.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");

@@ -283,6 +283,7 @@ app.use(express.json({ limit: "25mb" }));
 // internal wording is replaced with plain language before it leaves (and logged in full). Routes should still use
 // publicErrors.sendError in their catch blocks; this catches anything that doesn't.
 app.use(publicErrors.responseGuard());
+app.use(require("./engine/requestContext").middleware);
 // index: false — the page shell is served by the catch-all below, which sets the right status
 // (404 for unknown addresses) and fills in absolute share-image URLs.
 app.use(express.static(path.join(__dirname, "dist"), {

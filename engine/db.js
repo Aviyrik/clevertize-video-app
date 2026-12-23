@@ -2284,13 +2284,27 @@ CREATE TABLE IF NOT EXISTS admin_log (
 );
 CREATE INDEX IF NOT EXISTS idx_admin_log_time ON admin_log(created_at);
 ALTER TABLE admin_log ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS service_alerts (
+  id VARCHAR(255) PRIMARY KEY,
+  provider VARCHAR(32) NOT NULL,
+  kind VARCHAR(40) NOT NULL,
+  message TEXT,
+  users TEXT NOT NULL DEFAULT '',
+  times INTEGER NOT NULL DEFAULT 1,
+  first_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  fixed_at TIMESTAMPTZ,
+  fixed_by TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_service_alerts_open ON service_alerts(provider, kind) WHERE fixed_at IS NULL;
+ALTER TABLE service_alerts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE account_blocks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE credit_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE promo_codes ENABLE ROW LEVEL SECURITY;
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, admin_users, app_settings, promo_switched_off FROM anon; END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, admin_users, app_settings, promo_switched_off FROM authenticated; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, admin_users, app_settings, promo_switched_off, service_alerts FROM anon; END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON TABLE credit_ledger, promo_codes, account_blocks, admin_log, admin_users, app_settings, promo_switched_off, service_alerts FROM authenticated; END IF;
 END $$;`;
 
 const LEDGER = 'credit_ledger.json';
@@ -2659,6 +2673,54 @@ async function adminFeedback(limit = 100) {
   return rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, limit);
 }
 
+// Problems with the services behind the app, for the admin page. One open row per service and kind, counting up
+// until it is fixed (by itself, when the service answers again, or by an admin).
+const SERVICE_ALERTS = 'service_alerts.json';
+const MAX_ALERT_USERS = 50;
+const addUser = (users, email) => (!email || users.includes(email) || users.length >= MAX_ALERT_USERS ? users : [...users, email]);
+const asAlert = (r) => ({ id: r.id, provider: r.provider, kind: r.kind, message: r.message || '', users: String(r.users || '').split(',').filter(Boolean), times: r.times, firstAt: isoTime(r.first_at), lastAt: isoTime(r.last_at), fixedAt: isoTime(r.fixed_at) || null, fixedBy: r.fixed_by || '' });
+
+async function recordServiceAlert({ provider, kind, message = '', email = '' }) {
+  const pool = getPgPool();
+  const id = `alr_${crypto.randomBytes(12).toString('hex')}`;
+  const now = new Date().toISOString();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO service_alerts (id, provider, kind, message, users) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (provider, kind) WHERE fixed_at IS NULL DO UPDATE SET times = service_alerts.times + 1, last_at = NOW(), message = EXCLUDED.message,
+         users = CASE WHEN EXCLUDED.users = '' OR ',' || service_alerts.users || ',' LIKE '%,' || EXCLUDED.users || ',%' OR length(service_alerts.users) > 5000 THEN service_alerts.users
+                      WHEN service_alerts.users = '' THEN EXCLUDED.users ELSE service_alerts.users || ',' || EXCLUDED.users END`,
+      [id, provider, kind, message.slice(0, 1000), email]);
+    return;
+  }
+  const rows = readJsonFile(SERVICE_ALERTS, []);
+  const open = rows.find((r) => r.provider === provider && r.kind === kind && !r.fixed_at);
+  if (open) Object.assign(open, { times: open.times + 1, last_at: now, message: message.slice(0, 1000), users: addUser(String(open.users).split(',').filter(Boolean), email).join(',') });
+  else rows.push({ id, provider, kind, message: message.slice(0, 1000), users: email, times: 1, first_at: now, last_at: now, fixed_at: null, fixed_by: '' });
+  writeJsonFile(SERVICE_ALERTS, rows);
+}
+
+/** Open problems first, then the latest fixed ones. */
+async function listServiceAlerts(limit = 50) {
+  const pool = getPgPool();
+  const rows = pool
+    ? (await pool.query('SELECT * FROM service_alerts ORDER BY (fixed_at IS NULL) DESC, last_at DESC LIMIT $1', [limit])).rows
+    : readJsonFile(SERVICE_ALERTS, []).sort((a, b) => Number(Boolean(a.fixed_at)) - Number(Boolean(b.fixed_at)) || String(b.last_at).localeCompare(String(a.last_at))).slice(0, limit);
+  return rows.map(asAlert);
+}
+
+/** Close one problem (id), or everything open for a service (provider). Returns how many were closed. */
+async function fixServiceAlerts({ id = null, provider = null, by }) {
+  const pool = getPgPool();
+  if (pool) return (await pool.query('UPDATE service_alerts SET fixed_at = NOW(), fixed_by = $3 WHERE fixed_at IS NULL AND (id = $1 OR provider = $2)', [id, provider, by])).rowCount;
+  const rows = readJsonFile(SERVICE_ALERTS, []);
+  const open = rows.filter((r) => !r.fixed_at && (r.id === id || r.provider === provider));
+  if (!open.length) return 0;
+  open.forEach((r) => Object.assign(r, { fixed_at: new Date().toISOString(), fixed_by: by }));
+  writeJsonFile(SERVICE_ALERTS, rows);
+  return open.length;
+}
+
 /** Record what an admin did. Kept with the admin's email, so it outlives any account it mentions. */
 async function addAdminLog({ by, action, target = '', detail = '' }) {
   const pool = getPgPool();
@@ -2835,6 +2897,9 @@ module.exports = {
   adminCodeUses,
   setCodeOnAccount,
   adminFeedback,
+  recordServiceAlert,
+  listServiceAlerts,
+  fixServiceAlerts,
   addAdminLog,
   listAdminLog,
   listAddedAdmins,

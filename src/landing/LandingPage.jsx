@@ -64,7 +64,8 @@ const QUESTIONS = [
   ['Do I see the scenes before the video is made?', 'You read them. The script says what happens in each scene, what is said and how long it lasts, but there are no pictures or previews. You see the pictures for the first time in the finished video.'],
   ['What happens when I paste a product link?', 'CleverCut opens that one page, reads what the product is and what the page says about it, and takes the product photo. It drafts the brief from that, and you correct it before any script is written. It works best with a page for a single product.'],
   ['Which languages can the ad be in?', 'English, Hindi, Hinglish, Marathi, Gujarati, Bengali, Punjabi, Tamil, Telugu, Kannada and Malayalam.'],
-  ['How long can the video be?', '15, 20 or 30 seconds, in vertical, square or wide.'],
+  ['How long can the video be?', '15, 20 or 30 seconds, in vertical, square or wide. If you add your logo, a 5-second closing scene comes on top.'],
+  ['How long does it take to make?', 'Scripts take a minute or two. The video usually takes four to eight minutes.'],
   ['Will the people in the ad be real?', 'No. The people and places are made by AI, so nobody has to be cast, paid or filmed. If you need your own staff or shop on screen, a crew is the better choice.'],
   ['Can I use the ad anywhere?', 'Yes. The scripts and videos made for you are yours to use, including in paid ads on Instagram, Facebook and YouTube.'],
   ['Is it free?', 'Signing up and writing scripts is free. Making a video uses a credit, and a new account starts with 0. You get credits with a plan or an invite code.'],
@@ -323,8 +324,9 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
       </section>
 
       <section className="lp-section" id="how">
-        <div className="lp-head lp-head--mid"><h2>From a few lines to a finished ad</h2><p>Four steps, and nothing is filmed until you have read the script. The clothing store, its scripts and the film below are samples made for this page.</p></div>
+        <div className="lp-head lp-head--mid"><h2>From a few lines to a finished ad</h2><p>This is Simple Studio, the quick way. Nothing is filmed until you have read the script. The clothing store, its scripts and the film below are samples made for this page.</p></div>
         <Story />
+        <p className="lp-other">Want a say in every line? <b>Director Mode</b> works differently: you pick one of three ideas, then an opening, and edit one script scene by scene. <a href="/product#director">Compare the two ways</a></p>
       </section>
 
       <LinkStart />

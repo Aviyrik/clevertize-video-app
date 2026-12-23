@@ -51,7 +51,7 @@ test('the reported Understanding error becomes plain language', () => {
   assert.equal(userFacingMessage(reported), SERVICE_UNAVAILABLE);
   assert.equal(userFacingMessage(new Error(reported)), SERVICE_UNAVAILABLE, 'an Error is read by its message');
   assert.equal(brandSafeMessage(reported), SERVICE_UNAVAILABLE);
-  assert.match(SERVICE_UNAVAILABLE, /temporarily unavailable.*try again shortly.*contact support/i);
+  assert.match(SERVICE_UNAVAILABLE, /something went wrong on our side.*should not have happened.*fixing it/i);
 });
 
 test('outages, internal wording and exception text are replaced; plain messages are kept', () => {

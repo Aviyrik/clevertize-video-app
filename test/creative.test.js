@@ -16,6 +16,11 @@ const J = (o) => `@@JSON@@\n${JSON.stringify(o)}\n@@END@@`;
 const realFetch = global.fetch;
 let anthropicQueue = [];
 let lastAnthropicBody = null;
+// What the script writer answers for Simple Studio: three packages of four scenes
+const simplePackages = (brand, line) => JSON.stringify({ packages: [["pkg_problem_relief", "Problem & Relief"], ["pkg_customer_trust", "Customer Trust"], ["pkg_festive_offer", "Limited-Time Offer"]].map(([id, title]) => ({
+  id, title, hook: `${line} at ${brand}`,
+  scenes: [1, 2, 3, 4].map((n) => ({ sceneNumber: n, title: `Scene ${n}`, visual: `A customer at ${brand}, shot ${n}`, dialogue: `${line}, line ${n}`, speaker: "Character 1", duration: "5s" })),
+})) });
 
 global.fetch = async (url, opts = {}) => {
   const u = String(url);
@@ -467,6 +472,7 @@ test("15. Switching formats (UGC -> Demo -> Comedy -> Storytelling) produces dis
 
 
 test("16. generateSimpleAdPackages produces 3 distinct ad packages with 4 scenes and Annex-A script text", async () => {
+  anthropicQueue = [simplePackages("Kanti Sweets", "Flat 20% off on fresh Kaju Katli")];
   const result = await creative.generateSimpleAdPackages({
     businessName: "Kanti Sweets",
     businessType: "Sweet Shop",
@@ -500,6 +506,12 @@ test("16. generateSimpleAdPackages produces 3 distinct ad packages with 4 scenes
   assert.strictEqual(p3.scenes.length, 4);
 });
 
+test("Simple Studio never shows ready-made scripts when the script writer fails", async () => {
+  anthropicQueue = ["not a script", "{}"];
+  await assert.rejects(creative.generateSimpleAdPackages({ businessName: "Kanti Sweets", brief: "Diwali offer", language: "English" }), (e) => e.isProviderError === true);
+  anthropicQueue = [];
+});
+
 test("17. /api/creative/simple-packages endpoint generates ad packages and validates brief", async () => {
   // Unauthenticated request must be rejected with 401
   const unauthRes = await fetch(`${base}/api/creative/simple-packages`, {
@@ -523,6 +535,7 @@ test("17. /api/creative/simple-packages endpoint generates ad packages and valid
   assert.ok(badData.error.includes("Brief is required"));
 
   // Test successful generation
+  anthropicQueue = ["{}", simplePackages("Kanti Sweets", "Diwali 20% discount")]; // the understanding, then the scripts
   const res = await fetch(`${base}/api/creative/simple-packages`, {
     method: "POST",
     headers: {
@@ -547,6 +560,7 @@ test("17. /api/creative/simple-packages endpoint generates ad packages and valid
 
 
 test("18. generateSimpleAdPackages grounds Jewellery brand in gold/hallmark and forbids service/consultation terms", async () => {
+  anthropicQueue = [simplePackages("Kalyan Jewellers", "0% making charges on 22K gold jewellery")];
   const result = await creative.generateSimpleAdPackages({
     businessName: "Kalyan Jewellers",
     businessType: "Jewellery and Accessories",
@@ -1551,6 +1565,7 @@ VO: "Too sick to step out? Consult a doctor in 2 minutes on Practo."`;
 
 test("Simple Studio: Upfront Dimension & Duration controls, script-first flow, and category safety", async () => {
   // 1. generateSimpleAdPackages attaches duration and aspectRatio
+  anthropicQueue = [simplePackages("Voxy AI", "Practise a hard conversation first")];
   const packages = await creative.generateSimpleAdPackages({
     businessName: "Voxy AI",
     businessType: "AI App",

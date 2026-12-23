@@ -54,7 +54,7 @@ const NETWORK_PATTERN = /Failed to fetch|NetworkError|Load failed|network connec
 const TIMEOUT_PATTERN = /aborted due to timeout|signal timed out|operation timed out|TimeoutError/i;
 
 const GENERIC_ERROR = 'Something went wrong on our side. Please try again in a moment, or contact support if it keeps happening.';
-const SERVICE_UNAVAILABLE = 'This service is temporarily unavailable. Please try again shortly, or contact support if it keeps happening.';
+const SERVICE_UNAVAILABLE = 'Something went wrong on our side. This should not have happened. Our team has been told and is fixing it. Please try again in a little while.';
 const NETWORK_ERROR = "We couldn't reach CleverCut. Check your internet connection and try again.";
 const TIMEOUT_ERROR = 'This is taking longer than it should. Please try again in a moment.';
 const GENERIC_RENDER_ERROR = 'Something went wrong while rendering your video. Please try again in a moment.';

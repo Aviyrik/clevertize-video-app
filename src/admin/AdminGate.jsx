@@ -5,7 +5,7 @@ const AdminApp = React.lazy(() => import('./AdminApp.jsx'));
 
 /**
  * What opens at the admin page's address. Anyone who isn't an admin, signed in or not, sees the same "Page not found"
- * as for any unknown address, and their browser never downloads the admin code. Admins log in on the normal screen.
+ * as for any unknown address, and their browser never downloads the admin code. Admins log in on the normal screen: "Log in" there brings them back here.
  */
 export default function AdminGate() {
   const [access, setAccess] = useState('checking'); // checking | admin | none

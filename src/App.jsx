@@ -49,6 +49,8 @@ import AuthScreen from './components/v2/AuthScreen.jsx';
 import LandingPage from './landing/LandingPage.jsx';
 import { forgetLandingStart, waitingLandingStart } from './utils/landingStart.js';
 import NotFoundScreen from './components/v2/NotFoundScreen.jsx';
+import OutageModal from './components/v2/OutageModal.jsx';
+import { hasReturnPath, takeReturnPath } from './utils/afterLogin.js';
 import NoCreditsModal from './components/v2/NoCreditsModal.jsx';
 import { isKnownAppPath, isLoginPath, pathForView, viewForPath, initialViewForPath } from './utils/appRoutes.js';
 import EmailVerificationScreen from './components/v2/EmailVerificationScreen.jsx';
@@ -372,7 +374,7 @@ const CHECKPOINT_PIPELINES = {
     ],
   },
   script: {
-    badge: 'Checkpoint 4 · Script Writing & Section 8 Gate',
+    badge: 'Checkpoint 4 · Script Writing & Check',
     stages: [
       {
         phase: 'DIALOGUE WRITING',
@@ -394,7 +396,7 @@ const CHECKPOINT_PIPELINES = {
       'Product Spine Rule M10: Maximum 2 dialogue lines per character per scene avoids audio drift.',
       'Product Spine Rule M4: Dialogue lines are rendered in Devanagari script for flawless speech pronunciation.',
       'Product Spine Rule M8: On-screen text, phone UIs, and background music are strictly excluded from generation.',
-      'Section 8 Gate ensures continuity across characters, wardrobe, lighting, and audio.',
+      'The script check looks at continuity across characters, wardrobe, lighting, and audio.',
     ],
   },
 };
@@ -1326,6 +1328,7 @@ export default function App() {
   );
   // Returning visitors (this browser has been logged in before) land on Log in; new visitors on Sign up
   const [authInitialMode, setAuthInitialMode] = useState(() => {
+    if (hasReturnPath()) return 'signin'; // they pressed "Log in" on a page that needs an account
     if (GOOGLE_RETURN.error) return 'signin';
     try {
       return localStorage.getItem(RETURNING_USER_KEY) || localStorage.getItem('clevertize_remember_email')
@@ -2022,6 +2025,11 @@ export default function App() {
       try {
         localStorage.setItem('clevertize_token', token);
       } catch {}
+      const returnTo = takeReturnPath(); // they pressed "Log in" on a page that needs an account
+      if (returnTo) {
+        window.location.assign(returnTo);
+        return;
+      }
       fetchUserData(token, true);
     }
     setToastMessage(`Welcome, ${user?.fullName || user?.name || user?.email || 'User'}!`);
@@ -7446,6 +7454,7 @@ export default function App() {
         initialData={onboardingInitialData}
       />
 
+      <OutageModal />
       <NoCreditsModal
         isOpen={isNoCreditsOpen}
         balance={creditsSummary?.balance || 0}

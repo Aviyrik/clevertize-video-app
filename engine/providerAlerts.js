@@ -4,11 +4,13 @@
 // that called it (engine/claude.js, engine/magnific.js), whatever the caller then does with the error. Each report:
 //   1. is logged in full, with an "[ALERT]" tag, the provider's own words, HTTP status, error type and request id;
 //   2. updates the provider's health (GET /api/health shows "unavailable" and answers 503 while it lasts);
-//   3. emails the team — at once for credits, quota and access problems, which never fix themselves; after
-//      repeats (PROVIDER_ALERT_REPEAT_THRESHOLD in PROVIDER_ALERT_WINDOW_MINUTES) for rate limits, overload,
-//      timeouts, network errors and malformed answers, which usually pass. One email per provider and kind per
-//      PROVIDER_ALERT_COOLDOWN_MINUTES, so an outage doesn't flood the inbox.
+//   3. is kept for the admin page (Overview), with the users it happened to, until the service answers again;
+//   4. emails the admins at once. PROVIDER_ALERT_REPEAT_THRESHOLD (default 1) makes problems that usually pass wait
+//      for that many in PROVIDER_ALERT_WINDOW_MINUTES; credits, quota and access problems never wait. One email per
+//      provider and kind per PROVIDER_ALERT_COOLDOWN_MINUTES, so an outage doesn't flood the inbox.
 // The team's copy names the vendor and says what to do (e.g. top up credits). Users never see any of it.
+
+const { currentUserEmail } = require("./requestContext");
 
 const PROVIDERS = {
   script: { label: "Script and creative generation", vendor: "Anthropic (Claude API)", console: "https://console.anthropic.com/settings/billing" },
@@ -38,13 +40,13 @@ const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) :
 const settings = () => ({
   cooldownMs: num(process.env.PROVIDER_ALERT_COOLDOWN_MINUTES, 30) * 60 * 1000,
   windowMs: num(process.env.PROVIDER_ALERT_WINDOW_MINUTES, 10) * 60 * 1000,
-  repeatThreshold: num(process.env.PROVIDER_ALERT_REPEAT_THRESHOLD, 5),
+  repeatThreshold: num(process.env.PROVIDER_ALERT_REPEAT_THRESHOLD, 1),
   healthMs: num(process.env.PROVIDER_HEALTH_WINDOW_MINUTES, 15) * 60 * 1000,
 });
 
 /**
- * Who gets alert emails: PROVIDER_ALERT_EMAIL_TO; else, in production only, the feedback inbox (FEEDBACK_EMAIL_TO,
- * else the team's). "off" turns email alerts off. Development machines and test runs only log, unless the variable
+ * Who gets alert emails: PROVIDER_ALERT_EMAIL_TO; else, in production only, the main admins (ADMIN_EMAILS), or the
+ * feedback inbox when there are none. Admins added on the admin page get them too. "off" turns email alerts off. Development machines and test runs only log, unless the variable
  * is set.
  */
 function alertRecipient() {
@@ -52,12 +54,20 @@ function alertRecipient() {
   if (/^off$/i.test(explicit)) return "";
   if (explicit) return explicit;
   if (process.env.NODE_ENV !== "production") return "";
-  return String(process.env.FEEDBACK_EMAIL_TO || "").trim() || "viki@clevertize.com";
+  return String(process.env.ADMIN_EMAILS || "").trim() || String(process.env.FEEDBACK_EMAIL_TO || "").trim() || "viki@clevertize.com";
 }
+
+/** Every address to write to: the list above, plus the admins added on the page (unless an address was set by hand). */
+async function alertRecipients() {
+  const list = alertRecipient().split(",");
+  if (!String(process.env.PROVIDER_ALERT_EMAIL_TO || "").trim()) list.push(...(await db().listAddedAdmins().catch(() => [])).map((a) => a.email));
+  return [...new Set(list.map((e) => String(e || "").trim().toLowerCase()).filter(Boolean))];
+}
+const db = () => require("./db");
 
 let state = freshState();
 function freshState() {
-  return { recent: new Map(), lastEmailAt: new Map(), health: { script: null, video: null }, emails: [] };
+  return { recent: new Map(), lastEmailAt: new Map(), health: { script: null, video: null }, mayBeOpen: { script: true, video: true }, emails: [], saving: Promise.resolve() };
 }
 
 /**
@@ -90,26 +100,36 @@ function reportProviderIssue(issue) {
     (URGENT.has(kind) || OUTAGE.has(kind) ? console.error : console.warn)(line);
     if (issue.raw !== undefined) console.error(`[ALERT] ${info.label} raw response:`, typeof issue.raw === "string" ? issue.raw.slice(0, 4000) : JSON.stringify(issue.raw).slice(0, 4000));
 
+    state.mayBeOpen[provider] = true;
+    const email = currentUserEmail();
+    inOrder("save a problem for the admin page", () => db().recordServiceAlert({ provider, kind, message: String(issue.message || ""), email }));
+
     const due = URGENT.has(kind) || times.length >= repeatThreshold;
     const last = state.lastEmailAt.get(key) || 0;
     if (!due || now - last < cooldownMs) return { emailed: null };
-    const to = alertRecipient();
-    if (!to) return { emailed: null };
+    if (!alertRecipient()) return { emailed: null };
     state.lastEmailAt.set(key, now);
-    return { emailed: emailTeam(to, { provider, kind, count: times.length, windowMs, issue, at: now }) };
+    return { emailed: emailTeam({ provider, kind, count: times.length, windowMs, issue, user: email, at: now }) };
   } catch (err) {
     console.error("[ALERT] could not report a provider problem:", err && err.message);
     return { emailed: null };
   }
 }
 
-async function emailTeam(to, { provider, kind, count, windowMs, issue, at }) {
+// Saved one after another, so a problem and its fix are never written the wrong way round. Never throws.
+function inOrder(what, fn) {
+  state.saving = state.saving.then(fn).catch((e) => console.error(`[ALERT] could not ${what}: ${e.message}`));
+  return state.saving;
+}
+
+async function emailTeam({ provider, kind, count, windowMs, issue, user, at }) {
   const info = PROVIDERS[provider];
   const subject = `[CleverCut alert] ${info.label}: ${kind.replace(/_/g, " ")} (${info.vendor.split(" ")[0]})`;
   const rows = [
     ["When", new Date(at).toISOString()],
     ["Service", `${info.label} — ${info.vendor}`],
     ["Problem", kind],
+    ["Happened to", user || "Not a signed-in user"],
     ["What to do", WHAT_TO_DO[kind] || WHAT_TO_DO.provider_error],
     ["Provider console", info.console],
     ["Operation", issue.operation || "—"],
@@ -118,7 +138,7 @@ async function emailTeam(to, { provider, kind, count, windowMs, issue, at }) {
     ["Provider request id", issue.requestId || "—"],
     [`Seen in the last ${Math.round(windowMs / 60000)} min`, String(count)],
     ["Provider's message", String(issue.message || "—")],
-    ["What users see", "A plain \"temporarily unavailable, try again shortly or contact support\" message — no vendor name or billing text."],
+    ["What users see", "A message that something went wrong on our side and the team is fixing it — no vendor name or billing text."],
   ];
   const text = `${subject}\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nFull details are in the server log (search for "[ALERT]").\nFurther alerts for this problem are paused for ${Math.round(settings().cooldownMs / 60000)} minutes.`;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -127,10 +147,14 @@ async function emailTeam(to, { provider, kind, count, windowMs, issue, at }) {
     .join("")}</table><p style="color:#555">Full details are in the server log (search for "[ALERT]"). Further alerts for this problem are paused for ${Math.round(settings().cooldownMs / 60000)} minutes.</p></div>`;
   try {
     const email = require("./email");
-    const result = await email.sendEmail({ to, subject, text, html });
-    state.emails.push({ to, subject, success: Boolean(result && result.success) });
-    if (!result || !result.success) console.error(`[ALERT] alert email to the team failed: ${result && result.error}`);
-    return result;
+    let last = { success: false, error: "nobody to write to" };
+    for (const to of await alertRecipients()) {
+      const result = await email.sendEmail({ to, subject, text, html });
+      state.emails.push({ to, subject, success: Boolean(result && result.success) });
+      if (!result || !result.success) console.error(`[ALERT] alert email to ${to} failed: ${result && result.error}`);
+      if (!last.success) last = result || last;
+    }
+    return last;
   } catch (err) {
     console.error("[ALERT] alert email to the team failed:", err && err.message);
     return { success: false, error: err && err.message };
@@ -149,8 +173,16 @@ function getProviderHealth() {
   return out;
 }
 
-/** The provider has answered normally again: clear its outage state. */
-function markProviderHealthy(provider) {
+/**
+ * The provider has answered normally again: clear its outage state. `working`: it did real work (wrote or started
+ * something), so its open problems on the admin page are over. Looking up an old render's status doesn't prove that:
+ * it still answers when the account is out of credits.
+ */
+function markProviderHealthy(provider, { working = false } = {}) {
+  if (working && state.mayBeOpen[provider]) {
+    state.mayBeOpen[provider] = false;
+    inOrder("close a problem on the admin page", () => db().fixServiceAlerts({ provider, by: "Working again by itself" }));
+  }
   if (state.health[provider]) state.health[provider] = null;
 }
 
@@ -162,6 +194,10 @@ function sentEmailsForTests() {
 }
 
 module.exports = {
+  PROVIDERS,
+  WHAT_TO_DO,
+  savedForTests: () => state.saving,
+  alertRecipients,
   reportProviderIssue,
   getProviderHealth,
   markProviderHealthy,
