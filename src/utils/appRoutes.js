@@ -20,7 +20,13 @@ const VIEW_PATHS = {
 // Screens opened from emailed links; handled by their own components
 const LINK_PATHS = ['/verify-email', '/reset-password'];
 
-const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', '/credits', ...LINK_PATHS];
+const KNOWN_PATHS = ['/', '/studio', '/projects', '/businesses', '/credits', '/login', ...LINK_PATHS];
+
+// The public website (src/site): separate pages anyone can read. The home page is '/', which is the hub once signed in.
+const SITE_PATHS = [
+  '/product', '/industries', '/pricing', '/about', '/contact', '/terms', '/privacy', '/refunds', '/acceptable-use',
+  '/guides', ...['how-to-write-a-video-ad-brief', 'video-ad-sizes-instagram-youtube', 'ai-ad-labels-india', 'festival-ad-calendar-2027'].map((s) => `/guides/${s}`),
+];
 
 function normalizePath(pathname) {
   const p = String(pathname || '/').split('?')[0].split('#')[0];
@@ -32,10 +38,19 @@ function isKnownAppPath(pathname) {
   return KNOWN_PATHS.includes(normalizePath(pathname));
 }
 
+function isSitePath(pathname) {
+  return SITE_PATHS.includes(normalizePath(pathname));
+}
+
 // The admin page is its own small app (src/admin). It is left out of KNOWN_PATHS on purpose: to everyone but an admin
 // its address is "Page not found", like any other address that doesn't exist
 function isAdminPath(pathname) {
   return normalizePath(pathname) === '/admin';
+}
+
+// The log-in screen, for someone signed out. Signed in, it is the hub.
+function isLoginPath(pathname) {
+  return normalizePath(pathname) === '/login';
 }
 
 // Address for a view. The studio's entry step renders the hub, so it lives at '/'.
@@ -47,7 +62,7 @@ function pathForView(view, studioStage) {
 // View for an address (null for link screens and unknown addresses)
 function viewForPath(pathname) {
   const p = normalizePath(pathname);
-  if (p === '/') return 'hub';
+  if (p === '/' || p === '/login') return 'hub';
   if (p === '/studio') return 'studio';
   if (p === '/projects') return 'projects';
   if (p === '/businesses') return 'businesses';
@@ -63,5 +78,5 @@ function initialViewForPath(pathname) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { VIEW_PATHS, KNOWN_PATHS, normalizePath, isKnownAppPath, isAdminPath, pathForView, viewForPath, initialViewForPath };
+  module.exports = { VIEW_PATHS, KNOWN_PATHS, SITE_PATHS, isSitePath, normalizePath, isKnownAppPath, isAdminPath, isLoginPath, pathForView, viewForPath, initialViewForPath };
 }

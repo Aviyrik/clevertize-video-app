@@ -1,4 +1,4 @@
-// engine/siteScan.js — "Start with a Website URL": what counts as a site we reached, a page we can read, and an
+// engine/siteScan.js — "Start with a Product Link": what counts as a site we reached, a page we can read, and an
 // extraction that really came from that page. The route (server.js /api/research/url) fetches the page with
 // netguard.safeFetch (SSRF checks unchanged) and asks the model; this module decides what is a failure.
 //
@@ -124,9 +124,9 @@ function looksParked(page) {
 }
 
 /** The model's instructions: only what is on the page; nothing at all when the page doesn't describe a business. */
-const SCAN_SYSTEM = `You read a business's website for a short video advert. You are given only what is written on ONE page: its title, description, site name, headings, structured data and visible text. The web address is not given, and you must never guess anything from a web address or domain name.
+const SCAN_SYSTEM = `You read ONE page for a short video advert. Usually it is the page of a single product, in a brand's own store or on a marketplace such as Amazon or Flipkart; sometimes it is a business's own page. You are given only what is written on it: its title, description, site name, headings, structured data and visible text. The web address is not given, and you must never guess anything from a web address or domain name.
 
-Use only what is written on the page. If the page does not describe a real business — it is parked or for sale, a placeholder or example page, an error, login or "coming soon" page, or there is too little text to tell what the business sells — return exactly:
+Use only what is written on the page. If it is a product page, the advert is for that product: describe it, its details, its price and its offer, and ignore other products, recommendations, reviews and the shop's menus. If the page does not describe a real product or business — it is parked or for sale, a placeholder or example page, an error, login or "coming soon" page, or there is too little text to tell what the business sells — return exactly:
 @@JSON@@
 {"found": false, "reason": "one short sentence saying what the page is"}
 @@END@@
@@ -135,10 +135,10 @@ Otherwise return, between the markers:
 @@JSON@@
 {
   "found": true,
-  "brandName": "the business name exactly as written on the page (title, site name, headings, structured data or footer); empty string if the page never names it",
+  "brandName": "the brand of the product, or the name of the business, exactly as written on the page; never the marketplace (Amazon, Flipkart, Myntra, Meesho and so on are where it is sold, not the brand); empty string if the page never names it",
   "businessType": "the closest of: Saree, Clothing & Apparel | Jewellery & Accessories | Sweets, Bakery & Restaurant | Kirana, Grocery & Supermarket | Electronics, Mobile & Appliances | Salon, Spa & Beauty | Healthcare, Clinic & Pharmacy | Real Estate & Home Decor | Gym, Fitness & Yoga | Education, Coaching & Tuition | Automobile & Garage | Other Local Business",
   "town": "the city or town if the page states it, else empty string",
-  "suggestedBrief": "2-3 sentences for a video brief, built only from what the page says the business sells and to whom",
+  "suggestedBrief": "2-3 sentences for a video brief, built only from what the page says about the product or the business and who it is for",
   "products": ["products or services the page names"],
   "keyOffer": "an offer or selling point the page states, else empty string",
   "brandTone": "the tone of the page's own words, in a few words"

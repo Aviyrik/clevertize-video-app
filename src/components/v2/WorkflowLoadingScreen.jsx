@@ -789,7 +789,7 @@ export function UrlScannerLoader({ url, compact = true, style = {} }) {
       icon={Sparkles}
       badgeLabel=""
       title="Scanning website…"
-      subtitle={`Extracting brand details and images from ${url || 'your website'}.`}
+      subtitle={`Reading the product details and photo from ${url || 'the page'}.`}
       stages={[
         { title: 'Reading Page Content', desc: 'Extracting headlines and offerings' },
         { title: 'Finding Product Photos', desc: 'Detecting product images and brand cues' },
@@ -875,7 +875,7 @@ export function SimpleVideoProductionLoader({
       estimatedDuration="~2–3 mins"
       metadata={[
         businessName ? { label: 'Brand', value: businessName, isPill: true } : null,
-        { label: 'Quality', value: '1080p MP4', isPill: true },
+        { label: 'File', value: 'MP4', isPill: true },
       ].filter(Boolean)}
       nextStep="Watch, share, or download MP4"
       compact={compact}
@@ -1021,7 +1021,7 @@ export function ScriptVerificationLoader({
       stallRecoveryAfterSec={45}
       metadata={[
         businessName ? { label: 'Brand', value: businessName, isPill: true } : null,
-        { label: 'Checks', value: '18 Rules', isPill: true },
+        { label: 'Checks', value: 'Script check', isPill: true },
       ].filter(Boolean)}
       nextStep="Review extracted cast, setting, and shots"
       compact={compact}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useReducer } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useReducer } from 'react';
 import {
   studioReducer,
   initialStudioState,
@@ -46,8 +46,10 @@ import ExistingScriptModal from './components/v2/ExistingScriptModal.jsx';
 import UrlResearchModal from './components/v2/UrlResearchModal.jsx';
 import AuthModal from './components/v2/AuthModal.jsx';
 import AuthScreen from './components/v2/AuthScreen.jsx';
+import LandingPage from './landing/LandingPage.jsx';
+import { forgetLandingStart, waitingLandingStart } from './utils/landingStart.js';
 import NotFoundScreen from './components/v2/NotFoundScreen.jsx';
-import { isKnownAppPath, pathForView, viewForPath, initialViewForPath } from './utils/appRoutes.js';
+import { isKnownAppPath, isLoginPath, pathForView, viewForPath, initialViewForPath } from './utils/appRoutes.js';
 import EmailVerificationScreen from './components/v2/EmailVerificationScreen.jsx';
 import ResetPasswordScreen from './components/v2/ResetPasswordScreen.jsx';
 import BusinessOnboardingModal from './components/v2/BusinessOnboardingModal.jsx';
@@ -246,6 +248,13 @@ const CREATIVE_STYLE_PRESETS = CREATIVE_STYLE_OPTIONS;
 // Set in this browser once someone has logged in; picks Log in over Sign up on the auth screen
 const RETURNING_USER_KEY = 'clevertize_returning_user';
 // What Google sign-in sent back (read once, before the first render, and taken out of the address bar)
+// Shown on the log-in screen to someone who has just started an ad on the landing page
+function landingStartNotice(started) {
+  if (!started) return '';
+  const what = { brief: 'brief', url: 'product link', script: 'script' }[started.kind];
+  return `Your ${what} is saved. Sign up or log in to carry on with it.`;
+}
+
 const GOOGLE_RETURN = readGoogleReturn();
 keepInviteFromLink(); // /?invite=CODE: remembered until the person has an account to add it to
 
@@ -371,13 +380,13 @@ const CHECKPOINT_PIPELINES = {
       },
       {
         phase: 'QUALITY GATE VERIFICATION',
-        title: 'Running 18-point Section 8 Quality Gate…',
-        detail: 'Validating single location, zero on-screen text, Devanagari script, and strict claim boundaries.',
+        title: 'Checking the script…',
+        detail: 'Checking the location, on-screen text, language and claims.',
       },
       {
         phase: 'AUTO-REPAIR PASS',
         title: 'Finalizing production camera prompts & sound cues…',
-        detail: 'Locking camera cuts, eye-line continuity, and audio notes ready for Storyboard Studio review.',
+        detail: 'Locking camera cuts, eye-line continuity, and audio notes for you to read.',
       },
     ],
     tips: [
@@ -397,7 +406,7 @@ const SCRIPT_GEN_TIPS = CHECKPOINT_PIPELINES.script.tips;
 const RENDER_STAGES = [
   {
     phase: 'SCENE INITIALIZATION',
-    title: 'Preparing scene assets & storyboard…',
+    title: 'Preparing the scenes…',
     detail: 'Staging visual prompts, character anchors, and duration settings.',
   },
   {
@@ -417,15 +426,15 @@ const RENDER_STAGES = [
   },
   {
     phase: 'FINAL MASTERING',
-    title: 'Mastering final 1080p video…',
-    detail: 'Encoding broadcast-quality video formatted for mobile feeds.',
+    title: 'Finishing the video…',
+    detail: 'Putting the final file together in the shape you chose.',
   },
 ];
 
 const RENDER_TIPS = [
   'Consistent lighting across all scenes ensures a unified visual style.',
-  'Commercials with front-loaded value propositions retain up to 3× higher engagement on mobile feeds.',
-  'Our engine renders in broadcast-ready 1080p resolution, optimized for 9:16 mobile feeds.',
+  'Put the product or the offer early: people decide in the first seconds whether to keep watching.',
+  'Watch the finished video with the sound on before you post it.',
   'Seamless scene transitions keep pacing snappy without causing visual jarring for the viewer.',
   'Voiceover cadence and background audio volume are dynamically balanced for vocal clarity.',
 ];
@@ -1326,7 +1335,37 @@ export default function App() {
     }
   });
 
+  // Signed out, the first screen is the landing page. The log-in screen opens at /login, when a page inside the
+  // app was asked for, and when there is something to say about signing in (Google's answer, an expired session).
+  const [isLoginOpen, setIsLoginOpen] = useState(
+    () => Boolean(GOOGLE_RETURN.error)
+      || (typeof window !== 'undefined' && window.location.pathname !== '/' && isKnownAppPath(window.location.pathname))
+  );
+  // What they started on the landing page: opened once, as soon as they are in and have a business profile
+  const [landingStart, setLandingStart] = useState(null);
+  const [landingPrefill, setLandingPrefill] = useState(null); // text for the website or script window, until it closes
+  const [isSavingBusiness, setIsSavingBusiness] = useState(false);
+  const cameFromLandingRef = useRef(false);
+
+  const openLogin = (mode) => {
+    if (mode) setAuthInitialMode(mode);
+    try {
+      window.history.pushState({ view: 'login' }, '', '/login');
+    } catch {}
+    setIsLoginOpen(true);
+    window.scrollTo(0, 0);
+  };
+  const closeLogin = () => {
+    setSessionNotice('');
+    try {
+      window.history.pushState({ view: 'hub' }, '', '/');
+    } catch {}
+    setIsLoginOpen(false);
+    window.scrollTo(0, 0);
+  };
+
   const handleReturnFromVerification = (targetMode = 'signin') => {
+    setIsLoginOpen(true);
     setIsVerifyingEmail(false);
     setAuthInitialMode(targetMode || 'signin');
     try {
@@ -1859,6 +1898,7 @@ export default function App() {
         return;
       }
       setIsNotFound(false);
+      setIsLoginOpen(path !== '/');
       const view = viewForPath(path);
       if (!view) return;
       const current = activeViewRef.current;
@@ -1925,6 +1965,7 @@ export default function App() {
       try {
         await handleLogoutRef.current();
       } finally {
+        setIsLoginOpen(true);
         setSessionNotice('Your session has expired. Please log in again to continue.');
         setAuthInitialMode('signin');
         sessionExpiryInFlightRef.current = false;
@@ -1969,6 +2010,11 @@ export default function App() {
       setActiveAppView(pendingDeepLinkRef.current);
     }
     pendingDeepLinkRef.current = 'hub';
+    setIsLoginOpen(false);
+    const started = waitingLandingStart();
+    forgetLandingStart();
+    setLandingStart(started);
+    cameFromLandingRef.current = Boolean(started);
 
     if (token) {
       setAuthToken(token);
@@ -2004,6 +2050,8 @@ export default function App() {
     } catch {}
     setAuthToken(null);
     setCurrentUser(null);
+    setLandingStart(null);
+    setLandingPrefill(null);
     setBusinessesLoaded(false);
     setProjectsLoaded(false);
     setIsWelcomeOpen(false);
@@ -2057,6 +2105,8 @@ export default function App() {
 
     setAuthToken(null);
     setCurrentUser(null);
+    setLandingStart(null);
+    setLandingPrefill(null);
     setBusinessesLoaded(false);
     setProjectsLoaded(false);
     setIsWelcomeOpen(false);
@@ -2650,7 +2700,8 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!businessesLoaded) return;
+    // Someone who came to finish what they started isn't stopped by the tour; it is offered on their next visit
+    if (!businessesLoaded || cameFromLandingRef.current) return;
     const shouldShow = shouldAutoTriggerWelcome(onboardingState, {
       isAuthenticated: Boolean(currentUser && authToken),
       isAuthChecking,
@@ -2678,6 +2729,7 @@ export default function App() {
   const handleOnboardingComplete = async (onboardingData) => {
     setIsOnboardingModalOpen(false);
     setEditingBusiness(null);
+    setIsSavingBusiness(true);
     setBusinessesLoaded(true);
     const resolvedName = onboardingData.businessName || 'My Business';
     const resolvedType = onboardingData.businessType || 'Retail Store';
@@ -2766,9 +2818,39 @@ export default function App() {
     if (activeAppView !== 'businesses' && activeAppView !== 'business') {
       setActiveAppView('home');
     }
+    setIsSavingBusiness(false);
     setToastMessage(`Brand profile for "${resolvedName}" saved!`);
     setTimeout(() => setToastMessage(''), 4500);
   };
+
+  // One object per opening: the form refills itself whenever this changes, so a new object on every render
+  // would wipe what is being typed (the welcome message closing after 3 seconds was enough to do it).
+  const onboardingInitialData = useMemo(
+    () => editingBusiness || (landingStart?.kind === 'url' ? { websiteUrl: landingStart.text } : {}),
+    [editingBusiness, landingStart]
+  );
+
+  // Open what was started on the landing page: the brief in the studio, the website or script in its own window.
+  // Waits for a business profile, which every start needs.
+  useEffect(() => {
+    if (!landingStart || !currentUser || !authToken || !businessesLoaded || isSavingBusiness || isOnboardingModalOpen) return;
+    if (userBusinesses.length === 0 || !userContext.businessName) return;
+    setSelectedCreationEntry(landingStart.kind);
+    if (landingStart.kind === 'brief') {
+      updateUserContext('brief', landingStart.text);
+      setHasSelectedModeForProject(studioMode === 'simple');
+      setModeSelectionContext(null);
+      setActiveAppView('studio');
+      setStudioStage('brief');
+      setSimpleStudioKey((k) => k + 1); // the brief box reads the brief when it opens
+    } else {
+      setActiveAppView('home');
+      if (landingStart.kind === 'url') setIsUrlModalOpen(true);
+      else setIsScriptModalOpen(true);
+    }
+    setLandingPrefill({ kind: landingStart.kind, text: landingStart.text });
+    setLandingStart(null);
+  }, [landingStart, currentUser, authToken, businessesLoaded, isSavingBusiness, isOnboardingModalOpen, userBusinesses.length, userContext.businessName]);
 
   // Stopwatch Timer
   const [elapsedTime, setElapsedTime] = useState('00:00');
@@ -5985,11 +6067,22 @@ export default function App() {
 
   // 2. Unauthenticated user: show full-screen AuthScreen
   if (!currentUser || !authToken) {
+    if (!isLoginOpen) {
+      return (
+        <LandingPage
+          onStart={() => openLogin()}
+          onLogin={() => openLogin('signin')}
+          onSignup={() => openLogin('signup')}
+          hasInvite={Boolean(waitingInvite())}
+        />
+      );
+    }
     return (
       <AuthScreen
         initialMode={authInitialMode}
         onAuthSuccess={handleAuthSuccess}
-        notice={sessionNotice}
+        notice={sessionNotice || landingStartNotice(waitingLandingStart())}
+        onBackToHome={closeLogin}
       />
     );
   }
@@ -7289,7 +7382,11 @@ export default function App() {
       {/* Existing Script Modal (V2 Entry Point) */}
       <ExistingScriptModal
         isOpen={isScriptModalOpen}
-        onClose={() => setIsScriptModalOpen(false)}
+        onClose={() => {
+          setIsScriptModalOpen(false);
+          setLandingPrefill(null);
+        }}
+        initialScript={landingPrefill?.kind === 'script' ? landingPrefill.text : ''}
         onImportScript={handleImportExistingScript}
         businessName={userContext.businessName}
         businessType={userContext.businessType}
@@ -7303,9 +7400,12 @@ export default function App() {
       {/* URL Research Modal (V2 Entry Point) */}
       <UrlResearchModal
         isOpen={isUrlModalOpen}
-        onClose={() => setIsUrlModalOpen(false)}
+        onClose={() => {
+          setIsUrlModalOpen(false);
+          setLandingPrefill(null);
+        }}
         onApplyUrlData={handleApplyUrlData}
-        initialUrl={userContext.websiteUrl}
+        initialUrl={landingPrefill?.kind === 'url' ? landingPrefill.text : userContext.websiteUrl}
         businessName={userContext.businessName}
         businessType={userContext.businessType}
         town={userContext.town}
@@ -7326,7 +7426,7 @@ export default function App() {
           setEditingBusiness(null);
         }}
         onComplete={handleOnboardingComplete}
-        initialData={editingBusiness || {}}
+        initialData={onboardingInitialData}
       />
 
       {/* Account Settings & Delete Account Modal */}

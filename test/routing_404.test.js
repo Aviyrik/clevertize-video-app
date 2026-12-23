@@ -78,7 +78,7 @@ test('"/" is the built app, never the legacy public/index.html page', async () =
 });
 
 test('missing files are a plain 404, never the app page', async () => {
-  for (const p of ['/robots.txt', '/favicon.ico', '/videos/missing.mp4', '/assets/nope.js']) {
+  for (const p of ['/no-such-file.txt', '/favicon.ico', '/videos/missing.mp4', '/assets/nope.js']) {
     const r = await get(p);
     assert.equal(r.status, 404, p);
     assert.match(r.type, /text\/plain/, p);
@@ -112,5 +112,5 @@ test('App wires addresses, Page not found and expired-session sign-out', () => {
   assert.ok(appSrc.includes('window.history.pushState({ view: activeAppView }'), 'view changes add history entries');
   assert.ok(appSrc.includes('<NotFoundScreen onGoHome={handleLeaveNotFound} />'), 'unknown addresses show Page not found');
   assert.ok(appSrc.includes("new CustomEvent('clevercut:session-expired')"), '401s on signed-in calls are detected');
-  assert.ok(appSrc.includes('notice={sessionNotice}') && authSrc.includes('data-testid="auth-notice"'), 'log-in screen explains why');
+  assert.ok(appSrc.includes('notice={sessionNotice ||') && authSrc.includes('data-testid="auth-notice"'), 'log-in screen explains why');
 });

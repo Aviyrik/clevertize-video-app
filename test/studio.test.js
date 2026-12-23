@@ -955,7 +955,7 @@ test('Studio Stage 06 Story: Synthesis loading screen renders with steps, tips, 
   assert.ok(guidedStudioSource.includes('Elapsed: {elapsedTime'), 'Loading screen must display elapsed time');
   assert.ok(guidedStudioSource.includes('synthesisSteps'), 'Loading screen must include dynamic pipeline steps');
   assert.ok(guidedStudioSource.includes('filmmakingTips'), 'Loading screen must include filmmaking tips');
-  assert.ok(guidedStudioSource.includes('Section 8 Quality Gate'), 'Steps should include Section 8 Quality Gate');
+  assert.ok(guidedStudioSource.includes("label: 'Checking the script'"), 'Steps should include the script check');
 });
 
 test('Studio Stage 06 Story: Error during synthesis stops loading and stays on Story stage', async () => {
@@ -1081,7 +1081,7 @@ test('Studio Stage 06 Story: Synthesis loading screen dynamically paces steps us
   assert.ok(guidedStudioSrc.includes('parseElapsedSeconds'), 'Must parse elapsed seconds from timer');
   assert.ok(guidedStudioSrc.includes('elapsedSec < 8 ? 0 : elapsedSec < 17 ? 1 : elapsedSec < 27 ? 2 : 3'), 'Must dynamically calculate active step based on elapsed seconds');
   assert.ok(!guidedStudioSrc.includes('setInterval(() => {\n      setActiveStepIdx'), 'Should not use fixed 4s interval that rushes to last step');
-  assert.ok(guidedStudioSrc.includes('Directing broadcast scenes & running Section 8 quality checks'), 'Must include realistic synthesis reassurance text');
+  assert.ok(guidedStudioSrc.includes('Writing the scenes and running the script check'), 'Must include realistic synthesis reassurance text');
 });
 
 test('Creative Engine: Master Script Synthesis enforces UGC Section 6 and M13d Eye-line rules', () => {
@@ -1616,8 +1616,8 @@ test('V2 Entry Points: CreationEntryHub exposes Brief, Existing Script, and Webs
   const hubSrc = fs.readFileSync(path.join(__dirname, '../src/components/v2/CreationEntryHub.jsx'), 'utf8');
   assert.ok(hubSrc.includes('Start with a Brief'), 'Hub must feature Start with a Brief');
   assert.ok(hubSrc.includes('Start with an Existing Script'), 'Hub must feature Start with an Existing Script');
-  assert.ok(hubSrc.includes('Start with a Website URL'), 'Hub must feature Start with a Website URL');
-  assert.ok(hubSrc.includes('18-Point Continuity Gate'), 'Hub must highlight 18-point continuity gate');
+  assert.ok(hubSrc.includes('Start with a Product Link'), 'Hub must feature Start with a Product Link');
+  assert.ok(hubSrc.includes('Script checks') && !hubSrc.includes('18-Point'), 'Hub names the script checks without a number the code does not back');
   assert.ok(hubSrc.includes('Devanagari script support'), 'Hub must highlight regional script support');
   assert.ok(hubSrc.includes('Every Platform Format'), 'Hub must highlight multi-format output');
   assert.ok(!/video engine|in-house/i.test(hubSrc), 'Hub must not claim an in-house video engine');
@@ -1688,7 +1688,7 @@ test('V2 Script Import Modal: 2-step review modal renders editable World Continu
 test('V2 Entry Point 3 (URL): UrlResearchModal handles URL extraction and pre-populates Stage 02 brief', () => {
   const urlModalSrc = fs.readFileSync(path.join(__dirname, '../src/components/v2/UrlResearchModal.jsx'), 'utf8');
   assert.ok(urlModalSrc.includes('/api/research/url'), 'Must call /api/research/url endpoint');
-  assert.ok(urlModalSrc.includes('Scan Website'), 'Must have scan website button');
+  assert.ok(urlModalSrc.includes('Read Page'), 'Must have a button that reads the page');
   assert.ok(urlModalSrc.includes('Proceed to Studio with Brief'), 'Must have proceed to studio action');
 
   let userContext = { businessName: '', brief: '', websiteUrl: '' };
@@ -1994,7 +1994,7 @@ test('V2 Single Starting Point: CreationEntryHub has exactly 3 creation entry po
   assert.ok(hubSrc.includes('Active Brand'), 'Must render active brand confirmation context');
   assert.ok(hubSrc.includes('Start with a Brief'), 'Must include Start with a Brief');
   assert.ok(hubSrc.includes('Start with an Existing Script'), 'Must include Start with an Existing Script');
-  assert.ok(hubSrc.includes('Start with a Website URL'), 'Must include Start with a Website URL');
+  assert.ok(hubSrc.includes('Start with a Product Link'), 'Must include Start with a Product Link');
   assert.ok(hubSrc.includes('★ Recommended'), 'Brief card must feature prominent Recommended badge');
 });
 
@@ -2186,8 +2186,9 @@ test('Business Onboarding: Adding a new business starts afresh with empty input 
 
   // Verify App.jsx passes editingBusiness or empty object, never leaking userContext into new business modal
   assert.ok(
-    appSrc.includes('initialData={editingBusiness || {}}'),
-    'App.jsx must pass editingBusiness || {} so new businesses start with empty inputs'
+    appSrc.includes('initialData={onboardingInitialData}')
+      && appSrc.includes("() => editingBusiness || (landingStart?.kind === 'url' ? { websiteUrl: landingStart.text } : {})"),
+    'App.jsx must pass editingBusiness or a blank form (plus a website link given on the landing page)'
   );
   assert.ok(
     !appSrc.includes('initialData={\n          editingBusiness || {\n            businessName:'),
@@ -2413,8 +2414,8 @@ test('Streamlined Script Stage: Directly follows Opening Hook, embedding Cast & 
 
   // 4. Script Stage (Screen07Script) presents Story Continuity with inline edit capabilities
   assert.ok(
-    guidedStudioSrc.includes("Here's your script: Broadcast & Camera Direction"),
-    'Script page title must emphasize broadcast execution & camera direction'
+    guidedStudioSrc.includes("Here's your script, scene by scene"),
+    'Script page title must say the script is read scene by scene'
   );
   assert.ok(
     guidedStudioSrc.includes('Story Continuity:'),

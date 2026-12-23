@@ -1,9 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
-import App from './App.jsx';
 import AdminGate from './admin/AdminGate.jsx';
-import { isAdminPath } from './utils/appRoutes.js';
+import { isAdminPath, isSitePath } from './utils/appRoutes.js';
 
 
 class GlobalErrorBoundary extends React.Component {
@@ -98,10 +97,31 @@ class GlobalErrorBoundary extends React.Component {
   }
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <GlobalErrorBoundary>
-      {isAdminPath(window.location.pathname) ? <AdminGate /> : <App />}
-    </GlobalErrorBoundary>
-  </React.StrictMode>
-);
+const path = window.location.pathname;
+const root = document.getElementById('root');
+
+// The public website loads without the app, and the app without the website's inner pages. The home page and the inner
+// pages arrive already written by the server, and stay on screen until this code is ready to take over.
+async function start() {
+  let page;
+  if (isAdminPath(path)) page = <AdminGate />;
+  else if (isSitePath(path)) {
+    const { default: SitePage } = await import('./site/SitePage.jsx');
+    page = <SitePage path={path} />;
+  } else {
+    const { default: App } = await import('./App.jsx');
+    window.__typedEarly = document.getElementById('lp-start-field')?.value || ''; // typed before this code was ready
+    page = <App />;
+  }
+  document.documentElement.classList.remove('signed-in'); // set by the home page's HTML (src/site/prerender.jsx)
+  ReactDOM.createRoot(root).render(
+    <React.StrictMode>
+      <GlobalErrorBoundary>{page}</GlobalErrorBoundary>
+    </React.StrictMode>
+  );
+}
+start().catch((err) => {
+  // The page's code couldn't be loaded (offline, or an old tab after an update): keep what is readable, else say so
+  console.error('Could not load the page:', err);
+  if (!root.childElementCount) root.textContent = 'This page could not load. Check your connection and refresh.';
+});

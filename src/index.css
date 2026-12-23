@@ -771,3 +771,13 @@ button:not(:disabled):active { transform: translateY(0.5px); }
   }
   .mic-recording { animation: none; box-shadow: 0 0 0 2px rgba(255, 122, 107, 0.6); }
 }
+
+/* Subscribe message (src/components/v2/SubscribeModal.jsx), shared by the website and the app */
+.cc-subscribe { width: min(460px, calc(100vw - 32px)); margin: auto; padding: 0; border: 1px solid var(--cc-line-3); border-radius: var(--cc-radius-lg); background: var(--cc-surface); color: var(--cc-text-1); box-shadow: var(--cc-shadow-float); }
+.cc-subscribe::backdrop { background: rgba(0, 0, 0, 0.72); }
+.cc-subscribe > div { position: relative; padding: 32px 28px 28px; }
+.cc-subscribe > div h2 { margin: 0; padding-right: 40px; font: 600 24px/1.2 var(--cc-font-display); letter-spacing: -0.02em; }
+.cc-subscribe p { margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: var(--cc-text-2); }
+.cc-subscribe-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.cc-subscribe-x { position: absolute; top: 18px; right: 16px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--cc-text-2); cursor: pointer; }
+.cc-subscribe-x:hover { background: var(--cc-hover); color: var(--cc-text-1); }

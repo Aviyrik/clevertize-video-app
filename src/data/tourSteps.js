@@ -9,7 +9,7 @@ const TOUR_STEPS = [
     targetSelector: '[data-tour="hub-entry-brief"]',
     title: 'Brief, Script, or Website',
     description:
-      'Start from a short brief, paste a script, or scan your website.',
+      'Start from a short brief, paste a script, or paste a product link.',
     placement: 'bottom',
     action: { label: 'Open Brief', type: 'go_brief' },
   },

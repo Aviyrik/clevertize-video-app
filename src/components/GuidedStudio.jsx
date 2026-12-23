@@ -954,7 +954,7 @@ export function Screen02Brief({
                 title="Scan your store or landing page to extract products & offers"
               >
                 <Globe size={14} />
-                <span>Scan URL</span>
+                <span>Product Link</span>
               </button>
             )}
           </div>
@@ -2873,7 +2873,7 @@ export function Screen06Story({
   // Step 0: 0-7s (Structuring narrative arc)
   // Step 1: 8-16s (Writing spoken dialogue)
   // Step 2: 17-26s (Directing camera setups & scene blocking)
-  // Step 3: 27s+ (Validating Section 8 Quality Gate)
+  // Step 3: 27s+ (Checking the script)
   const activeStepIdx = elapsedSec < 8 ? 0 : elapsedSec < 17 ? 1 : elapsedSec < 27 ? 2 : 3;
 
   const [tipIdx, setTipIdx] = useState(0);
@@ -2882,7 +2882,7 @@ export function Screen06Story({
     { label: 'Structuring 4-scene narrative arc', desc: 'Hook → Build → Turn → Resolution beat flow' },
     { label: 'Writing spoken dialogue', desc: `Authentic conversational ${userContext.language || 'English'} without ad-speak` },
     { label: 'Directing camera setups & scene blocking', desc: 'Calibrating shot sizes, angles & actor continuity' },
-    { label: 'Validating Section 8 Quality Gate', desc: 'Verifying hook retention, pace, and commercial broadcast standards' },
+    { label: 'Checking the script', desc: 'Checking the language, pace and claims' },
   ];
 
   const filmmakingTips = [
@@ -2948,7 +2948,7 @@ export function Screen06Story({
             Writing and polishing your script…
           </h2>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.4 }}>
-            Directing 4 broadcast-ready scenes with spoken dialogue and camera setups for {userContext.businessName || 'your brand'}.
+            Writing the scenes, dialogue and camera setups for {userContext.businessName || 'your brand'}.
           </p>
         </div>
 
@@ -3048,10 +3048,10 @@ export function Screen06Story({
         {/* Dynamic Reassurance footer */}
         <div style={{ fontSize: 12, color: 'var(--text-tertiary)', textAlign: 'center' }}>
           {elapsedSec < 28
-            ? 'Directing broadcast scenes & running Section 8 quality checks (~25–35s)'
+            ? 'Writing the scenes and running the script check (~25–35s)'
             : elapsedSec < 55
             ? 'Polishing scene blocking & conversational dialogue… almost ready!'
-            : 'Finalizing broadcast quality gate verification… wrapping up!'}
+            : 'Finishing the script check…'}
         </div>
       </div>
     );
@@ -3947,7 +3947,7 @@ export function Screen07Script({
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 600, margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>Here's your script: Broadcast & Camera Direction</span>
+            <span>Here's your script, scene by scene</span>
             <HelpTooltip
               title={HELP_TOOLTIPS.script_editing.title}
               body={HELP_TOOLTIPS.script_editing.body}
@@ -4948,7 +4948,7 @@ export function Screen08Video({
     },
     {
       title: 'Neural Keyframe Synthesis',
-      desc: 'Generating visual anchors and camera framing for all 4 broadcast scenes',
+      desc: 'Working out the look and camera framing of each scene',
       timeRange: '35–95s',
     },
     {
@@ -4957,19 +4957,19 @@ export function Screen08Video({
       timeRange: '95–165s',
     },
     {
-      title: 'Audio Mastering & Broadcast Assembly',
-      desc: 'Synchronizing dialogue cadence, sound mix, and high-definition MP4 encoding',
+      title: 'Sound and final file',
+      desc: 'Putting the dialogue, sound and pictures together in one MP4',
       timeRange: '165s+',
     },
   ];
 
   const videoProductionTips = [
-    'Character Continuity: Neural seed locks ensure actor faces, clothing, and shop details stay identical across every scene.',
+    'Check the characters: AI can change a face or an outfit between scenes, so watch for it in the finished video.',
     'First 3-Second Retention: Fast visual hooks and immediate context stop users from swiping past your ad on social feeds.',
     'Colloquial Realism: Conversational dialogue and eye contact make AI-generated commercials feel warm and natural.',
     'Mobile Audio Mastering: Spoken frequencies are enhanced to remain crystal clear even on noisy smartphone speakers.',
     'Continuous Setting: Using one consistent, well-lit store environment builds familiarity and long-term customer trust.',
-    'Broadcast Bitrate: Frames are encoded for maximum resolution with ultra-fast streaming playback on WhatsApp & Instagram.'
+    'Before you post: compare the product, price and any words in the video with the real thing.'
   ];
 
   const parseSeconds = (str) => {
@@ -5029,7 +5029,7 @@ export function Screen08Video({
             Producing your commercial…
           </h2>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.4, maxWidth: 500 }}>
-            {renderStatusText || `Rendering 4 broadcast-quality scenes for ${userContext.businessName || 'your business'} via neural production engine.`}
+            {renderStatusText || `Making the video for ${userContext.businessName || 'your business'}.`}
           </p>
         </div>
 

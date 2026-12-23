@@ -1,4 +1,4 @@
-// "Start with a Website URL": a site that can't be reached, a page with nothing on it, a parked domain or a page
+// "Start with a Product Link": a site that can't be reached, a page with nothing on it, a parked domain or a page
 // that isn't a business is a failure with the reason — never a success with a brand made from the web address and
 // an invented brief. The brand name comes from the page; "extracted" means the page gave us the details.
 const test = require("node:test");
