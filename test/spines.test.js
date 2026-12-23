@@ -56,7 +56,7 @@ async function chain(style, form = {}) {
 const shape = (o) => (Array.isArray(o) ? (o.length && typeof o[0] === "object" ? [shape(o[0])] : []) : o && typeof o === "object" ? Object.fromEntries(Object.keys(o).map((k) => [k, shape(o[k])])) : typeof o);
 
 test("each spine is its own versioned prompt file holding the document, and edits apply without a code change", () => {
-  for (const [name, title, owns, version] of [["brief", "CleverCut — Brief Spine", "/api/creative/ai-understanding", "2.0.0"], ["creative", "CleverCut — Creative Spine", "/api/creative/directions", "2.0.0"], ["script", "CleverCut — Script & Storyboard Spine", "/api/creative/synthesize-script", "3.0.0"]]) {
+  for (const [name, title, owns, version] of [["brief", "CleverCut — Brief Spine", "/api/creative/ai-understanding", "2.1.0"], ["creative", "CleverCut — Creative Spine", "/api/creative/directions", "2.1.0"], ["script", "CleverCut — Script & Storyboard Spine", "/api/creative/synthesize-script", "3.1.0"]]) {
     const sp = loadSpine(name);
     assert.equal(sp.version, version);
     assert.equal(sp.title, title);
@@ -66,10 +66,10 @@ test("each spine is its own versioned prompt file holding the document, and edit
   assert.ok(loadSpine("script").text.includes("S-M7 – Dialogue. Crisp and short: each character speaks at most one line per scene, up to about 12 words in a 5-second scene"));
   const file = path.join(SPINES_COPY, "creative.md");
   const original = fs.readFileSync(file, "utf8");
-  fs.writeFileSync(file, original.replace("version: 2.0.0", "version: 2.0.1").replace("C-M1 – Role.", "C-M1 – Role (edited)."));
+  fs.writeFileSync(file, original.replace("version: 2.1.0", "version: 2.1.1").replace("C-M1 – Role.", "C-M1 – Role (edited)."));
   const later = new Date(Date.now() + 5000);
   fs.utimesSync(file, later, later);
-  assert.equal(loadSpine("creative").version, "2.0.1");
+  assert.equal(loadSpine("creative").version, "2.1.1");
   assert.ok(loadSpine("creative").text.includes("C-M1 – Role (edited)."));
   fs.writeFileSync(file, original);
   fs.utimesSync(file, new Date(Date.now() + 10000), new Date(Date.now() + 10000));

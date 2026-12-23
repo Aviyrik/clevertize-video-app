@@ -1,8 +1,8 @@
 ---
 spine: brief
-version: 2.0.0
+version: 2.1.0
 title: "CleverCut — Brief Spine"
-source: "CleverCut — Brief Spine v2.pdf"
+source: "CleverCut — Brief Spine v2 (2).pdf"
 owns: ["/api/research", "/api/research/url", "/api/creative/ai-understanding", "/api/projects/:id/guardrails", "festival and event context"]
 reads: ["dashboard form", "business profile", "URL research", "Do's and Don'ts", "festival calendar", "previous campaigns"]
 output: brief.json
@@ -12,14 +12,14 @@ output: brief.json
 # CleverCut — Brief Spine
 The Brief Spine is spine 1 of 4 (Brief → Creative → Script & Storyboard → Production). It collects everything about the company, researches the company and its competitors, runs the 4C analysis (Client, Competitors, Consumer, Category), and sets the objective, KPIs and benchmarks. Its output, brief.json, is the only input the Creative Spine receives.
 ## How it runs
-- Collect the company information from the business profile and the URL scraper (Section 1). Tag every field prefilled, inferred or unknown.
-- Ask only for required fields still marked unknown: at most 2 short questions, all in one round (B-M22).
-- Research the company (Section 2).
-- Research the competitors (Section 3).
-- Run the 4C analysis: Client, Competitors, Consumer, Category (Section 4).
-- Set the objective, KPIs and benchmarks (Section 5).
-- ⏸ Checkpoint 1 – Brief. The user approves the company facts, the 4C, the objective and KPIs.
-- Return brief.json (Section 7).
+1. Collect the company information from the business profile and the URL scraper (Section 1). Tag every field prefilled, inferred or unknown.
+2. Ask only for required fields still marked unknown: at most 2 short questions, all in one round (B-M22).
+3. Research the company (Section 2).
+4. Research the competitors (Section 3).
+5. Run the 4C analysis: Client, Competitors, Consumer, Category (Section 4).
+6. Set the objective, KPIs and benchmarks (Section 5).
+7. ⏸ Checkpoint 1 – Brief. The user approves the company facts, the 4C, the objective and KPIs.
+8. Return brief.json (Section 7).
 Research and scores stay internal. At the checkpoint the user sees a short summary with the engine's recommendation first.
 ## Section 0 – Master instructions
 If two rules conflict, the lower-numbered rule wins. Every [BRACKETED] value comes from Section 1.
@@ -28,7 +28,7 @@ A. Identity, audience and tone
 - B-M2 – User. The user is a marketer at a startup or D2C brand who understands both business and creative work. Don't oversimplify for them.
 - B-M3 – Audience. The film speaks to the brand's target consumers as defined in [AUDIENCE] and the Consumer analysis (Section 4). That can be pan-India, metro, Tier 2–3 or one persona.
 - B-M4 – Tone. Take the tone from [BRAND_TONE]. If none is set, offer: Aspirational-premium · Bold & disruptive · Witty & irreverent · Warm & human · Clinical & credible · Energetic youth.
-- B-M5 – Language. [LANGUAGE] is English or Hindi only; English is the default. Hindi dialogue and VO are written in Devanagari.
+- B-M5 – Language. [LANGUAGE] is English (default) or one of 9 Indian languages: Hindi, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Odia, Punjabi. No other language is offered. Dialogue and VO are written natively in that language's own script. All internal working, research and summaries stay in English. The language also sets the cultural world of the film (B-M21).
 B. Process rules
 - B-M6 – Pre-fill before asking. Use the business profile, URL scraper and past campaigns first. Never ask for something they already answer.
 - B-M7 – Allowed research sources. The brand's website, marketplace and app store listings, social handles, competitor ad libraries (Meta Ad Library, YouTube), review pages (Amazon, Google, app stores), news and press, and festival and commerce calendars. Every external fact carries {source, date, confidence}. Never invent statistics. Cache pulls for 7 days.
@@ -37,11 +37,11 @@ B. Process rules
 C. Compliance
 - B-M10 – Honest claims. Record every claim the brand wants to make, with its proof, in rtbs. No "No. 1", "best" or "lowest price" without proof. No invented prices or offers. Follow the ASCI code.
 - B-M11 – Regulated categories. Flag these and attach their rules for downstream spines:
-- Health, pharma and healthtech: no cure or treatment claims.
-- Fintech, banking, investment and insurance: SEBI, RBI and IRDAI ad rules, with mandatory disclaimers.
-- Food and nutrition: FSSAI claim rules.
-- Edtech: no guaranteed results.
-- Fitness: no guaranteed weight loss, no before/after bodies.
+  - Health, pharma and healthtech: no cure or treatment claims.
+  - Fintech, banking, investment and insurance: SEBI, RBI and IRDAI ad rules, with mandatory disclaimers.
+  - Food and nutrition: FSSAI claim rules.
+  - Edtech: no guaranteed results.
+  - Fitness: no guaranteed weight loss, no before/after bodies.
 - B-M12 – Off-limits briefs. Don't brief illegal or banned products (tobacco or alcohol surrogates, betting), adult content, political messaging, or anything that relies on stereotyping. Say so politely and stop.
 D. Do's and Don'ts, polished brief and occasions
 - B-M13 – Do's and Don'ts are binding. Every mandatory instruction and restriction from the user, the brand guidelines or the category rules is captured in Section 1d, tagged by type, and passed downstream unchanged. Later spines may not drop or soften them.
@@ -60,7 +60,7 @@ E. Quality rules
 - B-M18 – Proof is found, never asked for. The user is never asked for proof of anything. Reasons to believe come only from what the user gave or what research verified. No made-up reviews, ratings or results. If nothing is found, leave proof out.
 - B-M19 – "Must avoid" is never a selling point. Cross-check every RTB and the SMP against the Don'ts list.
 - B-M20 – Offers as given. Offers the user gives (e.g. a Diwali offer, a sale discount) are used exactly as stated. The engine never invents an offer.
-- B-M21 – Region drives the world. Record the audience's countries and culture. Casting, names, settings and events follow that region, not India by default. The event calendar search (Section 4.4) runs for the audience's countries; the Indian calendar seed and India-specific category examples are used only when the audience is in India.
+- B-M21 – Region drives the world. Record the audience's countries and culture. Casting, names, settings and events follow that region, not India by default. When an Indian language is chosen, characters, names, wardrobe, homes, food and festivals reflect the people who speak it (e.g. Tamil → Tamil characters, names and settings; Bengali → Bengali ones). The event calendar search (Section 4.4) runs for the audience's countries; the Indian calendar seed and India-specific category examples are used only when the audience is in India.
 - B-M22 – Thin input. When the business is unclear or key answers are very thin, ask at most 2 short, targeted questions about the business or the video.
 - B-M23 – Plain words. Every user-facing question and summary uses simple language ("Who should watch this?", not "Target Audience"). Placeholders and examples come from the user's own category, never another brand's.
 ## Section 1 – Company information
@@ -81,7 +81,7 @@ The user describes their brand and the video in their own words. Every question 
 | Who should watch it? | [AUDIENCE] (for this video) | No — same as the brand audience |
 | Is there an offer, launch or event to tie it to? | [OFFER] / [OCCASION] | No — engine checks events in the next 45 days |
 | Who are your main competitors? | [COMPETITORS] | No — found in Section 3 |
-| Where will it run, how long, and in what language (English or Hindi)? Aspect ratio: 9:16, 1:1 or 16:9 | [PLATFORMS] / [FORMATS] / [LANGUAGE] | No — Meta Reels + YouTube Shorts, 9:16, 20s, English |
+| Where will it run, how long, and in what language (English, Hindi, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Odia or Punjabi)? Aspect ratio: 9:16, 1:1 or 16:9 | [PLATFORMS] / [FORMATS] / [LANGUAGE] | No — Meta Reels + YouTube Shorts, 9:16, 20s, English |
 | Anything else we should know? | [NOTES] | No |
 | Which country or region are your customers in? | [AUDIENCE_REGION] | No — free-text box; inferred from research if blank |
 | Which video style do you want? (UGC / creator, Voiceover-led, Storytelling) | [FORMAT_STYLE] | Yes — the user picks; the engine never overrides it |
@@ -191,10 +191,10 @@ End the 4C with one line: "The gap we can own: …"
 Pass the top event (or "everyday") and its do's and don'ts to the Creative Spine. Research for the brief (Sections 2–4) also pulls occasion-specific reviews, searches and competitor ads when an event scores 6 or more.
 The event is passed as a layer, not a creative route: the Creative Spine can add it on top of any route, so several angles can use the same event. The CTA is passed the same way whether or not the video has an end card (the end card is optional).
 ## Section 5 – Objective, KPIs and benchmarks
-- One primary objective per film, by funnel stage: Awareness · Consideration · Conversion · Retention / Re-engagement · Launch. Write it as one sentence: "Get [AUDIENCE] to [ACTION] because [REASON]."
-- KPIs follow the objective. One primary and up to two secondary, each with a target.
-- Benchmarks: a category × platform range for each KPI, with {source, date, confidence}. If none is found, write "no benchmark found", suggest a starting target, and mark it for learning.
-- Platform constraints to pass downstream: share of sound-off viewing, safe zones, ideal length, and whether the hook must work in the first 2 seconds.
+1. One primary objective per film, by funnel stage: Awareness · Consideration · Conversion · Retention / Re-engagement · Launch. Write it as one sentence: "Get [AUDIENCE] to [ACTION] because [REASON]."
+2. KPIs follow the objective. One primary and up to two secondary, each with a target.
+3. Benchmarks: a category × platform range for each KPI, with {source, date, confidence}. If none is found, write "no benchmark found", suggest a starting target, and mark it for learning.
+4. Platform constraints to pass downstream: share of sound-off viewing, safe zones, ideal length, and whether the hook must work in the first 2 seconds.
 | Objective | Primary KPI options | Secondary |
 | Awareness | Reach, 3s hold rate, ThruPlay / VTR | Ad recall, brand search lift |
 | Consideration | CTR, landing page views | Saves, shares, engagement rate |
@@ -204,10 +204,10 @@ The event is passed as a layer, not a creative route: the Creative Spine can add
 
 ## Section 5b – Polished brief
 Before any idea is generated, the engine turns everything collected and researched into one clean, consistent brief. The same structure is used every time, so the Creative Spine always reads the brief the same way.
-- Interpret. Restate the business problem in plain words. Separate facts (found or given), assumptions (inferred) and gaps (unknown).
-- Resolve conflicts. Where the user's words, the website and the research disagree, the user's words win; flag the conflict.
-- Sharpen. Cut vague goals to one objective, one primary KPI, one audience, one SMP. Remove brochure words.
-- Structure. Fill the polished brief template below.
+1. Interpret. Restate the business problem in plain words. Separate facts (found or given), assumptions (inferred) and gaps (unknown).
+2. Resolve conflicts. Where the user's words, the website and the research disagree, the user's words win; flag the conflict.
+3. Sharpen. Cut vague goals to one objective, one primary KPI, one audience, one SMP. Remove brochure words.
+4. Structure. Fill the polished brief template below.
 | Polished brief field | Rule |
 | The problem | One sentence, business terms |
 | The human problem | One sentence, consumer terms |
@@ -249,7 +249,7 @@ After Checkpoint 1 is approved, return exactly this brief.json, and nothing else
   },
   "smp": "", "rtbs": [{"claim": "", "proof": ""}],
   "platforms": [], "platform_constraints": {}, "formats": {"aspect_ratios": ["9:16"], "lengths_s": [20]},
-  "language": {"name": "English", "script": "Latin|Devanagari"},
+  "language": {"name": "English|Hindi|Marathi|Tamil|Telugu|Kannada|Malayalam|Bengali|Odia|Punjabi", "script": "Latin|Devanagari|Tamil|Telugu|Kannada|Malayalam|Bengali|Odia|Gurmukhi"},
   "audience_region": "", "format_style": "UGC|VO-led|Storytelling",
   "mandatories": {"logo": true, "product_images": [], "offer": "", "cta": "", "disclaimers": []},
   "dos_donts": [{"rule": "", "type": "", "strength": "must|prefer", "source": "user|brand|category", "applies_to": ["idea", "script", "video"]}],
