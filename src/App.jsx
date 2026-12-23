@@ -49,6 +49,7 @@ import AuthScreen from './components/v2/AuthScreen.jsx';
 import LandingPage from './landing/LandingPage.jsx';
 import { forgetLandingStart, waitingLandingStart } from './utils/landingStart.js';
 import NotFoundScreen from './components/v2/NotFoundScreen.jsx';
+import NoCreditsModal from './components/v2/NoCreditsModal.jsx';
 import { isKnownAppPath, isLoginPath, pathForView, viewForPath, initialViewForPath } from './utils/appRoutes.js';
 import EmailVerificationScreen from './components/v2/EmailVerificationScreen.jsx';
 import ResetPasswordScreen from './components/v2/ResetPasswordScreen.jsx';
@@ -2216,6 +2217,15 @@ export default function App() {
     }
     loadCredits().catch(() => {});
   }, [authToken, activeAppView, videoUrl, isRendering, isBusy]);
+  // Out of credits: ask for an invite code or a plan before starting a video. The server has the last word (402).
+  const [isNoCreditsOpen, setIsNoCreditsOpen] = useState(false);
+  const askForCreditsIfNeeded = () => {
+    const c = creditsSummary;
+    if (!c || !c.enabled || c.unlimited) return false;
+    if (c.balance >= Math.min(...(c.prices || []).map((p) => p.credits), Infinity)) return false;
+    setIsNoCreditsOpen(true);
+    return true;
+  };
   // The Credits page only exists while credits are switched on
   useEffect(() => {
     if (activeAppView === 'credits' && creditsSummary && !creditsSummary.enabled) setIsNotFound(true);
@@ -4363,7 +4373,7 @@ export default function App() {
 
     if (!res.ok) {
       if (data && data.error) {
-        throw new Error(data.error);
+        throw Object.assign(new Error(data.error), { code: data.code });
       }
       if (res.status === 413) {
         throw new Error('Uploaded files are too large. Please use a smaller product photo or logo image (under 5MB).');
@@ -5632,6 +5642,7 @@ export default function App() {
   // Secondary post-generation action: regenerate video for the currently completed script without
   // clearing the script or starting a new creative direction.
   const handleRegenerateCurrentVideo = async () => {
+    if (askForCreditsIfNeeded()) return;
     setErrorMessage('');
     setQualityFailures([]);
     activeVideoUrlRef.current = '';
@@ -5670,6 +5681,7 @@ export default function App() {
       setErrorMessage('No script scenes found. Please complete the script stage first.');
       return;
     }
+    if (askForCreditsIfNeeded()) return;
 
     setErrorMessage('');
     setIsRendering(true);
@@ -5744,6 +5756,7 @@ export default function App() {
       if (studioSessionRef.current !== session) return;
       stopTimer();
       setIsRendering(false);
+      if (err.code === 'NOT_ENOUGH_CREDITS') setIsNoCreditsOpen(true);
       setErrorMessage(err.message || 'Error occurred while initiating video render.');
     }
   };
@@ -6253,6 +6266,8 @@ export default function App() {
               onOpenProject={handleOpenProject}
               currentUser={currentUser}
               onNavigateProjects={() => setActiveAppView('projects')}
+              credits={creditsSummary}
+              onOpenCredits={() => setActiveAppView('credits')}
             />
           ) : (activeAppView === 'projects' || activeAppView === 'library') ? (
             <ScriptLibraryView
@@ -6308,6 +6323,7 @@ export default function App() {
             />
           ) : studioMode === 'simple' ? (
             <SimpleBusinessStudio
+              onAskForCredits={askForCreditsIfNeeded}
               key={`simple-studio-${brandResetKey}-${simpleStudioKey}`}
               initialDraft={simpleResumeDraft}
               onDraftChange={handleSimpleDraftChange}
@@ -7126,6 +7142,7 @@ export default function App() {
             isBusy={isBusy}
             elapsedTime={elapsedTime}
             onApproveScript={() => {
+              if (askForCreditsIfNeeded()) return;
               markStageComplete('script');
               setStudioStage('video');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -7427,6 +7444,15 @@ export default function App() {
         }}
         onComplete={handleOnboardingComplete}
         initialData={onboardingInitialData}
+      />
+
+      <NoCreditsModal
+        isOpen={isNoCreditsOpen}
+        balance={creditsSummary?.balance || 0}
+        onClose={() => setIsNoCreditsOpen(false)}
+        onLoad={loadCredits}
+        onRedeem={redeemCreditCode}
+        onSeePlans={() => setActiveAppView('credits')}
       />
 
       {/* Account Settings & Delete Account Modal */}

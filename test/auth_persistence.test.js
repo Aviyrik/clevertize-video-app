@@ -1,3 +1,4 @@
+process.env.CREDITS_ENABLED = "false"; // these videos are about something else; credits have their own tests
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

@@ -2,6 +2,7 @@
 // network layer. For each case — credits exhausted (both providers), a rate limit, a network timeout, a malformed
 // answer — the user must get plain language (no vendor, no billing instructions, no internal wording), the server log
 // must carry the real cause, and the team must be alerted.
+process.env.CREDITS_ENABLED = "false"; // these videos are about something else; credits have their own tests
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");

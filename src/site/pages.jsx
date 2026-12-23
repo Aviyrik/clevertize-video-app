@@ -204,7 +204,7 @@ export const HELP = [
     ['Are the people in the videos real?', 'No. They are made by AI. Never present them as real customers or doctors.'],
   ]],
   ['Credits and payment', [
-    ['What does it cost?', 'Your first video is free. After that you choose a monthly plan by how many videos you need. The plans are on the pricing page.'],
+    ['What does it cost?', 'Signing up and writing scripts is free. Making a video uses a credit. A new account starts with 0 credits, and you get them with a plan or an invite code. The plans are on the pricing page.'],
     ['Where do I enter an invite code?', 'Open Credits in the app and type it there. If you came through an invite link, it is added for you after you sign up.'],
     ['What if a video fails?', 'The credit goes back to your balance automatically.'],
   ]],
@@ -258,7 +258,7 @@ const page = (path, title, description, render, extra = {}) => ({ path, title, d
 /** Every public page except the home page: address, search title and description, and what it shows. */
 export const PAGES = [
   page('/product', 'How it works: from a brief to a video ad', 'Three scripts from one brief, read before anything is filmed, and a video in 11 languages and three shapes. See each step, both modes and the full details.', () => <Product />),
-  page('/pricing', 'Pricing: plans for shops, brands and agencies', 'Start with a free video, then choose a monthly plan by how many video ads you need. Every plan has every feature, and failed videos return the credit.', () => <><Pricing /><Closing title="Your first video is free" text="Write a few lines and read three scripts for it. No card needed." /></>),
+  page('/pricing', 'Pricing: plans for shops, brands and agencies', 'Sign up and write scripts for free, then choose a monthly plan by how many video ads you need. Every plan has every feature, and failed videos return the credit.', () => <><Pricing /><Closing title="Read your scripts first" text="Signing up and writing scripts is free. You need credits only when you make a video." /></>),
   page('/industries', 'Video ads by industry', 'How to advertise a fashion, jewellery, food, skincare, fitness or real estate business: a sample brief, three ad ideas and what to include for each.', () => <Industries />),
   page('/guides', 'Guides to making better video ads', 'Practical guides on briefs, video sizes, AI labels in India and the 2027 festival calendar.', () => <GuidesList />),
   ...GUIDES.map((g) => page(`/guides/${g.slug}`, g.title, g.description, () => <Guide guide={g} />, { crumbs: [['Guides', '/guides'], [g.title]], article: g.date, image: `/photos/${g.photo}.webp` })),

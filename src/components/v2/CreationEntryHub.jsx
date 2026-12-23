@@ -12,6 +12,7 @@ import {
   Zap,
   FileText,
   Clock,
+  Ticket,
 } from 'lucide-react';
 
 export default function CreationEntryHub({
@@ -28,6 +29,8 @@ export default function CreationEntryHub({
   currentUser = null,
   onNavigateProjects,
   onEditBrand,
+  credits = null,
+  onOpenCredits,
 }) {
   return (
     <div style={{ maxWidth: 960, margin: '0 auto', padding: 'clamp(24px, 4vw, 44px) clamp(14px, 3vw, 24px) 60px', width: '100%', boxSizing: 'border-box' }}>
@@ -57,6 +60,18 @@ export default function CreationEntryHub({
           Pick a starting point.
         </p>
       </div>
+
+      {/* No credits yet: say so before they write a script, and where to get some */}
+      {credits && credits.enabled && !credits.unlimited && credits.balance < 1 && (
+        <div data-testid="hub-no-credits" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px 16px', marginBottom: 18, padding: '16px 18px', borderRadius: 'var(--cc-radius-md)', border: '1px solid var(--cc-line-3)', backgroundColor: 'var(--cc-raised)' }}>
+          <Ticket size={20} aria-hidden="true" style={{ color: 'var(--cc-text-2)', flexShrink: 0 }} />
+          <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+            <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--cc-text-1)' }}>You have 0 credits</div>
+            <p style={{ margin: '2px 0 0', fontSize: 13, lineHeight: 1.5, color: 'var(--cc-text-2)' }}>You can write and read scripts now. To make a video, add an invite code or choose a plan.</p>
+          </div>
+          <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={onOpenCredits}>Add credits</button>
+        </div>
+      )}
 
       {/* Active Brand Context Banner OR Setup Prompt */}
       {businessName ? (

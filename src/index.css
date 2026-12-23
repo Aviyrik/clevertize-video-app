@@ -781,3 +781,5 @@ button:not(:disabled):active { transform: translateY(0.5px); }
 .cc-subscribe-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
 .cc-subscribe-x { position: absolute; top: 18px; right: 16px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--cc-text-2); cursor: pointer; }
 .cc-subscribe-x:hover { background: var(--cc-hover); color: var(--cc-text-1); }
+
+@media (max-width: 900px) { .header-credits-word { display: none; } }

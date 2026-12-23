@@ -243,3 +243,22 @@ test("deleting the account deletes its credit history", async () => {
   await db.deleteUser(user.id);
   assert.equal(await db.getCreditBalance(user.id), 0);
 });
+
+test("with nothing set, credits are on and a new account starts with 0: no video until a code is added", async () => {
+  const saved = [process.env.CREDITS_ENABLED, process.env.FREE_CREDITS];
+  delete process.env.CREDITS_ENABLED;
+  delete process.env.FREE_CREDITS;
+  try {
+    const { token } = await newUser("fresh");
+    const mine = (await api("GET", "/api/credits", token)).body;
+    assert.deepEqual([mine.enabled, mine.balance, mine.history], [true, 0, []]);
+    const before = provider.started;
+    const refused = await render(token);
+    assert.deepEqual([refused.status, refused.body.code], [402, "NOT_ENOUGH_CREDITS"]);
+    assert.equal(provider.started, before, "nothing was spent");
+    const [code] = await credits.createCodes({ credits: 2 });
+    assert.equal((await api("POST", "/api/credits/redeem", token, { code })).body.balance, 2);
+    assert.equal((await render(token)).status, 200);
+    assert.equal(await balance(token), 1);
+  } finally { [process.env.CREDITS_ENABLED, process.env.FREE_CREDITS] = saved; }
+});

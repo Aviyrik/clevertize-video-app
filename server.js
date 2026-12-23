@@ -18,7 +18,7 @@ const videoStore = require("./engine/videoStore"); // legacy Supabase copies: on
 const renderLimit = require("./engine/renderLimit"); // videos per user per day
 const admin = require("./engine/admin"); // the admin page's API, for ADMIN_EMAILS only
 const settings = require("./engine/settings"); // limits, credits and prices, as set on the admin page
-const credits = require("./engine/credits"); // what a video costs a user (off unless CREDITS_ENABLED=true)
+const credits = require("./engine/credits"); // what a video costs a user (on unless CREDITS_ENABLED=false)
 const videoStorage = require("./engine/videoStorage"); // our copy of every video (R2), signed URLs only
 const { extractSceneParts, compileShotSpecification, compileShotPrompt } = require("./engine/compiler");
 const creative = require("./engine/creative");
@@ -2380,8 +2380,9 @@ app.get("/api/health", (req, res) => {
 });
 
 // ---- small config probe for the UI ----
-app.get("/api/config", (req, res) => {
+app.get("/api/config", settings.middleware, (req, res) => {
   res.json({
+    credits: { on: credits.isEnabled(), forNewUsers: credits.freeCredits() },
     anthropic: !!process.env.ANTHROPIC_API_KEY,
     magnific: !!process.env.MAGNIFIC_API_KEY,
     hooksPulled: HOOKS_PULLED,

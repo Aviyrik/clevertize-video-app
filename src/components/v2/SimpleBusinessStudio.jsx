@@ -95,6 +95,7 @@ export default function SimpleBusinessStudio({
   onUploadProductPhoto = null,
   onRemoveProductPhoto = null,
   onSwitchToDirectorMode,
+  onAskForCredits = null, // opens the credits message and returns true when there are none
   onProduceVideo, // (packageData) => Promise<videoUrl>
   onSaveProject,
   onEditBrand,
@@ -297,6 +298,7 @@ export default function SimpleBusinessStudio({
 
   const handleStartProduction = async () => {
     if (!selectedPackage) return;
+    if (onAskForCredits && onAskForCredits()) return;
     setStep(3);
     if (onProduceVideo) {
       const derivedSetting = (

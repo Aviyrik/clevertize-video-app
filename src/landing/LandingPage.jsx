@@ -67,6 +67,7 @@ const QUESTIONS = [
   ['How long can the video be?', '15, 20 or 30 seconds, in vertical, square or wide.'],
   ['Will the people in the ad be real?', 'No. The people and places are made by AI, so nobody has to be cast, paid or filmed. If you need your own staff or shop on screen, a crew is the better choice.'],
   ['Can I use the ad anywhere?', 'Yes. The scripts and videos made for you are yours to use, including in paid ads on Instagram, Facebook and YouTube.'],
+  ['Is it free?', 'Signing up and writing scripts is free. Making a video uses a credit, and a new account starts with 0. You get credits with a plan or an invite code.'],
   ['When do I need an account?', 'When you start. It takes a minute, and whatever you typed here is waiting for you inside.'],
 ];
 
@@ -308,7 +309,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
           <div>
             <StartBox onStart={onStart} />
             <p className="lp-note" id="lp-start-note">
-              {hasInvite ? 'Your invite code is saved. Sign up and it is added to your account.' : 'You sign up on the next step. What you typed comes with you.'}
+              {hasInvite ? 'Your invite code is saved. Sign up and it is added to your account.' : 'You sign up on the next step. Scripts are free, and making a video needs credits.'}
             </p>
           </div>
         </div>
@@ -339,7 +340,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
 
       <section className="lp-section" id="price">
         <div className="lp-price">
-          <div><h2>Your first video is free</h2><p>After that, choose a plan by how many videos you need in a month. Every plan has every feature.</p><a className="cc-btn cc-btn--secondary cc-btn--lg" href="/pricing">See the plans</a></div>
+          <div><h2>Scripts are free. Videos use credits.</h2><p>Sign up and read your three scripts first. When you want the video, choose a plan or add an invite code.</p><a className="cc-btn cc-btn--secondary cc-btn--lg" href="/pricing">See the plans</a></div>
           <dl>
             <div><dt>1 credit</dt><dd>One video of up to 30 seconds, in any shape and language</dd></div>
             <div><dt>0 credits</dt><dd>Writing scripts, changing them and asking for new ones</dd></div>

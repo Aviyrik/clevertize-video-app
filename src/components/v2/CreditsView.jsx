@@ -33,7 +33,7 @@ export default function CreditsView({ summary, onReload, onRedeem }) {
     <div style={{ maxWidth: 1010, margin: '0 auto', width: '100%', padding: '36px 24px 60px', display: 'flex', flexDirection: 'column', gap: 28 }}>
       <div>
         <h1 style={{ margin: '0 0 6px', fontSize: 28, fontWeight: 600, color: 'var(--cc-text-1)', fontFamily: 'var(--cc-font-display)' }}>Credits</h1>
-        <p style={noteStyle}>Your balance, invite codes and credit history.</p>
+        <p style={noteStyle}>One credit makes one video. Add an invite code or choose a plan to get credits.</p>
       </div>
 
       <CreditsSection title="Your balance" isOpen onLoad={onReload} onRedeem={onRedeem} headingStyle={headingStyle} cardStyle={cardStyle} />
@@ -58,7 +58,7 @@ export default function CreditsView({ summary, onReload, onRedeem }) {
             ))}
           </div>
           <SubscribeModal plan={chosen} onClose={() => setChosen(null)}>
-            <p>If you have an invite code, you can add it above to get more videos now.</p>
+            <p>If you have an invite code, you can add it above and start now.</p>
           </SubscribeModal>
         </section>
       )}
