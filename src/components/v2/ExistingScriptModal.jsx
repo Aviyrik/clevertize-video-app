@@ -780,7 +780,7 @@ export default function ExistingScriptModal({
               </div>
               <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)' }}>
                 {isValidating
-                  ? 'Running Section 8 quality & continuity checks…'
+                  ? 'Checking quality and continuity…'
                   : modalStep === 2
                   ? 'Review cast, setting, and shots before importing.'
                   : 'Paste your script to run quality checks and prep scenes.'}
@@ -1245,7 +1245,7 @@ export default function ExistingScriptModal({
                       }}
                     >
                       {validationResult?.passedGate
-                        ? 'Section 8 Quality Gate Passed — Script Ready for Video'
+                        ? 'Script check passed. Ready for video'
                         : 'Script Imported with Formatting Adjustments'}
                     </span>
                   </div>

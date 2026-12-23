@@ -11,8 +11,8 @@
 // user who closes the page still gets their credits back.
 //
 // Changed on the admin page (engine/settings.js); the environment variables are only the starting values.
-//   CREDITS_ENABLED    "true" turns credits on (off by default: nothing is charged and no table is needed)
-//   FREE_CREDITS       credits a new user starts with (default 1)
+//   CREDITS_ENABLED    "true" turns credits on (the default); "false" turns them off and nothing is charged
+//   FREE_CREDITS       credits a new user starts with (default 0: they add an invite code or take a plan)
 //   VIDEO_CREDIT_COST  credits per video (default 1). One number is the price for each 30 seconds or part of it; or
 //                      set a price per length: "15:3,20:4,30:6"
 // The team list (UNLIMITED_VIDEO_EMAILS, engine/renderLimit.js) is not charged.
@@ -26,9 +26,9 @@ const NEVER_STARTED_MS = 15 * 60 * 1000; // a hold with no render after this lon
 const GIVE_UP_MS = 24 * 60 * 60 * 1000; // a render with no video after this long is not coming
 const SWEEP_MIN_AGE_MS = 2 * 60 * 1000;
 
-const isEnabled = () => settings.isOn("CREDITS_ENABLED");
+const isEnabled = () => !String(settings.value("CREDITS_ENABLED") ?? "").trim() || settings.isOn("CREDITS_ENABLED");
 const wholeNumber = (v, fallback) => (/^\d{1,6}$/.test(String(v ?? "").trim()) ? Number(String(v).trim()) : fallback);
-const freeCredits = () => wholeNumber(settings.value("FREE_CREDITS"), 1);
+const freeCredits = () => wholeNumber(settings.value("FREE_CREDITS"), 0);
 
 /** [{ seconds, credits }], shortest first. */
 function prices() {

@@ -3994,7 +3994,7 @@ export function Screen07Script({
             fontWeight: 600,
           }}>
             <CheckCircle2 size={12} />
-            <span>Section 8 Gate: Passed</span>
+            <span>Script check passed</span>
           </div>
 
           <div style={{
@@ -4123,11 +4123,11 @@ export function Screen07Script({
               {(character1 || editChar1Val) && (
                 <span style={{ color: 'var(--text-secondary)', display: 'block', flex: '1 1 260px', minWidth: 0, lineHeight: 1.5 }}>
                   <span><Users size={13} aria-hidden="true" style={{ display: 'inline-block', verticalAlign: '-2px', marginRight: 5, opacity: 0.8 }} />Cast:</span>{' '}
-                  <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{character1 || editChar1Val}</strong>
+                  <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{String(character1 || editChar1Val).replace(/\s*\[ref:[^\]]*\]/g, '')}</strong>
                   {(character2 || editChar2Val) && (
                     <>
                       <span style={{ color: 'var(--text-tertiary)' }}> & </span>
-                      <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{character2 || editChar2Val}</strong>
+                      <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{String(character2 || editChar2Val).replace(/\s*\[ref:[^\]]*\]/g, '')}</strong>
                     </>
                   )}
                 </span>
@@ -5062,7 +5062,7 @@ export function Screen08Video({
             alignItems: 'center',
             gap: 5
           }}>
-            <span>Typical render: ~2–4 mins</span>
+            <span>Typical render: ~4–8 mins</span>
           </div>
         </div>
 

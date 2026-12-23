@@ -1264,6 +1264,12 @@ export default function AppShell({
             )}
           </div>
 
+          {credits && credits.enabled && !credits.unlimited && activeView !== 'credits' && (
+            <button type="button" className="cc-btn cc-btn--ghost cc-btn--sm" data-testid="header-credits" onClick={() => onSelectView('credits')} aria-label={`${credits.balance} ${credits.balance === 1 ? 'credit' : 'credits'}. Open Credits`}>
+              <Ticket size={14} aria-hidden="true" />
+              <span>{credits.balance}<span className="header-credits-word"> {credits.balance === 1 ? 'credit' : 'credits'}</span></span>
+            </button>
+          )}
           {(activeView === 'studio' || activeView === 'hub' || activeView === 'home') && (
             <>
               {/* Compact Mobile Topbar Mode Switcher Pill (visible <= 768px) */}

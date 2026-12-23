@@ -673,7 +673,7 @@ export function IdeaGenerationLoader({ businessName, category, objective, compac
         'State the key customer benefit within the first 5 seconds.',
       ]}
       tipPrefix="Tip"
-      estimatedDuration="~6–10s"
+      estimatedDuration="~30–60s"
       metadata={[
         businessName ? { label: 'Brand', value: businessName, isPill: true } : null,
         objective ? { label: 'Goal', value: objective, isPill: true } : null,
@@ -705,7 +705,7 @@ export function HookGenerationLoader({ businessName, ideaTitle, compact = false,
         'Opening with a familiar habit earns instant viewer buy-in.',
       ]}
       tipPrefix="Tip"
-      estimatedDuration="~5–9s"
+      estimatedDuration="~1 min"
       metadata={[
         businessName ? { label: 'Brand', value: businessName, isPill: true } : null,
         ideaTitle ? { label: 'Concept', value: ideaTitle, isPill: true } : null,
@@ -736,7 +736,7 @@ export function StoryGenerationLoader({ businessName, hookText, compact = false,
         'One continuous setting prevents distracting background jumps between shots.',
       ]}
       tipPrefix="Tip"
-      estimatedDuration="~6–10s"
+      estimatedDuration="~30–60s"
       metadata={[
         businessName ? { label: 'Brand', value: businessName, isPill: true } : null,
       ].filter(Boolean)}
@@ -768,7 +768,7 @@ export function ScriptGenerationLoader({ businessName, elapsedTime, compact = fa
       ]}
       tipPrefix="Tip"
       elapsedTime={elapsedTime}
-      estimatedDuration="~8–14s"
+      estimatedDuration="~4–6 mins"
       metadata={[
         businessName ? { label: 'Brand', value: businessName, isPill: true } : null,
         { label: 'Format', value: '4 Scenes', isPill: true },
@@ -819,17 +819,17 @@ export function SimpleAdPackagesLoader({ businessName, category, compact = false
       icon={Sparkles}
       badgeLabel=""
       title="Writing 3 script options…"
-      subtitle={`Creating UGC, Story, and Direct Offer scripts for ${businessName || 'your business'}.`}
+      subtitle={`Writing three different scripts for ${businessName || 'your business'}.`}
       stages={[
         { title: 'Analyzing Brief', desc: 'Extracting offer, audience, and tone' },
         { title: 'Writing 3 Concepts', desc: 'Generating distinct hooks and scenes' },
         { title: 'Polishing Prompts', desc: 'Preparing dialogue and camera direction' },
       ]}
       tips={[
-        'You can preview all scenes in each option before starting video rendering.',
+        'You can read every scene of each script before the video is made.',
       ]}
       tipPrefix="Tip"
-      estimatedDuration="~8–15s"
+      estimatedDuration="~1–3 mins"
       metadata={[
         businessName ? { label: 'Business', value: businessName, isPill: true } : null,
         category ? { label: 'Category', value: category, isPill: true } : null,
@@ -872,7 +872,7 @@ export function SimpleVideoProductionLoader({
       ]}
       tipPrefix="Note"
       elapsedTime={elapsedTime}
-      estimatedDuration="~2–3 mins"
+      estimatedDuration="~4–8 mins"
       metadata={[
         businessName ? { label: 'Brand', value: businessName, isPill: true } : null,
         { label: 'File', value: 'MP4', isPill: true },
@@ -1008,12 +1008,12 @@ export function ScriptVerificationLoader({
       subtitle={`Checking continuity and camera formatting for ${businessName || 'your video'}.`}
       stages={[
         { title: 'Parsing Scene Beats', desc: 'Reading Hook, Build, Turn, and Resolution beats', timeRange: '0–8s' },
-        { title: 'Section 8 Quality Gate', desc: 'Checking single setting, cast continuity, and framing', timeRange: '8–22s' },
+        { title: 'Script check', desc: 'Checking single setting, cast continuity, and framing', timeRange: '8–22s' },
         { title: 'Structuring Video Shots', desc: 'Separating dialogue and camera motion', timeRange: '22s+' },
       ]}
       tips={[
         'Keeping one consistent setting prevents background shifts between shots.',
-        'Section 8 Quality Gate keeps cast and dialogue pacing consistent.',
+        'The script check keeps cast and dialogue pacing consistent.',
       ]}
       tipPrefix="Tip"
       estimatedDuration="~15–35s"

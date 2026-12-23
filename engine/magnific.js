@@ -297,7 +297,7 @@ async function startRun(values) {
   }
   const runId = data.workflow_run_identifier || data.id || data.run_id || data.runId || data.data?.id;
   if (!runId) throw failVideo("run", { kind: "malformed", message: "No run id in the response", raw: data });
-  alerts.markProviderHealthy("video");
+  alerts.markProviderHealthy("video", { working: true });
   return runId;
 }
 

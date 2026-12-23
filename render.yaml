@@ -28,9 +28,9 @@ services:
         value: "400"
       # starting values; all of these are changed on /admin (Settings)
       - key: CREDITS_ENABLED
-        value: "false"
+        value: "true"
       - key: FREE_CREDITS
-        value: "1"
+        value: "0"
       - key: VIDEO_CREDIT_COST
         value: "1"
       - key: FLOW_916_PRODUCT_LOGO

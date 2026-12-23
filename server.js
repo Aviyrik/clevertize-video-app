@@ -18,7 +18,7 @@ const videoStore = require("./engine/videoStore"); // legacy Supabase copies: on
 const renderLimit = require("./engine/renderLimit"); // videos per user per day
 const admin = require("./engine/admin"); // the admin page's API, for ADMIN_EMAILS only
 const settings = require("./engine/settings"); // limits, credits and prices, as set on the admin page
-const credits = require("./engine/credits"); // what a video costs a user (off unless CREDITS_ENABLED=true)
+const credits = require("./engine/credits"); // what a video costs a user (on unless CREDITS_ENABLED=false)
 const videoStorage = require("./engine/videoStorage"); // our copy of every video (R2), signed URLs only
 const { extractSceneParts, compileShotSpecification, compileShotPrompt } = require("./engine/compiler");
 const creative = require("./engine/creative");
@@ -283,6 +283,7 @@ app.use(express.json({ limit: "25mb" }));
 // internal wording is replaced with plain language before it leaves (and logged in full). Routes should still use
 // publicErrors.sendError in their catch blocks; this catches anything that doesn't.
 app.use(publicErrors.responseGuard());
+app.use(require("./engine/requestContext").middleware);
 // index: false — the page shell is served by the catch-all below, which sets the right status
 // (404 for unknown addresses) and fills in absolute share-image URLs.
 app.use(express.static(path.join(__dirname, "dist"), {
@@ -2380,8 +2381,9 @@ app.get("/api/health", (req, res) => {
 });
 
 // ---- small config probe for the UI ----
-app.get("/api/config", (req, res) => {
+app.get("/api/config", settings.middleware, (req, res) => {
   res.json({
+    credits: { on: credits.isEnabled(), forNewUsers: credits.freeCredits() },
     anthropic: !!process.env.ANTHROPIC_API_KEY,
     magnific: !!process.env.MAGNIFIC_API_KEY,
     hooksPulled: HOOKS_PULLED,

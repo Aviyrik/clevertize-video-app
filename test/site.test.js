@@ -78,3 +78,9 @@ test('pricing: plans are complete, yearly costs less, and Subscribe says payment
   assert.match(read('src/components/v2/SubscribeModal.jsx'), /Subscriptions are coming soon/);
   assert.match(read('src/components/v2/SubscribeModal.jsx'), /nothing has been charged/);
 });
+
+test('website: never promises a free video, because a new account starts with 0 credits', () => {
+  const text = ['src/landing/LandingPage.jsx', 'src/site/pages.jsx', 'src/site/Pricing.jsx', 'src/data/plans.js', 'index.html'].map(read).join('\n');
+  assert.ok(!/first video (is )?free|start with a free video|1 video, once/i.test(text));
+  assert.match(text, /starts with 0/);
+});

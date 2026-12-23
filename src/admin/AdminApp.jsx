@@ -123,6 +123,50 @@ function Head({ title, note, loading, onReload, children, hideReload }) {
   );
 }
 
+const PROBLEMS = { credits: 'is out of credits', quota: 'has reached its usage limit', auth: 'refused our key', config: 'is not set up on the server', rate_limit: 'says we are sending too much', overloaded: 'is overloaded', timeout: 'is not answering in time', network: 'can’t be reached', malformed: 'sent an answer we couldn’t read', provider_error: 'has crashed', render_failed: 'could not make a video' };
+const vendorName = (a) => a.name; // named by the server only: this file is in the public code
+
+/** What is wrong with the services behind the app, in plain words. Users only ever see "something broke on our side". */
+function ServiceProblems() {
+  const { data, error, reload } = useLoad('/alerts');
+  const [busy, setBusy] = useState('');
+  const [failed, setFailed] = useState('');
+  if (!data) return error ? <Message error={`Service problems could not be loaded. ${error}`} /> : null;
+  const open = data.alerts.filter((a) => !a.fixedAt);
+  const past = data.alerts.filter((a) => a.fixedAt).slice(0, 5);
+  const fix = async (a) => {
+    setBusy(a.id); setFailed('');
+    try { await api(`/alerts/${encodeURIComponent(a.id)}/fixed`, { method: 'POST' }); await reload(); } catch (e) { setFailed(e.message); }
+    setBusy('');
+  };
+  return (
+    <>
+      {open.map((a) => (
+        <div key={a.id} role="alert" className="adm-card" style={{ borderColor: 'var(--cc-danger)' }}>
+          <div className="adm-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div style={{ maxWidth: 720 }}>
+              <h2 className="adm-row" style={{ gap: 8 }}><AlertTriangle size={16} aria-hidden="true" style={{ color: 'var(--cc-danger)' }} />{vendorName(a)} {PROBLEMS[a.kind] || 'has a problem'}</h2>
+              <p style={{ margin: '6px 0 0', fontSize: 14, lineHeight: 1.5 }}>{a.whatToDo}</p>
+              <div className="adm-dim" style={{ marginTop: 8 }}>{a.service}. Happened {num(a.times)} {a.times === 1 ? 'time' : 'times'}, last {when(a.lastAt)}. {a.users.length ? `Users affected: ${a.users.join(', ')}` : ''}</div>
+              {a.message && <div className="adm-dim adm-mono" style={{ marginTop: 6, overflowWrap: 'anywhere' }}>{a.message}</div>}
+            </div>
+            <div className="adm-row">
+              <a className="cc-btn cc-btn--primary cc-btn--sm" href={a.link} target="_blank" rel="noreferrer">Open {vendorName(a)}</a>
+              <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" disabled={busy === a.id} onClick={() => fix(a)}>{busy === a.id ? 'Saving…' : 'Mark as fixed'}</button>
+            </div>
+          </div>
+        </div>
+      ))}
+      <Message error={failed} />
+      {past.length > 0 && (
+        <details className="adm-card"><summary style={{ cursor: 'pointer', fontSize: 14 }}>Service problems that are over</summary>
+          {past.map((a) => <div key={a.id} className="adm-dim" style={{ marginTop: 10 }}>{vendorName(a)} {PROBLEMS[a.kind] || 'had a problem'}. {when(a.firstAt)} to {when(a.fixedAt)}, {num(a.times)} {a.times === 1 ? 'time' : 'times'}. Closed: {a.fixedBy}</div>)}
+        </details>
+      )}
+    </>
+  );
+}
+
 function Overview({ goTo }) {
   const { data, error, loading, reload } = useLoad('/overview');
   const [setup, setSetup] = useState({ busy: false, error: '' });
@@ -143,6 +187,7 @@ function Overview({ goTo }) {
     <>
       <Head title="Overview" loading={loading} onReload={reload} />
       <Message error={error} />
+      <ServiceProblems />
       {settings.paused && <div className="adm-card adm-tag warn" style={{ whiteSpace: 'normal' }}><AlertTriangle size={14} aria-hidden="true" />Videos are paused for everyone. Start them again under Settings.</div>}
       {!settings.setupDone && (
         <div className="adm-card adm-row" style={{ justifyContent: 'space-between', borderColor: 'var(--cc-warning)' }}>

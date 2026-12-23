@@ -2,6 +2,7 @@
 // network layer. For each case — credits exhausted (both providers), a rate limit, a network timeout, a malformed
 // answer — the user must get plain language (no vendor, no billing instructions, no internal wording), the server log
 // must carry the real cause, and the team must be alerted.
+process.env.CREDITS_ENABLED = "false"; // these videos are about something else; credits have their own tests
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -136,7 +137,7 @@ test("the reported case: script provider out of credits on the Understanding scr
   assert.equal(r.status, 503);
   assert.equal(r.body.code, "SERVICE_UNAVAILABLE");
   assert.equal(r.body.error, A.script.unavailable);
-  assert.match(r.body.error, /temporarily unavailable.*try again shortly.*contact support/i);
+  assert.match(r.body.error, /something went wrong on our side.*should not have happened.*fixing it/i);
   assertPlain(r.body);
   // the team has the real cause
   const log = serverLog();
@@ -337,7 +338,7 @@ test("safety net: a route that still sends raw provider text has it replaced, an
   try {
     const raw = await at("/raw");
     assert.equal(raw.status, 500);
-    assert.match(raw.body.error, /temporarily unavailable/);
+    assert.match(raw.body.error, /something went wrong on our side/i);
     assertPlain(raw.body);
     assertPlain((await at("/internal")).body);
     assertPlain((await at("/status")).body);

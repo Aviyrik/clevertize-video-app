@@ -114,3 +114,10 @@ test('App wires addresses, Page not found and expired-session sign-out', () => {
   assert.ok(appSrc.includes("new CustomEvent('clevercut:session-expired')"), '401s on signed-in calls are detected');
   assert.ok(appSrc.includes('notice={sessionNotice ||') && authSrc.includes('data-testid="auth-notice"'), 'log-in screen explains why');
 });
+
+test('Page not found offers "Log in" when signed out, and brings people back to the page they asked for', () => {
+  const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  assert.ok(read('src/components/v2/NotFoundScreen.jsx').includes('isSignedOut() && <button'));
+  assert.ok(read('src/App.jsx').includes('takeReturnPath()'));
+  assert.ok(read('src/utils/afterLogin.js').includes('isOwnPath(p) ? p'), 'only addresses on this site');
+});

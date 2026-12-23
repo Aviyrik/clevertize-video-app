@@ -49,6 +49,9 @@ import AuthScreen from './components/v2/AuthScreen.jsx';
 import LandingPage from './landing/LandingPage.jsx';
 import { forgetLandingStart, waitingLandingStart } from './utils/landingStart.js';
 import NotFoundScreen from './components/v2/NotFoundScreen.jsx';
+import OutageModal from './components/v2/OutageModal.jsx';
+import { hasReturnPath, takeReturnPath } from './utils/afterLogin.js';
+import NoCreditsModal from './components/v2/NoCreditsModal.jsx';
 import { isKnownAppPath, isLoginPath, pathForView, viewForPath, initialViewForPath } from './utils/appRoutes.js';
 import EmailVerificationScreen from './components/v2/EmailVerificationScreen.jsx';
 import ResetPasswordScreen from './components/v2/ResetPasswordScreen.jsx';
@@ -371,7 +374,7 @@ const CHECKPOINT_PIPELINES = {
     ],
   },
   script: {
-    badge: 'Checkpoint 4 · Script Writing & Section 8 Gate',
+    badge: 'Checkpoint 4 · Script Writing & Check',
     stages: [
       {
         phase: 'DIALOGUE WRITING',
@@ -393,7 +396,7 @@ const CHECKPOINT_PIPELINES = {
       'Product Spine Rule M10: Maximum 2 dialogue lines per character per scene avoids audio drift.',
       'Product Spine Rule M4: Dialogue lines are rendered in Devanagari script for flawless speech pronunciation.',
       'Product Spine Rule M8: On-screen text, phone UIs, and background music are strictly excluded from generation.',
-      'Section 8 Gate ensures continuity across characters, wardrobe, lighting, and audio.',
+      'The script check looks at continuity across characters, wardrobe, lighting, and audio.',
     ],
   },
 };
@@ -1325,6 +1328,7 @@ export default function App() {
   );
   // Returning visitors (this browser has been logged in before) land on Log in; new visitors on Sign up
   const [authInitialMode, setAuthInitialMode] = useState(() => {
+    if (hasReturnPath()) return 'signin'; // they pressed "Log in" on a page that needs an account
     if (GOOGLE_RETURN.error) return 'signin';
     try {
       return localStorage.getItem(RETURNING_USER_KEY) || localStorage.getItem('clevertize_remember_email')
@@ -2021,6 +2025,11 @@ export default function App() {
       try {
         localStorage.setItem('clevertize_token', token);
       } catch {}
+      const returnTo = takeReturnPath(); // they pressed "Log in" on a page that needs an account
+      if (returnTo) {
+        window.location.assign(returnTo);
+        return;
+      }
       fetchUserData(token, true);
     }
     setToastMessage(`Welcome, ${user?.fullName || user?.name || user?.email || 'User'}!`);
@@ -2216,6 +2225,15 @@ export default function App() {
     }
     loadCredits().catch(() => {});
   }, [authToken, activeAppView, videoUrl, isRendering, isBusy]);
+  // Out of credits: ask for an invite code or a plan before starting a video. The server has the last word (402).
+  const [isNoCreditsOpen, setIsNoCreditsOpen] = useState(false);
+  const askForCreditsIfNeeded = () => {
+    const c = creditsSummary;
+    if (!c || !c.enabled || c.unlimited) return false;
+    if (c.balance >= Math.min(...(c.prices || []).map((p) => p.credits), Infinity)) return false;
+    setIsNoCreditsOpen(true);
+    return true;
+  };
   // The Credits page only exists while credits are switched on
   useEffect(() => {
     if (activeAppView === 'credits' && creditsSummary && !creditsSummary.enabled) setIsNotFound(true);
@@ -4363,7 +4381,7 @@ export default function App() {
 
     if (!res.ok) {
       if (data && data.error) {
-        throw new Error(data.error);
+        throw Object.assign(new Error(data.error), { code: data.code });
       }
       if (res.status === 413) {
         throw new Error('Uploaded files are too large. Please use a smaller product photo or logo image (under 5MB).');
@@ -5632,6 +5650,7 @@ export default function App() {
   // Secondary post-generation action: regenerate video for the currently completed script without
   // clearing the script or starting a new creative direction.
   const handleRegenerateCurrentVideo = async () => {
+    if (askForCreditsIfNeeded()) return;
     setErrorMessage('');
     setQualityFailures([]);
     activeVideoUrlRef.current = '';
@@ -5670,6 +5689,7 @@ export default function App() {
       setErrorMessage('No script scenes found. Please complete the script stage first.');
       return;
     }
+    if (askForCreditsIfNeeded()) return;
 
     setErrorMessage('');
     setIsRendering(true);
@@ -5744,6 +5764,7 @@ export default function App() {
       if (studioSessionRef.current !== session) return;
       stopTimer();
       setIsRendering(false);
+      if (err.code === 'NOT_ENOUGH_CREDITS') setIsNoCreditsOpen(true);
       setErrorMessage(err.message || 'Error occurred while initiating video render.');
     }
   };
@@ -6253,6 +6274,8 @@ export default function App() {
               onOpenProject={handleOpenProject}
               currentUser={currentUser}
               onNavigateProjects={() => setActiveAppView('projects')}
+              credits={creditsSummary}
+              onOpenCredits={() => setActiveAppView('credits')}
             />
           ) : (activeAppView === 'projects' || activeAppView === 'library') ? (
             <ScriptLibraryView
@@ -6308,6 +6331,7 @@ export default function App() {
             />
           ) : studioMode === 'simple' ? (
             <SimpleBusinessStudio
+              onAskForCredits={askForCreditsIfNeeded}
               key={`simple-studio-${brandResetKey}-${simpleStudioKey}`}
               initialDraft={simpleResumeDraft}
               onDraftChange={handleSimpleDraftChange}
@@ -7126,6 +7150,7 @@ export default function App() {
             isBusy={isBusy}
             elapsedTime={elapsedTime}
             onApproveScript={() => {
+              if (askForCreditsIfNeeded()) return;
               markStageComplete('script');
               setStudioStage('video');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -7427,6 +7452,16 @@ export default function App() {
         }}
         onComplete={handleOnboardingComplete}
         initialData={onboardingInitialData}
+      />
+
+      <OutageModal />
+      <NoCreditsModal
+        isOpen={isNoCreditsOpen}
+        balance={creditsSummary?.balance || 0}
+        onClose={() => setIsNoCreditsOpen(false)}
+        onLoad={loadCredits}
+        onRedeem={redeemCreditCode}
+        onSeePlans={() => setActiveAppView('credits')}
       />
 
       {/* Account Settings & Delete Account Modal */}

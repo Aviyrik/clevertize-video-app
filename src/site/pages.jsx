@@ -26,9 +26,9 @@ const STAGES = [
   ['Brief', 'What you sell, the offer and who it is for. The same brief works in both modes, so you can start simple and switch.'],
   ['Settings', 'Language, length, shape and style. This is also where the product photo, the logo, the occasion and your do’s and don’ts go in.'],
   ['Understanding', 'CleverCut shows what it understood about your business, your customer and why they would buy. Correct it here and every later step improves.'],
-  ['Ideas', 'Several directions for the ad, each with its plot and its reason. Keep one, or ask for others.'],
-  ['Opening', 'The first line and the first shot decide whether anyone stays. Compare openings for the idea you chose.'],
-  ['Script', 'The full ad, scene by scene. Change what is said, who says it or where it happens. It is in words, not pictures. The script check runs here.'],
+  ['Ideas', 'Three directions for the ad, each with its reason. Pick one, or describe what you have in mind and get three more.'],
+  ['Opening', 'The first line and the first shot decide whether anyone stays. Compare up to six for the idea you chose, change one, or write your own.'],
+  ['Script', 'One full script, scene by scene. Change what is said, who says it or where it happens. It is in words, not pictures. The script check runs here.'],
   ['Video', 'The video is made from the script you approved. Watch it, download it, or go back and change a scene.'],
 ];
 const GATE = [
@@ -38,7 +38,7 @@ const GATE = [
 ];
 const SPECS = [
   ['Languages', LANGUAGES],
-  ['Lengths', '15, 20 or 30 seconds, planned as 3, 4 or 6 scenes'],
+  ['Lengths', '15, 20 or 30 seconds, planned as 3, 4 or 6 scenes. A logo adds a 5-second closing scene'],
   ['Shapes', '9:16 vertical, 1:1 square, 16:9 wide'],
   ['Styles', 'A creator talking to camera, a voice-over with your product, or a short acted story'],
   ['Start from', 'A written or dictated brief, a product link, or your own script'],
@@ -83,7 +83,7 @@ function Product() {
       <section className="pd-block" id="director">
         <h2>Two ways to work</h2>
         <div className="pd-modes">
-          <div><h3>Simple Studio</h3><p>Brief, pick a script, video. Three steps, for this week’s offer. You choose a script as it is written.</p></div>
+          <div><h3>Simple Studio</h3><p>Brief, pick one of three scripts, video. Three steps, for this week’s offer. You choose a script as it is written.</p></div>
           <div><h3>Director Mode</h3><p>The same start, with a say in every decision, down to a single line. Seven steps, for a launch or a campaign. You can switch from one to the other and your brief comes with you.</p></div>
         </div>
         <Stages />
@@ -197,14 +197,14 @@ export const HELP = [
   ]],
   ['Making videos', [
     ['Which languages can the ad be in?', `${LANGUAGES}. Ask someone who speaks the language to check the script before you publish.`],
-    ['How long can a video be?', '15, 20 or 30 seconds, in vertical, square or wide.'],
+    ['How long can a video be?', '15, 20 or 30 seconds, in vertical, square or wide. If you add your logo, a 5-second closing scene comes on top.'],
     ['Can I see the scenes before the video is made?', 'You can read them: what happens, what is said and how long each scene lasts. There are no pictures or previews. You see the pictures for the first time in the finished video.'],
-    ['How long does it take?', 'Scripts take a minute or two. A video takes longer, usually some minutes. You can close the page and find it in your projects.'],
+    ['How long does it take?', 'In Simple Studio, the three scripts take a minute or two. In Director Mode the ideas and openings take about a minute each, and the full script a few minutes. The video itself usually takes four to eight minutes. You can close the page and find it in your projects.'],
     ['Can I change a finished video?', 'You can change the script in Director Mode and make a new version, which uses another credit. Small edits such as trimming are quicker in a video editor.'],
     ['Are the people in the videos real?', 'No. They are made by AI. Never present them as real customers or doctors.'],
   ]],
   ['Credits and payment', [
-    ['What does it cost?', 'Your first video is free. After that you choose a monthly plan by how many videos you need. The plans are on the pricing page.'],
+    ['What does it cost?', 'Signing up and writing scripts is free. Making a video uses a credit. A new account starts with 0 credits, and you get them with a plan or an invite code. The plans are on the pricing page.'],
     ['Where do I enter an invite code?', 'Open Credits in the app and type it there. If you came through an invite link, it is added for you after you sign up.'],
     ['What if a video fails?', 'The credit goes back to your balance automatically.'],
   ]],
@@ -258,7 +258,7 @@ const page = (path, title, description, render, extra = {}) => ({ path, title, d
 /** Every public page except the home page: address, search title and description, and what it shows. */
 export const PAGES = [
   page('/product', 'How it works: from a brief to a video ad', 'Three scripts from one brief, read before anything is filmed, and a video in 11 languages and three shapes. See each step, both modes and the full details.', () => <Product />),
-  page('/pricing', 'Pricing: plans for shops, brands and agencies', 'Start with a free video, then choose a monthly plan by how many video ads you need. Every plan has every feature, and failed videos return the credit.', () => <><Pricing /><Closing title="Your first video is free" text="Write a few lines and read three scripts for it. No card needed." /></>),
+  page('/pricing', 'Pricing: plans for shops, brands and agencies', 'Sign up and write scripts for free, then choose a monthly plan by how many video ads you need. Every plan has every feature, and failed videos return the credit.', () => <><Pricing /><Closing title="Read your scripts first" text="Signing up and writing scripts is free. You need credits only when you make a video." /></>),
   page('/industries', 'Video ads by industry', 'How to advertise a fashion, jewellery, food, skincare, fitness or real estate business: a sample brief, three ad ideas and what to include for each.', () => <Industries />),
   page('/guides', 'Guides to making better video ads', 'Practical guides on briefs, video sizes, AI labels in India and the 2027 festival calendar.', () => <GuidesList />),
   ...GUIDES.map((g) => page(`/guides/${g.slug}`, g.title, g.description, () => <Guide guide={g} />, { crumbs: [['Guides', '/guides'], [g.title]], article: g.date, image: `/photos/${g.photo}.webp` })),

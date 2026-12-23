@@ -69,6 +69,27 @@ test("only a listed admin with a verified email gets in; everyone else is told n
   process.env.ADMIN_EMAILS = list;
 });
 
+test("a service problem reaches the admin page with its cause, and closes itself when the service works again", { skip: Boolean(PG) }, async () => {
+  const alerts = require("../engine/providerAlerts");
+  alerts.reportProviderIssue({ provider: "script", kind: "credits", message: "Your credit balance is too low" });
+  alerts.reportProviderIssue({ provider: "video", kind: "network", message: "fetch failed" });
+  await new Promise((r) => setTimeout(r, 200));
+  let list = (await asOwner("GET", "/alerts")).body.alerts;
+  const credits = list.find((a) => a.provider === "script");
+  assert.equal(credits.kind, "credits");
+  assert.match(credits.message, /balance is too low/);
+  assert.match(credits.link, /^https:/);
+  assert.ok(credits.whatToDo);
+  assert.equal(credits.fixedAt || null, null);
+  alerts.markProviderHealthy("script", { working: true });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal((await asOwner("POST", `/alerts/${list.find((a) => a.provider === "video").id}/fixed`)).status, 200);
+  list = (await asOwner("GET", "/alerts")).body.alerts;
+  assert.ok(list.every((a) => a.fixedAt), "one closed by itself, one by the admin");
+  const other = await newUser("nosy@shop.example");
+  assert.equal((await call("GET", "/api/admin/alerts", other.token)).status, 404);
+});
+
 test("before the setup the numbers still show; the setup button makes the tables", { skip: !PG }, async () => {
   assert.equal((await asOwner("GET", "/overview")).body.settings.setupDone, false);
   assert.equal((await asOwner("GET", "/accounts")).status, 200);

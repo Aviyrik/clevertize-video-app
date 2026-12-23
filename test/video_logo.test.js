@@ -1,5 +1,6 @@
 // Per-video logo: chosen on the Settings screen, prefilled from the business profile, and the only
 // logo that reaches /api/run (so it alone decides logo vs no-logo flow routing).
+process.env.CREDITS_ENABLED = "false"; // these videos are about something else; credits have their own tests
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");

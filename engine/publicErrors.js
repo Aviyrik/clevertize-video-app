@@ -19,12 +19,12 @@ const {
 
 const AREA_MESSAGES = {
   script: {
-    unavailable: "Writing and planning your ad is temporarily unavailable. Please try again shortly, or contact support if it keeps happening.",
+    unavailable: "Something went wrong on our side while writing your ad. This should not have happened. Our team has been told and is fixing it. Your work is saved, so please try again in a little while.",
     timeout: "Writing your ad is taking longer than it should. Please try again in a moment.",
     failed: "Something went wrong while writing your ad. Please try again in a moment, or contact support if it keeps happening.",
   },
   video: {
-    unavailable: "Video rendering is temporarily unavailable. Your script is saved. Please try again shortly, or contact support if it keeps happening.",
+    unavailable: "Something went wrong on our side while making your video. This should not have happened. Our team has been told and is fixing it. Your script is saved, so please try again in a little while.",
     timeout: "Video rendering is taking longer than it should. Your script is saved. Please try again in a moment.",
     failed: "Something went wrong while rendering your video. Your script is saved. Please try again in a moment, or contact support if it keeps happening.",
   },

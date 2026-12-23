@@ -55,7 +55,7 @@ export default function CreditsSection({ isOpen, onLoad, onRedeem, headingStyle,
       <h3 id={`${id}-heading`} style={headingStyle}>{title}</h3>
       <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div>
-          <div data-testid="credit-balance" style={{ fontSize: 13, fontWeight: 600, color: 'var(--cc-text-1)' }}>
+          <div data-testid="credit-balance" style={{ fontSize: title === 'Credits' ? 13 : 20, fontWeight: 600, color: 'var(--cc-text-1)' }}>
             {summary.unlimited ? 'No limit' : `${count(summary.balance)} left`}
           </div>
           <div style={{ fontSize: 12, color: 'var(--cc-text-3)', marginTop: 2 }}>

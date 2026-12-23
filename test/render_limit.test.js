@@ -1,5 +1,6 @@
 // Videos per user per day (engine/renderLimit.js): the limit holds even for clicks at the same moment, failed
 // renders are given back, users don't affect each other, and only verified team emails go without a limit.
+process.env.CREDITS_ENABLED = "false"; // these videos are about something else; credits have their own tests
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("fs");

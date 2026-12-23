@@ -24,8 +24,8 @@ const MONTHS = {
   studio: ['An agency with five clients', ['Five videos for each client', 'A separate profile for every brand', 'Different languages for different cities', 'Extra videos when a launch needs them'], ['jewellery', 'food', 'fitness', 'real-estate', 'fashion']],
 };
 const ROWS = [
-  ['Videos', (p) => (p.monthly ? `${p.credits} a month` : '1, once')],
-  ['Price for each video', (p, y) => (p.monthly ? perVideo(p, y) : 'Free')],
+  ['Videos', (p) => (p.monthly ? `${p.credits} a month` : 'With an invite code')],
+  ['Price for each video', (p, y) => (p.monthly ? perVideo(p, y) : false)],
   ['Extra videos', (p) => (p.extra ? `${rupees(p.extra)} each` : false)],
   ['Unused videos carry over', (p) => Boolean(p.monthly)],
   ['Scripts don’t use credits', () => true],
@@ -37,13 +37,14 @@ const ROWS = [
 const USES = [['Get scripts, change them or ask for more', 'Free'], ['Make a video of 15, 20 or 30 seconds', '1 credit'], ['Make a new version of a video', '1 credit'], ['A video that fails', 'Returned']];
 const QUESTIONS = [
   ['What is a credit?', 'One credit makes one video of up to 30 seconds, in any shape and language. Scripts never use credits.'],
+  ['Do I get a free video?', 'No. A new account starts with 0 credits. You can write and read scripts straight away. To make a video, choose a plan or add an invite code if we gave you one.'],
   ['What if I run out of videos?', 'You can buy extra videos at your plan’s price, or move to a bigger plan.'],
   ['Do unused videos carry over?', 'Yes, on every paid plan, for as long as you are subscribed.'],
   ['Can I cancel?', 'Yes, at any time. Your plan runs to the end of the period you have paid for and doesn’t renew.'],
   ['What if I don’t like a video?', 'A finished video uses its credit even if it isn’t what you hoped for, because making it costs us computing time. That is why you read the full script first. If the video has a clear fault, such as missing sound or the wrong product, tell us and we will look at returning it.'],
   ['Can I get a refund?', 'Within 7 days of paying, if none of that payment’s credits have been used. The full rules are in the refund policy.'],
   ['Is GST included?', 'No. Prices are shown without GST, which is added when you pay.'],
-  ['Where do I put an invite code?', 'Open Credits in the app and type it there. If you came through an invite link, it is added for you.'],
+  ['Where do I put an invite code?', 'Sign up, open Credits in the app and type it there. The credits are added at once. If you came through an invite link, it is added for you.'],
 ];
 const cell = (v) => (v === true ? <><Check size={17} aria-hidden="true" /><span className="pr-sr">Yes</span></> : v === false ? <><Minus size={17} aria-hidden="true" /><span className="pr-sr">No</span></> : v);
 
@@ -74,7 +75,7 @@ export default function Pricing() {
               <p className="pr-price"><strong>{rupees(priceOf(p, yearly))}</strong>{p.monthly > 0 && <span>a month</span>}</p>
               <p className="pr-bill">{!p.monthly ? 'No card, no time limit' : yearly ? `${rupees(p.yearly * 12)} paid once a year, plus GST` : 'Paid monthly, plus GST'}</p>
               <Cta p={p} />
-              <p className="pr-count"><b>{p.credits}</b><span>{p.monthly ? 'videos a month' : 'video to try it'}<em>{p.monthly ? `${perVideo(p, yearly)} for each video` : 'Up to 30 seconds'}</em></span></p>
+              <p className="pr-count"><b>{p.credits}</b><span>{p.monthly ? 'videos a month' : 'credits to start'}<em>{p.monthly ? `${perVideo(p, yearly)} for each video` : 'Scripts don’t use credits'}</em></span></p>
               <ul>{p.gets.slice(1).map((t) => <li key={t}><Check size={16} aria-hidden="true" />{t}</li>)}<li><Check size={16} aria-hidden="true" />Every feature</li></ul>
             </div>
           </article>
@@ -118,7 +119,7 @@ export default function Pricing() {
       <section className="lp-questions pd-block"><h2>Questions about paying</h2><div>{QUESTIONS.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}<p className="st-after">See the <a href="/refunds">refund and cancellation policy</a>.</p></div></section>
 
       <SubscribeModal plan={chosen} yearly={yearly} onClose={() => setChosen(null)}>
-        <p>You can make your first video free in the meantime.</p>
+        <p>Have an invite code from us? Create an account and add it on the Credits page to make videos now.</p>
         <div className="cc-subscribe-actions"><a className="cc-btn cc-btn--primary" href="/login">Create a free account</a></div>
       </SubscribeModal>
     </>
