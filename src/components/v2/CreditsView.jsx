@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import CreditsSection from './CreditsSection.jsx';
-import { CREDIT_PACKS } from '../../data/creditPacks.js';
+import SubscribeModal from './SubscribeModal.jsx';
+import { PLANS, rupees } from '../../data/plans.js';
 
 const cardStyle = {
   padding: 20,
@@ -11,14 +12,14 @@ const cardStyle = {
 const headingStyle = { margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--cc-text-1)' };
 const noteStyle = { margin: 0, fontSize: 13, color: 'var(--cc-text-3)', lineHeight: 1.5 };
 
-// Placeholder packs: payments are not connected yet, so nothing here can be bought.
-// When they are: set the prices in creditPacks.js and make the button start the checkout.
+// Plans and prices are in data/plans.js. Payments are not connected yet: Subscribe opens SubscribeModal, which says so.
 
 const ENTRY_NAMES = { signup: 'Free credits', purchase: 'Credits bought', grant: 'Added by CleverCut', promo: 'Invite code', code_off: 'Invite code switched off', code_on: 'Invite code switched on', hold: 'Video', refund: 'Credit returned' };
 const dateOf = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
-/** The Credits page: balance and invite code, packs (coming soon) and history. `summary` is GET /api/credits. */
+/** The Credits page: balance and invite code, plans and history. `summary` is GET /api/credits. */
 export default function CreditsView({ summary, onReload, onRedeem }) {
+  const [chosen, setChosen] = useState(null);
   if (!summary || !summary.enabled) {
     return (
       <div style={{ maxWidth: 1010, margin: '0 auto', width: '100%', padding: '36px 24px 60px' }}>
@@ -38,23 +39,27 @@ export default function CreditsView({ summary, onReload, onRedeem }) {
       <CreditsSection title="Your balance" isOpen onLoad={onReload} onRedeem={onRedeem} headingStyle={headingStyle} cardStyle={cardStyle} />
 
       {!summary.unlimited && (
-        <section aria-labelledby="credit-packs-heading" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <section aria-labelledby="plans-heading" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
-            <h2 id="credit-packs-heading" style={headingStyle}>Credit packs</h2>
-            <p style={{ ...noteStyle, marginTop: 4 }}>You can buy credits after our soft launch. Until then, use an invite code to get more.</p>
+            <h2 id="plans-heading" style={headingStyle}>Plans</h2>
+            <p style={{ ...noteStyle, marginTop: 4 }}>Every plan has every feature. Choose by how many videos you need in a month. Prices don’t include GST.</p>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 14 }}>
-            {CREDIT_PACKS.map((p) => (
+            {PLANS.filter((p) => p.monthly).map((p) => (
               <div key={p.id} style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--cc-text-2)' }}>{p.name}</div>
-                <div style={{ fontSize: 22, fontWeight: 600, color: 'var(--cc-text-1)', fontFamily: 'var(--cc-font-display)' }}>{p.credits} credits</div>
-                <p style={{ ...noteStyle, flex: 1 }}>{p.text}</p>
-                <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" disabled aria-label={`${p.name} pack: coming soon`}>
-                  Coming soon
+                <div style={{ fontSize: 22, fontWeight: 600, color: 'var(--cc-text-1)', fontFamily: 'var(--cc-font-display)' }}>{rupees(p.monthly)} <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--cc-text-3)' }}>a month</span></div>
+                <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--cc-text-1)' }}>{p.credits} videos a month</div>
+                <p style={{ ...noteStyle, flex: 1 }}>{p.for}</p>
+                <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" aria-label={`Subscribe to ${p.name}`} onClick={() => setChosen(p)}>
+                  Subscribe
                 </button>
               </div>
             ))}
           </div>
+          <SubscribeModal plan={chosen} onClose={() => setChosen(null)}>
+            <p>If you have an invite code, you can add it above to get more videos now.</p>
+          </SubscribeModal>
         </section>
       )}
 

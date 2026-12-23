@@ -17,7 +17,7 @@ export const TERMS = {
     { h: 'What you own', p: ['You own what you put in: your brief, logo, photos and scripts. As between you and us, you also own the scripts and videos made for your account, and you can use them commercially, including in paid ads. This is subject to the terms of the AI services used to make them.', 'Other people may get similar results from similar briefs. We keep all rights in CleverCut itself: its software, design and name.'] },
     { h: 'What you give us permission to do', p: ['We may store and process what you add, and pass it to the services that run CleverCut, only to provide the service to you, keep it secure and fix problems.'] },
     { h: 'Using it responsibly', p: ['Our Acceptable Use Policy is part of these terms. You are responsible for the ads you publish: that they are truthful, that you have rights to everything shown, and that they carry any AI label the law, an advertising code or a platform asks for.'] },
-    { h: 'Credits and payment', p: ['One credit makes one video of up to 30 seconds. A credit is set aside when a video starts and returned if the video fails. Credits can’t be exchanged for cash or moved to another account. Prices and taxes are shown before you pay. See the Refund and Cancellation Policy.', 'During early access we may limit how many videos can be made in a day.'] },
+    { h: 'Credits and payment', p: ['One credit makes one video of up to 30 seconds. A credit is set aside when a video starts and returned if the video fails. Paid plans renew every month or year until you cancel, and unused plan credits carry over while you are subscribed. Credits can’t be exchanged for cash or moved to another account. Prices and taxes are shown before you pay. See the Refund and Cancellation Policy.', 'During early access we may limit how many videos can be made in a day.'] },
     { h: 'Changes and interruptions', p: ['CleverCut depends on other services, so it can be slow or unavailable at times. We may change or remove features. If we make an important change to these terms, we will tell you by email or in the app before it applies.'] },
     { h: 'Closing an account', p: ['You can delete your account at any time in Account settings. This removes your profile, businesses, projects and stored videos, and can’t be undone. We may suspend an account that breaks these terms.'] },
     { h: 'Our responsibility to you', p: ['CleverCut is provided as it is. As far as the law allows, we are not liable for indirect losses such as lost profit or lost business, and our total liability is limited to what you paid us in the 12 months before the claim. Nothing here removes rights you have by law.'] },
@@ -61,13 +61,13 @@ export const PRIVACY = {
 
 export const REFUNDS = {
   title: 'Refund and Cancellation Policy',
-  intro: 'Credits are not on sale yet. This policy applies from the day they are.',
+  intro: 'Paid plans are not on sale yet. This policy applies from the day they are.',
   sections: [
     { h: 'If a video fails', p: ['You don’t need to ask. If a video can’t be made, its credit goes back to your balance automatically, even if you have closed the page.'] },
     { h: 'If you were charged by mistake', p: ['If you paid twice, or paid and didn’t get your credits, we will add the credits or refund the payment in full.'] },
-    { h: 'If you change your mind', p: ['You can ask for a refund of a credit pack within 7 days of buying it if none of its credits have been used. Once a credit from the pack has been used, the pack can’t be refunded, except where the law says otherwise.'] },
+    { h: 'If you change your mind', p: ['You can ask for a refund of a plan payment, or of extra videos you bought, within 7 days of paying if none of the credits from that payment have been used. Once one has been used, that payment can’t be refunded, except where the law says otherwise.'] },
     { h: 'If you don’t like a video', p: ['Making a video uses paid computing time, so a finished video uses its credit even if it isn’t what you hoped for. You approve the script before that happens. If the video has a clear fault, such as missing sound or the wrong product, send it to us and we will look at returning the credit.'] },
-    { h: 'Cancelling', p: ['There is no subscription, so there is nothing to cancel. Free and invite credits have no cash value.'] },
+    { h: 'Cancelling', p: ['You can cancel a plan at any time. It runs to the end of the month or year you have paid for and doesn’t renew. Unused credits from a plan carry over while you are subscribed. Free and invite credits have no cash value.'] },
     { h: 'How to ask', p: [`Log in and use the Feedback button, with the payment date and amount. We reply within 3 working days. Approved refunds go back to the original payment method, usually within 7 working days.`] },
     { h: 'Delivery', p: ['CleverCut is a digital service. Nothing is shipped. Credits appear in your account after payment, and finished videos appear in your projects.'] },
   ],

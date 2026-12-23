@@ -4,7 +4,7 @@ import { COMPANY, SITE_URL } from './company.js';
 import { TERMS, PRIVACY, REFUNDS, ACCEPTABLE_USE, LEGAL_UPDATED } from './legal.js';
 import { INDUSTRIES } from './industries.js';
 import { GUIDES } from './guides.jsx';
-import { CREDIT_PACKS } from '../data/creditPacks.js';
+import Pricing from './Pricing.jsx';
 import { Film, useRotation } from './motion.jsx';
 import { keepLandingStart } from '../utils/landingStart.js';
 
@@ -113,54 +113,6 @@ function Product() {
   );
 }
 
-const PRICE_QUESTIONS = [
-  ['When is a credit used?', 'When you press the button to make the video. Not when you write, read or change scripts.'],
-  ['What if I don’t like the video?', 'A finished video uses its credit even if it isn’t what you hoped for, because making it costs us computing time. That is why you read the full script first. If the video has a clear fault, such as missing sound or the wrong product, tell us and we will look at returning it.'],
-  ['What if the video fails?', 'The credit goes back to your balance by itself, even if you have closed the page.'],
-  ['Do I need a card to start?', 'No. Early access is free and there is nothing to pay yet.'],
-  ['Where do I put an invite code?', 'Open Credits in the app and type it there. If you came through an invite link, it is added for you.'],
-  ['Can I get a refund on a pack?', 'Yes, within 7 days if none of its credits have been used. The full rules are in the refund policy.'],
-];
-function Pricing() {
-  const onSale = CREDIT_PACKS.some((p) => p.price);
-  return (
-    <>
-      <Head title="Pay per video, not per month" lead="One credit makes one video of up to 30 seconds. Everything before the video is free." />
-      <section className="st-plans" aria-label="Plans">
-        <article className="st-plan">
-          <h2>Early access</h2>
-          <p className="st-price">Free</p>
-          <p>Make an account and try it properly. If someone sent you an invite code, it adds more credits.</p>
-          <ul>{['Your first video credit', 'Writing scripts doesn’t use credits', 'All 11 languages, all three shapes', 'Simple Studio and Director Mode', 'Several businesses on one account'].map((t) => <li key={t}><Check size={16} aria-hidden="true" />{t}</li>)}</ul>
-          <a className="cc-btn cc-btn--primary" href="/login">Create a free account</a>
-        </article>
-        <div className="st-packs">
-          <h2>Credit packs</h2>
-          <p>{onSale ? 'Buy once and use the credits when you need them. Prices don’t include GST.' : 'For when you need more. Packs go on sale after early access, and the prices will be published here first.'}</p>
-          <ul>
-            {CREDIT_PACKS.map((p) => (
-              <li key={p.id}>
-                <div><h3>{p.name}</h3><p>{p.text}</p></div>
-                <div><strong>{p.credits} credits</strong><span>{p.price ? `₹${p.price.toLocaleString('en-IN')}` : 'Price coming soon'}</span></div>
-              </li>
-            ))}
-          </ul>
-          <p>Making ads for clients, or need an invoice? <a href="/contact">Talk to us</a>.</p>
-        </div>
-      </section>
-      <section className="pd-block">
-        <h2>What uses a credit</h2>
-        <div className="st-table" tabIndex={0} role="region" aria-label="What uses a credit"><table>
-          <thead><tr><th scope="col">What you do</th><th scope="col">Credits</th></tr></thead>
-          <tbody>{[['Write a brief, or have one drafted from a product link', 'Free'], ['Get three scripts, and ask for more', 'Free'], ['Change scenes, dialogue or characters in Director Mode', 'Free'], ['Run the script check', 'Free'], ['Make a video of 15, 20 or 30 seconds', '1 credit'], ['Make a new version after changing the script', '1 credit'], ['A video that fails', 'Returned']].map(([a, b]) => <tr key={a}><th scope="row">{a}</th><td>{b}</td></tr>)}</tbody>
-        </table></div>
-      </section>
-      <section className="lp-questions pd-block"><h2>Questions about paying</h2><div>{PRICE_QUESTIONS.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}<p className="st-after">See the <a href="/refunds">refund and cancellation policy</a>.</p></div></section>
-      <Closing title="The first one is on us" />
-    </>
-  );
-}
-
 function Industries() {
   return (
     <>
@@ -252,7 +204,7 @@ export const HELP = [
     ['Are the people in the videos real?', 'No. They are made by AI. Never present them as real customers or doctors.'],
   ]],
   ['Credits and payment', [
-    ['What does it cost?', 'One credit makes one video of up to 30 seconds. Early access starts free. Pack prices will be on the pricing page when they go on sale.'],
+    ['What does it cost?', 'Your first video is free. After that you choose a monthly plan by how many videos you need. The plans are on the pricing page.'],
     ['Where do I enter an invite code?', 'Open Credits in the app and type it there. If you came through an invite link, it is added for you after you sign up.'],
     ['What if a video fails?', 'The credit goes back to your balance automatically.'],
   ]],
@@ -306,7 +258,7 @@ const page = (path, title, description, render, extra = {}) => ({ path, title, d
 /** Every public page except the home page: address, search title and description, and what it shows. */
 export const PAGES = [
   page('/product', 'How it works: from a brief to a video ad', 'Three scripts from one brief, read before anything is filmed, and a video in 11 languages and three shapes. See each step, both modes and the full details.', () => <Product />),
-  page('/pricing', 'Pricing: pay per video, no subscription', 'One credit makes one video ad of up to 30 seconds. Start free during early access. No monthly fee, and failed videos return the credit.', () => <Pricing />),
+  page('/pricing', 'Pricing: plans for shops, brands and agencies', 'Start with a free video, then choose a monthly plan by how many video ads you need. Every plan has every feature, and failed videos return the credit.', () => <><Pricing /><Closing title="Your first video is free" text="Write a few lines and read three scripts for it. No card needed." /></>),
   page('/industries', 'Video ads by industry', 'How to advertise a fashion, jewellery, food, skincare, fitness or real estate business: a sample brief, three ad ideas and what to include for each.', () => <Industries />),
   page('/guides', 'Guides to making better video ads', 'Practical guides on briefs, video sizes, AI labels in India and the 2027 festival calendar.', () => <GuidesList />),
   ...GUIDES.map((g) => page(`/guides/${g.slug}`, g.title, g.description, () => <Guide guide={g} />, { crumbs: [['Guides', '/guides'], [g.title]], article: g.date, image: `/photos/${g.photo}.webp` })),

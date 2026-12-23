@@ -339,7 +339,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
 
       <section className="lp-section" id="price">
         <div className="lp-price">
-          <div><h2>Pay per video, not per month</h2><p>Start free during early access. After that, buy credits when you need them. There is no subscription to cancel.</p><a className="cc-btn cc-btn--secondary cc-btn--lg" href="/pricing">See pricing</a></div>
+          <div><h2>Your first video is free</h2><p>After that, choose a plan by how many videos you need in a month. Every plan has every feature.</p><a className="cc-btn cc-btn--secondary cc-btn--lg" href="/pricing">See the plans</a></div>
           <dl>
             <div><dt>1 credit</dt><dd>One video of up to 30 seconds, in any shape and language</dd></div>
             <div><dt>0 credits</dt><dd>Writing scripts, changing them and asking for new ones</dd></div>

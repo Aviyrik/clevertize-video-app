@@ -68,3 +68,13 @@ test('website: says what the app really does before a video is made', () => {
   assert.ok(!/change any line/i.test(text), 'editing lines is Director Mode only');
   assert.ok(!/high-converting|broadcast|guaranteed/i.test(text), 'no unproven promises');
 });
+
+test('pricing: plans are complete, yearly costs less, and Subscribe says payments are not open', async () => {
+  const { PLANS } = await import('../src/data/plans.js');
+  for (const p of PLANS.filter((x) => x.monthly)) {
+    assert.ok(p.credits > 0 && p.yearly < p.monthly && p.extra > p.monthly / p.credits, p.id);
+    assert.ok(p.gets.some((g) => g.includes(p.extra.toLocaleString('en-IN'))), `${p.id}: the extra price in the list matches`);
+  }
+  assert.match(read('src/components/v2/SubscribeModal.jsx'), /Subscriptions are coming soon/);
+  assert.match(read('src/components/v2/SubscribeModal.jsx'), /nothing has been charged/);
+});
