@@ -256,7 +256,11 @@ function isVisualGuardrail(text = '') {
   return VISUAL_KEYWORD_RE.test(String(text || ''));
 }
 
-const DIRECTIVE_PREFIX_RE = /^(?:strictly\s+)?(?:do\s+not|don't|never|avoid|must\s+not|should\s+not|prohibit|no|without)\s+(?:ever\s+)?(?:mention(?:ing)?|use|using|say(?:ing)?|include|including|show(?:ing)?|display(?:ing)?|feature|featuring|reference|referencing|talk(?:ing)?\s+about|make|making|claim(?:ing)?|put(?:ting)?|add(?:ing)?|have|having)?\s*/i;
+const DIRECTIVE_PREFIX_RE = /^(?:strictly\s+)?(?:do\s+not|don['’]?t|never|avoid|must\s+not|should\s+not|prohibit|no|without)\s+(?:ever\s+)?(?:mention(?:ing)?|use|using|say(?:ing)?|include|including|show(?:ing)?|display(?:ing)?|feature|featuring|reference|referencing|talk(?:ing)?\s+about|make|making|claim(?:ing)?|put(?:ting)?|add(?:ing)?|have|having)?\s*/i;
+
+// Quoted words in a Do or Don't are exact. An apostrophe ("Don't", "brand's") is not a quotation mark.
+const QUOTED_RE = /["“`]([^"”`]{2,80})["”`]|(?<![\p{L}\p{N}])['‘]([^'’‘]{2,80})['’](?![\p{L}\p{N}])/gu;
+const quotedIn = (raw) => [...raw.matchAll(QUOTED_RE)].map((m) => (m[1] || m[2]).trim()).filter(Boolean);
 
 const GENERIC_FILLER_TOKENS = new Set([
   'the', 'and', 'for', 'with', 'from', 'that', 'this', 'your', 'our', 'about', 'into',
@@ -281,6 +285,63 @@ function escapeRegex(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// ---------- Don'ts: which words a rule bans ----------
+// A Don't is checked by looking for its words in the script, so only words the rule actually names can be banned: a
+// brand, a quoted phrase, an amount, a plain item ("alcohol", "smoking or drugs"). A rule that describes something
+// ("Don't show any other brand's name", "Don't show a messy kitchen") names no such word. Its everyday words ("other",
+// "name", "kitchen") turn up in every good script, so it is left to the writer, who gets every rule in full.
+
+// Words that say which one or what kind of thing, on top of GENERIC_FILLER_TOKENS; no rule bans them by themselves
+const NOT_A_NAME = new Set([
+  'other', 'others', 'another', 'else', 'rival', 'rivals', 'competing', 'competitors', 'name', 'names', 'named', 'logo',
+  'logos', 'branding', 'company', 'companies', 'shop', 'shops', 'store', 'stores', 'language', 'languages', 'people',
+  'person', 'persons', 'character', 'characters', 'thing', 'things', 'anything', 'something', 'stuff', 'term', 'terms',
+  'a', 'an', 'of', 'or', 'in', 'on', 'to', 'us', 'it', 'its', 'their', 'his', 'her',
+]);
+const wordsOf = (s) => String(s || '').split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}#₹$€£]+|[^\p{L}\p{N}\p{M}%]+$/gu, '')).filter(Boolean);
+const isEveryday = (w) => {
+  const low = w.toLowerCase().replace(/['’]s$/, '');
+  return GENERIC_FILLER_TOKENS.has(low) || NOT_A_NAME.has(low);
+};
+const namesNothing = (s) => wordsOf(s).every(isEveryday);
+const isNameLike = (s) => wordsOf(s).every((w) => /^\p{Lu}/u.test(w));
+
+const RULE_VERBS = "mention|use|say|show|include|display|feature|reference|claim|promise|promote|talk\\s+about";
+// "No alcohol. No smoking", "Don't mention Tanishq or show party scenes" → one rule each
+const RULE_SPLIT_RE = new RegExp(`[;\\n]+|\\.\\s+(?=\\p{Lu})|\\s*(?:,|\\bor\\b|\\band\\b)+\\s*(?=(?:don['’]?t|do\\s+not|never|no|avoid|${RULE_VERBS})\\s)`, 'iu');
+const LEADING_VERB_RE = new RegExp(`^(?:${RULE_VERBS})\\s+`, 'i');
+const COMPARE_RE = /^compar(?:e|ing)\s+(?:(?:us|it|ourselves|this|our\s+\S+)\s+)?(?:with|to|against)\s+/i;
+// "at all", "in the ad", "because they copy us" don't change what is banned
+const TRAILING_RE = /\s*(?:\b(?:in\s+(?:the|this|my|our|any)\s+(?:video|ad|film|script|dialogue|scenes?)|during\s+the\s+(?:video|ad|film)|at\s+all|anywhere|ever|please)\b|\bbecause\b.*)\s*[.!]*$/i;
+// "words like cheap", "brands such as Tanishq" name what follows; "look like a hospital" doesn't
+const EXAMPLES_RE = /^(?:\S+\s+){0,3}?\S*(?<!\b(?:look|looks|looking|sound|sounds|feel|feels|act|seem|seems|smell|behave|is|be|something|anything))\s+(?:like|such\s+as|including|called|named)\s+(?=\S)/i;
+const WORD_INTRO_RE = /^(?:words?|phrases?|terms?)\s+(?=\S)/i;
+const NAME_INTRO_RE = /^(?:competitors?|rivals?|brands?|company|shop|store)\s+(?=\p{Lu})/u;
+const NAME_THEN_KIND_RE = /^(\p{Lu}[^\s]*(?:\s+\p{Lu}[^\s]*)*)\s+(?:brand|company|store|shop|outlet|app)$/u;
+const ARTICLE_RE = /^(?:any|the|a|an|our|your|such)\s+/i;
+// "above 20%", "unless it's ₹299": the amount is a limit or an exception, not the thing that is banned
+const LIMIT_RE = /\b(?:above|below|over|under|more|less|than|unless|except|only|until|before|after|between|within|without|if)\b/i;
+const AMOUNT_RE = /[₹$€£]\s?\d(?:[\d,.]*\d)?|\d+(?:\.\d+)?\s?%|#\d+/g;
+
+const stripArticles = (s) => { let t = s; while (ARTICLE_RE.test(t)) t = t.replace(ARTICLE_RE, ''); return t; };
+
+/** The things one rule names, each as it would be said ("Tanishq", "artificial syrups"); [] for a description. */
+function namedInRule(rule) {
+  let text = rule.replace(DIRECTIVE_PREFIX_RE, '').replace(LEADING_VERB_RE, '').replace(COMPARE_RE, '').trim();
+  while (TRAILING_RE.test(text)) text = text.replace(TRAILING_RE, '').trim();
+  text = stripArticles(text).replace(EXAMPLES_RE, '');
+  text = stripArticles(text).replace(WORD_INTRO_RE, '').replace(NAME_INTRO_RE, '');
+
+  const parts = text.split(/\s*(?:,|\/|\bor\b|\band\b)\s*/i)
+    .map((p) => stripArticles(p.trim()).replace(NAME_INTRO_RE, '').replace(NAME_THEN_KIND_RE, '$1'))
+    .map((p) => p.replace(/^[^\p{L}\p{N}#₹$€£]+|[^\p{L}\p{N}\p{M}%]+$/gu, ''))
+    // "other shops", "rival stores" say which ones, not a word to look for
+    .filter((p) => p.length >= 2 && !namesNothing(p) && !/^(?:other|another|rival|competing|competitors?['’]?s?)\s/i.test(p));
+  // "dark and gloomy lighting", "red or green backgrounds": the lone word only describes, so it isn't banned by itself
+  const describes = parts.some((p) => wordsOf(p).length > 1 && !isNameLike(p));
+  return parts.filter((p) => !describes || wordsOf(p).length > 1);
+}
+
 /**
  * Extracts prohibited phrases and terms from a "Don't" instruction string.
  */
@@ -288,75 +349,38 @@ function extractProhibitedTargets(dontText = '', spineRule = null) {
   const raw = String(dontText || '').trim();
   if (!raw) return { phrases: [], terms: [] };
 
-  const phrases = [];
+  // 1. Quoted words are exactly what the user bans
+  const phrases = quotedIn(raw);
   const terms = new Set();
-
-  // 1. Explicitly quoted strings are high-signal prohibited phrases
-  for (const m of raw.matchAll(/["“'`]([^"”'`]{2,80})["”'`]/g)) {
-    const q = m[1].trim();
-    if (q) phrases.push(q);
-  }
 
   // 2. Spine-supplied forbidden terms if available
   if (spineRule && Array.isArray(spineRule.forbidden_terms)) {
     for (const ft of spineRule.forbidden_terms) {
       const cleanFt = String(ft || '').trim();
-      if (cleanFt) {
+      if (cleanFt && !namesNothing(cleanFt)) {
         phrases.push(cleanFt);
         terms.add(cleanFt.toLowerCase());
       }
     }
   }
 
-  // 3. Strip directive lead-ins ("Do not mention...", "Avoid...", etc.)
-  let stripped = raw.replace(DIRECTIVE_PREFIX_RE, '').trim();
-  // Remove leading "such as", "like", "any", "the"
-  stripped = stripped.replace(/^(?:such\s+as|like|any|the)\s+/i, '').trim();
-  // Remove trailing qualifiers like "in the ad", "in the video"
-  stripped = stripped.replace(/\b(?:in\s+the\s+(?:video|ad|film|script|dialogue|scenes?)|during\s+the\s+video|at\s+all)\b\.?$/i, '').trim();
-
-  if (stripped && stripped.length >= 2) {
-    // Handle comma or "or" separated lists, e.g. "Tanishq or Kalyan" or "cheap, free"
-    const subParts = stripped.split(/\s*(?:,|\/|\bor\b|\band\b)\s*/i).map((p) => p.replace(/^(?:any|the|a|an)\s+/i, '').trim()).filter(Boolean);
-    for (const part of subParts) {
-      if (part.length >= 2 && !GENERIC_FILLER_TOKENS.has(part.toLowerCase())) {
-        phrases.push(part);
-      }
+  // 3. What each rule in the text names
+  for (const rule of raw.split(RULE_SPLIT_RE).map((r) => r.trim()).filter(Boolean)) {
+    for (const named of namedInRule(rule)) {
+      phrases.push(named);
+      if (wordsOf(named).length === 1) terms.add(named.toLowerCase());
     }
-  }
+    if (!LIMIT_RE.test(rule)) for (const m of rule.matchAll(AMOUNT_RE)) phrases.push(m[0]);
 
-  // 4. Meaningful single-word tokens inside stripped clause (handles e.g. "competitor BrandX" -> "brandx", "100% cure" -> "100%", "cure")
-  const tokenSource = stripped || raw;
-  const wordMatches = tokenSource.match(/[#₹$€£]?\d+(?:\.\d+)?%?|#[A-Za-z0-9]+|[A-Za-z\u0900-\u097F]{3,}/g) || [];
-  for (const w of wordMatches) {
-    const low = w.toLowerCase();
-    if (!GENERIC_FILLER_TOKENS.has(low)) {
-      terms.add(low);
-    }
-  }
-
-  // Special common domain patterns when explicit phrasing targets category restrictions
-  if (/\bcompetitors?\b/i.test(raw) && phrases.length === 0) {
-    terms.add('competitor');
-    terms.add('competitors');
-  }
-  if (/\bfree\b/i.test(stripped)) {
-    terms.add('free');
-  }
-  if (/\b(?:discount|discounts)\b/i.test(stripped)) {
-    terms.add('discount');
-    terms.add('discounts');
-  }
-  if (/#\s*1|\bno\.?\s*1\b|\bnumber\s*(?:one|1)\b/i.test(raw)) {
-    phrases.push('#1');
-    phrases.push('No. 1');
-    phrases.push('Number 1');
-    phrases.push('Number one');
-  }
-  if (/100\s*%|guaranteed|cure/i.test(stripped)) {
-    if (/100\s*%/.test(stripped)) phrases.push('100%');
-    if (/guarantee/i.test(stripped)) terms.add('guaranteed');
-    if (/cure/i.test(stripped)) terms.add('cure');
+    // Claims a rule bans in any wording
+    const bare = rule.replace(DIRECTIVE_PREFIX_RE, '').trim();
+    if (/^competitors?\b[\s.!]*(?:at\s+all|in\s+the\s+\w+)?[\s.!]*$/i.test(bare)) terms.add('competitor');
+    if (/\b(?:is|are|it['’]s|as|for)\s+free[.!]*$/i.test(bare)) terms.add('free');
+    if (/^(?:any\s+)?discounts?[.!]*$/i.test(bare)) terms.add('discount');
+    if (/#\s*1\b|\bno\.?\s*1\b|\bnumber\s*(?:one|1)\b/i.test(rule)) phrases.push('#1', 'No. 1', 'Number 1', 'Number one');
+    if (/100\s*%/.test(bare)) phrases.push('100%');
+    if (/\bguarantee/i.test(bare)) terms.add('guaranteed');
+    if (/\bcures?\b/i.test(bare)) terms.add('cure');
   }
 
   return {
@@ -365,37 +389,21 @@ function extractProhibitedTargets(dontText = '', spineRule = null) {
   };
 }
 
+/** The first banned phrase or term in a text, as the text writes it. Whole words only: "₹500" is not in "₹5000". */
 function matchTargetInText(text, phrases = [], terms = []) {
   if (!text || typeof text !== 'string') return null;
-  const lower = text.toLowerCase();
-
-  for (const ph of phrases) {
-    const clean = String(ph || '').trim();
-    if (!clean || clean.length < 2) continue;
-    const isAlphaNum = /^[A-Za-z0-9]+$/.test(clean);
-    if (isAlphaNum) {
-      const re = new RegExp(`\\b${escapeRegex(clean)}\\b`, 'i');
-      const m = text.match(re);
-      if (m) return m[0];
-    } else {
-      const idx = lower.indexOf(clean.toLowerCase());
-      if (idx >= 0) return text.slice(idx, idx + clean.length);
+  const find = (target, plural) => {
+    const body = target.split(/\s+/).map(escapeRegex).join('\\s+');
+    const m = text.match(new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${body}${plural}(?![\\p{L}\\p{M}\\p{N}])`, 'iu'));
+    return m ? m[0] : null;
+  };
+  for (const [list, min, plural] of [[phrases, 2, ''], [terms, 3, 's?']]) {
+    for (const t of list) {
+      const clean = String(t || '').trim();
+      const hit = clean.length >= min ? find(clean, plural) : null;
+      if (hit) return hit;
     }
   }
-
-  for (const t of terms) {
-    const clean = String(t || '').trim();
-    if (!clean || clean.length < 3) continue;
-    const isAlphaNum = /^[A-Za-z0-9]+$/.test(clean);
-    if (isAlphaNum) {
-      const re = new RegExp(`\\b${escapeRegex(clean)}s?\\b`, 'i');
-      const m = text.match(re);
-      if (m) return m[0];
-    } else if (lower.includes(clean.toLowerCase())) {
-      return clean;
-    }
-  }
-
   return null;
 }
 
@@ -407,7 +415,7 @@ function checkDoSatisfaction(doItem, combinedText, visualPromptsText = '', spine
   const isVisual = spineRule?.scope === 'visual' || isVisualGuardrail(raw);
 
   // Extract concrete literals (quoted strings, percentages, numbers, brand/offer words)
-  const quoted = [...raw.matchAll(/["“'`]([^"”'`]{2,80})["”'`]/g)].map((m) => m[1].trim());
+  const quoted = quotedIn(raw);
   const numbers = raw.match(/(?:₹|\$|#)?\d+(?:[.,]\d+)?%?/g) || [];
 
   const targetCorpus = isVisual && visualPromptsText

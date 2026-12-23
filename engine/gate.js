@@ -797,7 +797,7 @@ function runScriptGate(script, { header = {}, brief = {}, concept = null, storyb
       // fails scripts that merely say "sweet". The writer self-checks those against brief.dos_donts (S-M11).
       if (d.source !== "user") { judgedDonts.push(d.rule); continue; }
       const v = validateOutputAgainstGuardrails({ outputText: sceneText, stage: "script", guardrails: { dos: [], donts: [{ id: "dd", text: d.rule, priority: "critical" }] } });
-      if (v.hasCriticalViolation) ddProblems.push(`Don't broken: "${d.rule}" (${v.automatedChecks.criticalViolations[0].matchedFragment || ""}).`);
+      if (v.hasCriticalViolation) ddProblems.push(`Don't broken: "${d.rule}" (the script says "${v.automatedChecks.criticalViolations[0].matchedFragment || ""}" — leave it out of every line, picture and frame, even to say it isn't there).`);
     } else if (!notes.some((n) => /must include/.test(n) && key.some((k) => n.includes(k)))) {
       ddProblems.push(`"Must include" not placed in a named scene's Editing Notes: "${d.rule}" (S-M13).`);
     }
