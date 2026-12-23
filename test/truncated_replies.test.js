@@ -167,7 +167,7 @@ test("the understanding summary, Simple Studio and the old scene rewrite say so 
   modelAnswer = () => CUT;
   await assert.rejects(understandingSpine.generateAiUnderstanding({ businessName: "Sharma Store", businessType: "Kirana", brief: "We deliver groceries in 30 minutes", language: "Punjabi", settings: { language: "Punjabi" } }), said("The summary of your brief"));
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].max_tokens, 5000);
+  assert.equal(requests[0].max_tokens, 7000, "2,500, doubled for Gurmukhi, and more again for a model that counts more tokens (engine/models.js)");
   for (const [language, budget] of [["Punjabi", 8000], ["English", 4000]]) {
     requests.length = 0;
     await assert.rejects(creative.generateSimpleAdPackages({ businessName: "Sharma Store", businessType: "Kirana", brief: "We deliver groceries in 30 minutes", language, duration: "20s" }), said("The scripts"));

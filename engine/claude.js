@@ -5,13 +5,14 @@
 const { providerError, classifyProviderFailure } = require("./publicErrors");
 const alerts = require("./providerAlerts");
 const usageLog = require("./usageLog");
+const models = require("./models");
 
 const API_URL = "https://api.anthropic.com/v1/messages";
 
-function config() {
+function config(stage) {
   return {
     key: process.env.ANTHROPIC_API_KEY,
-    model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6",
+    model: models.modelFor(stage),
     thinkingBudget: parseInt(process.env.ANTHROPIC_THINKING_BUDGET || "0", 10),
   };
 }
@@ -45,13 +46,13 @@ const isFinalAnswerError = (e) => isTruncated(e) || Boolean(e && e.code === "LAN
 /**
  * Call Claude and return the joined text blocks.
  * opts: { stage, what, system, content, maxTokens, thinking (bool), tools }
- * stage names the step in the usage log (engine/usageLog.js) and what names the answer in an error the user sees
+ * stage picks the model (engine/models.js) and names the step in the usage log (engine/usageLog.js); what names the answer in an error the user sees
  * ("The openings"); neither is sent to the model.
  * Throws truncatedError when the reply was cut off at maxTokens before its closing marker.
  * If the model rejects extended thinking, retries once without it.
  */
 async function callClaude({ stage, what, system, content, maxTokens = 16000, thinking = true, tools }) {
-  const { key, model, thinkingBudget } = config();
+  const { key, model, thinkingBudget } = config(stage);
   if (!key) {
     // Log the operator detail; show users a plain message (never config/env names).
     console.error("[config] ANTHROPIC_API_KEY is missing in .env");
@@ -61,15 +62,18 @@ async function callClaude({ stage, what, system, content, maxTokens = 16000, thi
     throw err;
   }
 
+  const limit = models.tokenLimit(model, maxTokens);
   const body = {
     model,
-    max_tokens: maxTokens,
+    max_tokens: limit,
     system,
     messages: [{ role: "user", content }],
   };
   if (tools) body.tools = tools;
   if (thinking && thinkingBudget > 0) {
-    body.thinking = { type: "enabled", budget_tokens: Math.min(thinkingBudget, maxTokens - 2000) };
+    body.thinking = { type: "enabled", budget_tokens: Math.min(thinkingBudget, limit - 2000) };
+  } else if (models.thinkingOff(model)) {
+    body.thinking = models.thinkingOff(model);
   }
 
   let r;
@@ -99,7 +103,7 @@ async function callClaude({ stage, what, system, content, maxTokens = 16000, thi
 
   if (data && data.error) {
     const msg = data.error.message || JSON.stringify(data.error);
-    if (body.thinking && /thinking/i.test(msg)) {
+    if (body.thinking && body.thinking.type === "enabled" && /thinking/i.test(msg)) {
       console.warn(`[claude] model rejected extended thinking (${msg}) — retrying without it`);
       return callClaude({ stage, what, system, content, maxTokens, thinking: false, tools });
     }
@@ -111,7 +115,7 @@ async function callClaude({ stage, what, system, content, maxTokens = 16000, thi
   }
   alerts.markProviderHealthy("script");
   const text = data.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
-  usageLog.record({ stage, model: data.model || model, usage: data.usage, stopReason: data.stop_reason, maxTokens, text });
+  usageLog.record({ stage, model: data.model || model, usage: data.usage, stopReason: data.stop_reason, maxTokens: limit, text });
   // cut off after the closing marker is still a whole answer
   if (data.stop_reason === "max_tokens" && !text.includes("@@END@@")) throw truncatedError(what);
   return text;

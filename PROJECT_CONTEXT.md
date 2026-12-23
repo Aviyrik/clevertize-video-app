@@ -53,6 +53,8 @@ NODE_ENV=development
 # Get from: https://console.anthropic.com/
 ANTHROPIC_API_KEY=your_anthropic_api_key_here
 ANTHROPIC_MODEL=claude-sonnet-4-6
+# The cheaper model for the simple stages; which stage uses which is in engine/models.js
+ANTHROPIC_MODEL_CHEAP=claude-haiku-5-5
 
 # Video Rendering Engine (Magnific AI)
 # Get from: https://magnific.ai/

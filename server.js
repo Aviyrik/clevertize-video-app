@@ -7,6 +7,7 @@ require("dotenv").config();
 
 const { callClaude, isFinalAnswerError } = require("./engine/claude");
 const usageLog = require("./engine/usageLog");
+const models = require("./engine/models");
 const crypto = require("crypto");
 const { buildSystem, buildUserContent, stageInstruction, buildRepairContent, festivalOf, HOOKS_PULLED } = require("./engine/prompt");
 const { parseOutput, sceneForGeneration, inSceneTextOf, parseJSONBlock } = require("./engine/parse");
@@ -3156,6 +3157,7 @@ if (require.main === module) {
     process.exit(1);
   }
   app.listen(PORT, () => console.log(`\n  Dashboard running -> http://localhost:${PORT}\n`));
+  console.log(`[models] ${models.describe()}`);
 }
 
 module.exports = { app, validateForm, sessions, downloadTickets, feedback, emailService };
