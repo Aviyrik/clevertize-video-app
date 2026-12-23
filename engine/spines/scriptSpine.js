@@ -10,10 +10,11 @@
  * one Context Block character per render character input.
  */
 
-const { callClaude } = require('../claude');
+const { callClaude, isTruncated } = require('../claude');
 const { parseJSONBlock } = require('../parse');
 const { runScriptGate, SCRIPT_BEATS, MAX_CTA_WORDS } = require('../gate');
 const { ensureEnglish, notEnglish } = require('../languageCheck');
+const { outputBudget } = require('../outputBudget');
 const { loadSpine } = require('./index');
 const contracts = require('./contracts');
 const storyboard = require('./storyboard');
@@ -236,13 +237,17 @@ Return only JSON between @@JSON@@ and @@END@@:
  "frames": [{"scene": 1, "camera_angle": "", "composition": "", "subject": "", "product": ""}]}`;
 }
 
-async function callScript({ stage, call, instruction, input, maxTokens = 7000 }) {
+// maxTokens: the budget for a film in English
+async function callScript({ stage, what = 'The script', call, instruction, input, maxTokens = 7000 }) {
   const spine = loadSpine('script');
+  // the film's script: from the brief, or from script.json when a saved script is edited without one
+  const letters = [input.BRIEF, input['SCRIPT JSON']].map((x) => x && x.language && x.language.script).find(Boolean);
   const raw = await call({
     stage,
     system: `${spine.text}\n\n${instruction}`,
     content: Object.entries(input).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n\n'),
-    maxTokens,
+    what,
+    maxTokens: outputBudget(maxTokens, letters),
     thinking: false,
   });
   let parsed = {};
@@ -454,13 +459,15 @@ async function rewriteScene(input = {}, { call = callClaude } = {}) {
     if (failuresForScene.length) input['QUALITY GATE FAILURES FOR THIS SCENE'] = failuresForScene;
     const { parsed } = await callScript({
       stage: 'script.rewrite_scene',
+      what: 'The rewritten scene',
       call,
       maxTokens: 3000,
       input,
       instruction: `${runInstruction({ format: s.format, plan, brief: b, mode: `revise scene ${target.n} only (S-M12)` })}
 Revise only SCENE ${target.n} and its frame as the user asked. Do not change the angle, hook, ending or mood (S-M1), the Context Block or any other scene.
 Instead of the full JSON, return only this between @@JSON@@ and @@END@@: {"scene": {…the scene fields above…}, "frame": {"camera_angle": "", "composition": "", "subject": "", "product": ""}}`,
-    });
+    }).catch((e) => { if (isTruncated(e) && pass > 1) return {}; throw e; });
+    if (!parsed) break; // the second try was cut off: the first rewrite stays, with its problems listed
     const next = contracts.conform(contracts.SCENE_TEMPLATE, (parsed && parsed.scene) || parsed);
     s.scenes[idx] = { ...next, n: target.n, beat: target.beat, start_s: target.start_s, duration_s: target.duration_s };
     // a changed super, callout or disclaimer turns its on/off (not in a script saved while these still held words)
@@ -502,7 +509,8 @@ async function importScript(input = {}, { call = callClaude } = {}) {
       instruction: `${runInstruction({ format, plan, brief: b, mode: 'import the user\'s own script' })}
 Turn the USER'S SCRIPT into this scene format. Keep the user's story, characters and lines where they meet the rules; change only what breaks a rule (a third person in the user's script becomes one of the two characters or leaves the scene).
 Also add "header_hints": {"hook_pattern": "", "ending": "", "mood": ""} describing the user's script, in English.`,
-    });
+    }).catch((e) => { if (isTruncated(e) && script) return {}; throw e; });
+    if (!parsed) break; // a repair that was cut off never loses the user's script: the best attempt so far is kept
     hints = (parsed && parsed.header_hints) || hints;
     const attempt = shapeScript(parsed, { concept: c, brief: b, format, plan });
     const attemptNotes = Array.isArray(parsed.frames) ? parsed.frames : [];

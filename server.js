@@ -5,7 +5,7 @@ const appRoutes = require("./src/utils/appRoutes.js");
 const { Readable } = require("stream");
 require("dotenv").config();
 
-const { callClaude } = require("./engine/claude");
+const { callClaude, isFinalAnswerError } = require("./engine/claude");
 const usageLog = require("./engine/usageLog");
 const crypto = require("crypto");
 const { buildSystem, buildUserContent, stageInstruction, buildRepairContent, festivalOf, HOOKS_PULLED } = require("./engine/prompt");
@@ -81,7 +81,7 @@ async function buildBriefJson({ form = {}, understanding = null, creativeGuardra
   try {
     return (await briefSpine.runBriefSpine(inputs, { today: todayIST() })).brief;
   } catch (e) {
-    if (e.code === "BRIEF_OFF_LIMITS" || process.env.NODE_ENV === "production") throw e;
+    if (e.code === "BRIEF_OFF_LIMITS" || isFinalAnswerError(e) || process.env.NODE_ENV === "production") throw e;
     console.warn("[brief spine] fallback brief.json (model unavailable):", e.message);
     return briefSpine.fallbackBrief(inputs, { today: todayIST() });
   }
@@ -238,6 +238,10 @@ async function briefForStage(req, { project = undefined } = {}) {
         brief = await pending.promise;
       } catch (e) {
         if (e.code === "BRIEF_OFF_LIMITS") throw e; // B-M12: say so and stop, before any idea
+        if (isFinalAnswerError(e)) {
+          pendingBriefs.delete(pendingBriefKey(req.user.id, u)); // built again only when the user asks again
+          throw e;
+        }
         brief = null; // anything else: build it again here, with its own retry
       }
     }

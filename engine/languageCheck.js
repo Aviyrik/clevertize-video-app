@@ -13,6 +13,7 @@
  */
 
 const { callClaude } = require('./claude');
+const { outputBudget } = require('./outputBudget');
 const { parseJSONBlock } = require('./parse');
 const { SCRIPT_LETTERS, INDIAN_LETTERS } = require('../src/utils/languages.js');
 
@@ -102,13 +103,17 @@ const FIX_PROMPT = `You correct the language of single fields from an ad script 
 Keep the meaning, the length, every number and all names. Keep a speaker's name and colon at the start of a line as they are. Add nothing.
 Return only JSON between @@JSON@@ and @@END@@: {"1": "corrected text", "2": "corrected text"}, one entry for every item.`;
 
-/** One small request that corrects single fields. items: [{ text, want }]; answers a list of strings ('' = no answer). */
-async function fixFields(items, { call = callClaude } = {}) {
+/**
+ * One small request that corrects single fields. items: [{ text, want }]; answers a list of strings ('' = no answer).
+ * script: the film's, when some of them are to be written in it.
+ */
+async function fixFields(items, { call = callClaude, what, script = 'Latin' } = {}) {
   const raw = await call({
     stage: 'language.fix',
+    what,
     system: FIX_PROMPT,
     content: `ITEMS: ${JSON.stringify(Object.fromEntries(items.map((it, i) => [i + 1, { must_be_in: it.want, text: it.text }])))}`,
-    maxTokens: 4000,
+    maxTokens: outputBudget(4000, script),
     thinking: false,
   });
   let got = {};
@@ -132,7 +137,7 @@ async function ensureEnglish(value, { what = 'The answer', skip = [], names = []
   const wrong = find();
   if (!wrong.length) return value;
   console.log(`[language] ${what}: ${wrong.length} field(s) not in English, corrected: ${wrong.slice(0, 6).map((w) => w.path).join(', ')}`);
-  const fixed = await fixFields(wrong.map((w) => ({ text: w.text, want: 'English' })), { call });
+  const fixed = await fixFields(wrong.map((w) => ({ text: w.text, want: 'English' })), { call, what });
   wrong.forEach((w, i) => { if (fixed[i]) w.holder[w.key] = fixed[i]; });
   const left = find();
   if (left.length) {

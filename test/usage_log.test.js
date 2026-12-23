@@ -48,7 +48,8 @@ test("each response logs its stage, model, four token counts and stop reason; th
 test("a reply cut off at max_tokens also logs the limit asked for and the last 200 characters", async () => {
   const text = "x".repeat(300) + " ਪੰਜਾਬੀ \"cut";
   reply = { stop_reason: "max_tokens", content: [{ type: "text", text }], usage: { input_tokens: 10, output_tokens: 50 } };
-  await callClaude({ stage: "creative.angles", system: "s", content: "c", maxTokens: 50 });
+  await assert.rejects(callClaude({ stage: "creative.angles", system: "s", content: "c", maxTokens: 50 }), { code: "REPLY_TRUNCATED" });
+  assert.equal(sent.length, 1, "and it is not asked again");
   const [line] = found("[claude truncated]");
   assert.match(line, /stage=creative\.angles model=claude-test-1 max_tokens=50 output_tokens=50 last_200=/);
   assert.equal(JSON.parse(line.split("last_200=")[1]), text.slice(-200));

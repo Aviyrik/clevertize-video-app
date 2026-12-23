@@ -2,7 +2,8 @@
 // Houses Adaptive Research (Tier 0-3), Creative Direction, Hook Intelligence,
 // Plot Generation, Story Architecture, Constraints, and Scene-Level AI Rewriting.
 
-const { callClaude } = require("./claude");
+const { callClaude, isFinalAnswerError } = require("./claude");
+const { outputBudget } = require("./outputBudget");
 const { buildSystem, buildUserContent, buildRepairContent, festivalOf, HOOKS_PULLED } = require("./prompt");
 const { parseOutput, parseJSONBlock, dialogueOf, sceneForGeneration } = require("./parse");
 const spineContracts = require("./spines/contracts");
@@ -1437,7 +1438,8 @@ ${instruction}
 Rewrite this scene now:`;
 
   try {
-    let text = await callClaude({ stage: "legacy.rewrite_scene", system, content, maxTokens: 1200, thinking: false });
+    const maxTokens = outputBudget(1200, scriptOf(form?.language));
+    let text = await callClaude({ stage: "legacy.rewrite_scene", what: "The rewritten scene", system, content, maxTokens, thinking: false });
     let clean = text.replace(/```[a-z]*\n?/gi, "").trim();
     if (clean.includes("Visual:") && clean.includes("Audio")) {
       if (hasActiveGuardrails(normGuardrails)) {
@@ -1445,7 +1447,7 @@ Rewrite this scene now:`;
         const hasProhibited = rep.automatedChecks.criticalViolations.some((v) => v.type === "prohibited_content_detected");
         if (hasProhibited) {
           const retryContent = `${content}\n\nCRITICAL CORRECTION: Previous rewrite violated Must Avoid rule: ${rep.automatedChecks.criticalViolations.map((v) => v.explanation).join(" | ")}. Rewrite strictly avoiding that content.`;
-          text = await callClaude({ stage: "legacy.rewrite_scene", system, content: retryContent, maxTokens: 1200, thinking: false });
+          text = await callClaude({ stage: "legacy.rewrite_scene", what: "The rewritten scene", system, content: retryContent, maxTokens, thinking: false });
           const retried = text.replace(/```[a-z]*\n?/gi, "").trim();
           if (retried.includes("Visual:") && retried.includes("Audio")) {
             clean = retried;
@@ -1455,6 +1457,7 @@ Rewrite this scene now:`;
       return clean;
     }
   } catch (e) {
+    if (isFinalAnswerError(e)) throw e;
     console.error("[rewriteScene] error:", e.message);
   }
 
@@ -2404,7 +2407,7 @@ async function fixSimpleLanguage(pkgs, { language, script, brand }) {
   const left = wrong.filter((w) => !w.done);
   if (!left.length) return;
   console.log(`[simple packages] ${left.length} field(s) in the wrong language, corrected: ${left.slice(0, 6).map((w) => w.path).join(", ")}`);
-  const fixed = await languageCheck.fixFields(left.map((w) => ({ text: w.text, want: w.want })), { call: callClaude });
+  const fixed = await languageCheck.fixFields(left.map((w) => ({ text: w.text, want: w.want })), { call: callClaude, what: "The scripts", script });
   left.forEach((w, i) => { if (fixed[i]) w.holder[w.key] = fixed[i]; });
 }
 
@@ -2584,7 +2587,8 @@ Create 3 distinct Ad Packages now:`;
   };
 
   try {
-    let raw = await callClaude({ stage: "simple.packages", system, content, maxTokens: 4000, thinking: false });
+    const maxTokens = outputBudget(4000, filmScript);
+    let raw = await callClaude({ stage: "simple.packages", what: "The scripts", system, content, maxTokens, thinking: false });
     let parsed = parseJSONBlock(raw);
     if (parsed && Array.isArray(parsed.packages) && parsed.packages.length === 3) {
       let normalized = await finishPackages(parsed.packages);
@@ -2596,7 +2600,7 @@ Create 3 distinct Ad Packages now:`;
           .slice(0, 4)
           .join(" | ");
         const retryContent = `${content}\n\nGUARDRAIL CORRECTION: Previous packages had critical violations: ${issueSummary}. Fix and regenerate all 3 packages strictly satisfying every Do and avoiding every Don't.`;
-        raw = await callClaude({ stage: "simple.packages", system, content: retryContent, maxTokens: 4000, thinking: false });
+        raw = await callClaude({ stage: "simple.packages", what: "The scripts", system, content: retryContent, maxTokens, thinking: false });
         const retryParsed = parseJSONBlock(raw);
         if (retryParsed && Array.isArray(retryParsed.packages) && retryParsed.packages.length === 3) {
           normalized = await finishPackages(retryParsed.packages);
@@ -2612,7 +2616,7 @@ Create 3 distinct Ad Packages now:`;
     // the curated packages have no lines in this language: say it failed rather than show another language's lines
     if (!fallbackSpeaks(language)) throw new Error("The packages answer could not be read.");
   } catch (e) {
-    if (e.code === "LANGUAGE_CHECK_FAILED" || !fallbackSpeaks(language)) throw e;
+    if (isFinalAnswerError(e) || !fallbackSpeaks(language)) throw e;
     console.warn("[generateSimpleAdPackages] fallback to curated packages:", e.message);
   }
 

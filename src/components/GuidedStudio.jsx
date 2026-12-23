@@ -2016,6 +2016,26 @@ export function Screen03Settings({
   );
 }
 
+/** Why a step has nothing to show, with a way to ask again (never automatic: each try costs a full answer). */
+function StepError({ message = '', onRetry = null }) {
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      data-testid="step-error"
+      style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px', borderRadius: 'var(--cc-radius-sm)', border: '1px solid var(--cc-line-2)', backgroundColor: 'var(--cc-raised)', fontSize: 13, color: 'var(--cc-text-1)', lineHeight: 1.45 }}
+    >
+      <AlertCircle size={16} aria-hidden="true" style={{ color: 'var(--cc-danger)', flexShrink: 0 }} />
+      <span style={{ flex: '1 1 240px' }}>{message}</span>
+      {onRetry && (
+        <button type="button" className="cc-btn cc-btn--secondary cc-btn--sm" onClick={onRetry}>
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
 /**
  * 6. SCREEN 04 — IDEA
  */
@@ -2037,6 +2057,8 @@ export function Screen04Idea({
   onRegenerate = null,
   isRegenerating = false,
   regenerateError = '',
+  loadError = '', // why no ideas came back
+  onRetry = null,
 }) {
   const [showSteerInput, setShowSteerInput] = useState(Boolean(steerText));
   // null until a regenerate succeeds; then the steering text it used ('' when the box was empty)
@@ -2093,6 +2115,7 @@ export function Screen04Idea({
         />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <StepError message={isRegenerating ? '' : loadError} onRetry={onRetry} />
           {/* ~3 Idea Cards — kept on screen (dimmed) while new ones are generated, and kept if that fails */}
           <div
             data-testid="idea-cards"
@@ -2413,6 +2436,8 @@ export function Screen05Opening({
   customHook = '',
   setCustomHook,
   isLoadingHooks = false,
+  loadError = '', // why no openings came back
+  onRetry = null,
   onContinue,
   onBack,
   userContext = {},
@@ -2447,6 +2472,7 @@ export function Screen05Opening({
         />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <StepError message={loadError} onRetry={onRetry} />
           {/* 5-6 Visual Opening Options */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: 10 }}>
             {hooksList.map((hk, idx) => {

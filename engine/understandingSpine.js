@@ -12,7 +12,7 @@
  * directly replaced by the dedicated Spine produced by the AI Intelligence team.
  */
 
-const { callClaude } = require('./claude');
+const { callClaude, isFinalAnswerError } = require('./claude');
 const crypto = require('crypto');
 const {
   normalizeCreativeGuardrails,
@@ -30,6 +30,8 @@ const {
 } = require('./eventContext');
 const guardrailsSpine = require('./guardrailsSpine');
 const { ensureEnglish } = require('./languageCheck');
+const { outputBudget } = require('./outputBudget');
+const { scriptOf } = require('../src/utils/languages.js');
 
 /**
  * Valid approval statuses distinguishing user approval vs system/auto approval.
@@ -812,9 +814,10 @@ async function generateAiUnderstanding({
   try {
     const raw = await callClaude({
       stage: 'understanding',
+      what: 'The summary of your brief',
       system,
       content: userPrompt,
-      maxTokens: 2500,
+      maxTokens: outputBudget(2500, scriptOf(normSettings.language)),
       thinking: false,
     });
 
@@ -892,9 +895,9 @@ async function generateAiUnderstanding({
       user_notes: userCorrections || undefined,
     };
   } catch (err) {
+    if (isFinalAnswerError(err)) throw err; // already says plainly what happened, and a stand-in would hide it
     // Point 2: If the actual AI service fails in production, do NOT mask it with mock data
     if (isProduction) {
-      if (err.code === 'LANGUAGE_CHECK_FAILED') throw err; // already says plainly what happened
       // The full cause is logged here and by the route; the browser gets plain language (engine/publicErrors.js)
       console.error('[understandingSpine] Spine generation failed in production:', err.message);
       throw new Error(`AI Understanding Spine failed in production: ${err.message}. Downstream generation aborted.`, { cause: err });

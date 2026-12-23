@@ -32,12 +32,25 @@ function fail(fields) {
 }
 
 /**
+ * The reply reached max_tokens and stops in the middle, so it can't be read. Asking again would cost the same and most
+ * likely end the same way: every stage stops here and says so, instead of retrying or reporting an empty answer.
+ */
+function truncatedError(what = "The answer") {
+  return Object.assign(new Error(`${what} came back too long and got cut off. Nothing you entered is lost. Please try again.`), { status: 422, code: "REPLY_TRUNCATED" });
+}
+const isTruncated = (e) => Boolean(e && e.code === "REPLY_TRUNCATED");
+/** A stage's answer was read and refused, in words written for the user: never retried, replaced or reworded on the way up. */
+const isFinalAnswerError = (e) => isTruncated(e) || Boolean(e && e.code === "LANGUAGE_CHECK_FAILED");
+
+/**
  * Call Claude and return the joined text blocks.
- * opts: { stage, system, content, maxTokens, thinking (bool), tools }
- * stage names the step in the usage log (engine/usageLog.js); it is not sent to the model.
+ * opts: { stage, what, system, content, maxTokens, thinking (bool), tools }
+ * stage names the step in the usage log (engine/usageLog.js) and what names the answer in an error the user sees
+ * ("The openings"); neither is sent to the model.
+ * Throws truncatedError when the reply was cut off at maxTokens before its closing marker.
  * If the model rejects extended thinking, retries once without it.
  */
-async function callClaude({ stage, system, content, maxTokens = 16000, thinking = true, tools }) {
+async function callClaude({ stage, what, system, content, maxTokens = 16000, thinking = true, tools }) {
   const { key, model, thinkingBudget } = config();
   if (!key) {
     // Log the operator detail; show users a plain message (never config/env names).
@@ -88,7 +101,7 @@ async function callClaude({ stage, system, content, maxTokens = 16000, thinking 
     const msg = data.error.message || JSON.stringify(data.error);
     if (body.thinking && /thinking/i.test(msg)) {
       console.warn(`[claude] model rejected extended thinking (${msg}) — retrying without it`);
-      return callClaude({ stage, system, content, maxTokens, thinking: false, tools });
+      return callClaude({ stage, what, system, content, maxTokens, thinking: false, tools });
     }
     const type = data.error.type || null;
     throw fail({ kind: classifyProviderFailure({ httpStatus: r.status, type, message: msg }), httpStatus: r.status, type, requestId, message: msg, raw: data });
@@ -99,7 +112,9 @@ async function callClaude({ stage, system, content, maxTokens = 16000, thinking 
   alerts.markProviderHealthy("script");
   const text = data.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
   usageLog.record({ stage, model: data.model || model, usage: data.usage, stopReason: data.stop_reason, maxTokens, text });
+  // cut off after the closing marker is still a whole answer
+  if (data.stop_reason === "max_tokens" && !text.includes("@@END@@")) throw truncatedError(what);
   return text;
 }
 
-module.exports = { callClaude };
+module.exports = { callClaude, truncatedError, isTruncated, isFinalAnswerError };

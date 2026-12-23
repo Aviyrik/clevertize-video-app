@@ -246,6 +246,10 @@ const RETURNING_USER_KEY = 'clevertize_returning_user';
 // What Google sign-in sent back (read once, before the first render, and taken out of the address bar)
 const GOOGLE_RETURN = readGoogleReturn();
 
+// When the server gives no reason the user can use
+const IDEAS_FAILED = "The ideas couldn't be written. Please try again.";
+const OPENINGS_FAILED = "The openings couldn't be written. Please try again.";
+
 // Fast Generation Pipeline Stages (Script & Storyboard preparation)
 const FAST_PIPELINE_STAGES = [
   {
@@ -793,6 +797,12 @@ export default function App() {
   // or an opening/story request refused because it wasn't built on a picked card)
   const [ideaStepNotice, setIdeaStepNotice] = useState('');
   const ideaRefusedRef = useRef(false);
+  // Why the ideas or the openings couldn't be written (shown on their own step with Try again)
+  const [ideasError, setIdeasError] = useState('');
+  const [hooksError, setHooksError] = useState('');
+  // Why the story couldn't be written, when asking again by itself would only cost the same again: the script step that
+  // needed it stops and says so
+  const storyFailureRef = useRef('');
 
   const hooksList = studioState.hooksList;
   const setHooksList = (val) =>
@@ -3278,6 +3288,7 @@ export default function App() {
     if (!brand) return;
 
     setIsLoadingDirections(true);
+    setIdeasError('');
     try {
       const res = await fetch('/api/creative/directions', {
         method: 'POST',
@@ -3310,10 +3321,16 @@ export default function App() {
           }
           setStudioStage('understanding');
           window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          setIdeasError(userFacingMessage(errData && errData.error, IDEAS_FAILED));
         }
+      } else {
+        const errData = await res.json().catch(() => null);
+        setIdeasError(userFacingMessage(errData && errData.error, IDEAS_FAILED));
       }
     } catch (e) {
       console.warn('[directions] load error:', e);
+      setIdeasError(userFacingMessage(e, IDEAS_FAILED));
     } finally {
       setIsLoadingDirections(false);
     }
@@ -3352,6 +3369,7 @@ export default function App() {
       // be adjusted and run again — it is never the idea itself
       setDirectionsList(data);
       setSelectedDirection(null);
+      setIdeasError('');
       setIdeaStepNotice('');
       setCreativeDNA((prev) => ({ ...prev, direction: null, ideaSource: null, selectedAiDirection: null }));
       setExplicitChoices((prev) => {
@@ -3466,6 +3484,7 @@ export default function App() {
     }
 
     setIsLoadingHooks(true);
+    setHooksError('');
     try {
       const res = await fetch('/api/creative/hooks', {
         method: 'POST',
@@ -3499,10 +3518,12 @@ export default function App() {
         }
         loadedHooksDirectionKeyRef.current = activeKey;
       } else {
-        backToIdeasIfRefused(res.status, await res.json().catch(() => null));
+        const errData = await res.json().catch(() => null);
+        if (!backToIdeasIfRefused(res.status, errData)) setHooksError(userFacingMessage(errData && errData.error, OPENINGS_FAILED));
       }
     } catch (e) {
       console.warn('[hooks] load error:', e);
+      setHooksError(userFacingMessage(e, OPENINGS_FAILED));
     } finally {
       setIsLoadingHooks(false);
     }
@@ -3557,6 +3578,7 @@ export default function App() {
   const loadStoryWorld = async (force = false, overrideLang = null, overrideFormat = null, overrideHook = null, overrideDirection = null) => {
     if (storyWorldData && !force && !overrideFormat) return storyWorldData;
     ideaRefusedRef.current = false;
+    storyFailureRef.current = '';
     const brand = userContext.businessName.trim();
     const bType = userContext.businessType === 'Other' && userContext.customBusinessType.trim()
       ? userContext.customBusinessType.trim()
@@ -3613,7 +3635,10 @@ export default function App() {
           updateUserContext('environment', data.setting);
         }
       } else {
-        backToIdeasIfRefused(res.status, await res.json().catch(() => null));
+        const errData = await res.json().catch(() => null);
+        if (!backToIdeasIfRefused(res.status, errData) && errData && ['REPLY_TRUNCATED', 'LANGUAGE_CHECK_FAILED'].includes(errData.code)) {
+          storyFailureRef.current = userFacingMessage(errData.error);
+        }
       }
     } catch (e) {
       console.warn('[story] load error:', e);
@@ -3686,6 +3711,16 @@ export default function App() {
       stopTimer();
       setIsBusy(false);
       return;
+    }
+    // the story it needs couldn't be written: say why. Going on would only have the server ask for the story again.
+    if (!storyOverride && storyFailureRef.current) {
+      setErrorMessage(storyFailureRef.current);
+      storyFailureRef.current = '';
+      stopTimer();
+      setIsBusy(false);
+      setCurrentStep('input');
+      setCreationStep(3);
+      return false;
     }
     const activeStory = (storyOverride && typeof storyOverride === 'object' && storyOverride.concept) ? storyOverride : storyWorldData;
     if (!userContext.businessName.trim()) {
@@ -3842,6 +3877,12 @@ export default function App() {
       setIsRewritingScene(false);
     }
   };
+
+  // An error belongs to the project it happened in
+  useEffect(() => {
+    setIdeasError('');
+    setHooksError('');
+  }, [activeProjectId]);
 
   // Auto-trigger options loading based on creativePanel
   useEffect(() => {
@@ -6833,6 +6874,8 @@ export default function App() {
             onRegenerate={handleRegenerateIdeas}
             isRegenerating={isRegeneratingIdeas}
             regenerateError={regenerateIdeasError}
+            loadError={ideasError}
+            onRetry={() => loadCreativeDirections(true)}
             onContinue={async () => {
               // Continue needs a picked card (the button is disabled without one): never typed text, never a fallback
               const ideaSel = resolveIdeaSelection(selectedDirection);
@@ -6904,6 +6947,8 @@ export default function App() {
             customHook={customHook}
             setCustomHook={setCustomHook}
             isLoadingHooks={isLoadingHooks}
+            loadError={hooksError}
+            onRetry={() => loadHooks(true)}
             onContinue={async () => {
               const activeH = selectedHook || (customHook ? { hookLine: customHook, archetype: 'Custom Hook' } : hooksList.find((h) => h.recommended) || hooksList[0]);
               if (activeH) {

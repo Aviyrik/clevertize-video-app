@@ -9,7 +9,7 @@
  * without altering application storage, API endpoints, or stage orchestration.
  */
 
-const { callClaude } = require('./claude');
+const { callClaude, isFinalAnswerError } = require('./claude');
 const {
   normalizeCreativeGuardrails,
   hasActiveGuardrails,
@@ -333,6 +333,7 @@ Output ONLY the JSON object.`;
   try {
     const raw = await callClaude({
       stage: 'guardrails',
+      what: "The check of your Do's and Don'ts",
       system: TEMPORARY_GUARDRAILS_SPINE_PROMPT,
       content: userPrompt,
       maxTokens: 2000,
@@ -374,6 +375,7 @@ Output ONLY the JSON object.`;
       spine_owner: SPINE_OWNER,
     };
   } catch (err) {
+    if (isFinalAnswerError(err)) throw err; // already says plainly what happened
     if (isProduction) {
       console.error('[guardrailsSpine] Spine execution failed in production:', err.message);
       throw new Error(`Creative Guardrails Spine failed in production: ${err.message}`, { cause: err });

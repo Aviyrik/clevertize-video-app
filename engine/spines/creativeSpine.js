@@ -9,11 +9,12 @@
  * "Film format" rule, and it changes what every stage writes.
  */
 
-const { callClaude } = require('../claude');
+const { callClaude, isTruncated } = require('../claude');
 const { parseJSONBlock } = require('../parse');
 const { loadSpine } = require('./index');
 const contracts = require('./contracts');
 const { ensureEnglish } = require('../languageCheck');
+const { outputBudget } = require('../outputBudget');
 const HOOKS = require('../hooks.json');
 
 // C-M4: hooks come only from the two fixed libraries (Section 3), with Annex 1 (in creative.md) as the fallback.
@@ -40,21 +41,23 @@ Do not score or change the format (C-M8: the format is chosen first — here, by
 // the user wrote them. Every other field of a creative answer is English: the app shows them, and the script is built on them.
 const NOT_ENGLISH_FIELDS = ['line', 'super', 'rule', 'compliance_flags'];
 
-// One retry when the answer can't be read; no canned fallback ideas (C-M2: every idea traces back to the brief).
-// what: how a message to the user names this stage's answer ("The ideas").
+// One retry when the answer can't be read, except when it was cut off: that would cost the same again and end the same
+// way. No canned fallback ideas (C-M2: every idea traces back to the brief).
+// what: how a message to the user names this stage's answer ("The ideas"). maxTokens: the budget for a film in English.
 async function runStage({ key, stage, what, instruction, input, call, maxTokens = 5000, isUsable = (p) => Boolean(p && typeof p === 'object' && Object.keys(p).length) }) {
   const spine = loadSpine('creative');
   const req = {
     stage: key,
     system: `${spine.text}\n\n=== RUN NOW (CleverCut app) — ${stage} ===\n${instruction}\n${contracts.languageRule(input.BRIEF)}`,
     content: Object.entries(input).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n\n'),
-    maxTokens,
+    what,
+    maxTokens: outputBudget(maxTokens, input.BRIEF && input.BRIEF.language && input.BRIEF.language.script),
     thinking: false,
   };
   let parsed = null;
   for (let attempt = 0; attempt < 2 && !isUsable(parsed); attempt++) {
     try { parsed = parseJSONBlock(await call(req)); } catch (e) {
-      if (e.configMissing) throw e;
+      if (e.configMissing || isTruncated(e)) throw e;
       parsed = null;
     }
   }
@@ -161,6 +164,14 @@ function briefIdea(brief) {
   return b.field_status && b.field_status.USER_IDEA === 'prefilled' ? String(b.user_idea || '').trim() : '';
 }
 
+/** The stage asked again for the two-character rule. A cut-off second answer doesn't lose the good ones of the first. */
+async function askAgain(ask, got) {
+  try { return (await ask(got.problems)).parsed; } catch (e) {
+    if (isTruncated(e) && got.ok.length) return null;
+    throw e;
+  }
+}
+
 async function runIdeaExpansion(input = {}, { call = callClaude } = {}) {
   contracts.assertHandoff('Creative Spine (idea expansion)', input, ALLOWED);
   const { brief, correction = null } = input;
@@ -209,7 +220,7 @@ Run Prompt B, C-M11 safety and C-M14 Do's and Don'ts on every version. Return on
   let got = keep(parsed);
   if (got.problems.length && got.ok.length < 3) {
     console.log('[creative spine] idea versions asked again for the two-character rule:', got.problems);
-    const again = keep((await ask(got.problems)).parsed);
+    const again = keep(await askAgain(ask, got));
     if (again.ok.length > got.ok.length) got = again;
   }
   // nothing usable came back at all (the model failed or answered off-shape): the same error as the other stages
@@ -350,7 +361,7 @@ Best first. Never show raw scores to the user (the app shows the confidence labe
   // A three-person plot is never proposed: those angles are dropped. The stage is asked again (another full,
   // ~75s call) only when fewer than three good angles are left to choose from.
   if (got.problems.length && got.ok.length < 3) {
-    const again = keep((await ask(got.problems)).parsed);
+    const again = keep(await askAgain(ask, got));
     if (again.problems.length) console.log('[creative spine] angles dropped on the second ask:', again.problems);
     if (again.ok.length > got.ok.length) got = again;
   }

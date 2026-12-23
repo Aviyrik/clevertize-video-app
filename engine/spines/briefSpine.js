@@ -17,6 +17,7 @@ const contracts = require('./contracts');
 const briefInputsUtil = require('../briefInputs');
 const { scriptOf } = require('../../src/utils/languages.js');
 const { ensureEnglish } = require('../languageCheck');
+const { outputBudget } = require('../outputBudget');
 
 const clean = (v) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim());
 
@@ -347,13 +348,13 @@ async function runBriefSpine(inputs, { call = callClaude, today } = {}) {
   const usable = (p) => p && (p.off_limits || (p.objective && p.objective.stage && p.smp));
   let parsed = null;
   for (let attempt = 0; attempt < 2 && !usable(parsed); attempt++) {
-    const raw = await call({ stage: 'brief', system: `${spine.text}\n\n${RUN_BRIEF}`, content, maxTokens: 3500, thinking: false });
+    const raw = await call({ stage: 'brief', what: 'The plan made from your brief', system: `${spine.text}\n\n${RUN_BRIEF}`, content, maxTokens: outputBudget(3500, inputs.forced.language.script), thinking: false });
     try { parsed = parseJSONBlock(raw); } catch (_) { parsed = null; }
   }
   if (!usable(parsed)) throw new Error('The Brief Spine did not return a complete brief.json (objective and SMP).');
   if (parsed && parsed.off_limits) throw offLimitsError(String(parsed.off_limits));
   // B-M5: all internal working and summaries stay in English (the user's own words are added after this, as given)
-  await ensureEnglish(parsed, { what: 'The brief', skip: ['own_words'], names: [inputs.forced.company.brand, inputs.forced.company.product], call });
+  await ensureEnglish(parsed, { what: 'The plan made from your brief', skip: ['own_words'], names: [inputs.forced.company.brand, inputs.forced.company.product], call });
   const brief = assembleBrief(parsed, inputs, date);
   return { brief, spineVersion: spine.version };
 }
@@ -390,6 +391,7 @@ async function runResearch({ form = {}, call = callClaude } = {}) {
   const inputs = buildBriefInputs({ form });
   const raw = await call({
     stage: 'research',
+    what: 'The research',
     system: `${spine.text}\n\n${RUN_RESEARCH}`,
     content: `FIELDS (Section 1): ${JSON.stringify(inputs.fields)}\nFIELD_STATUS: ${JSON.stringify(inputs.field_status)}\nUSER'S BRIEF TEXT: """${inputs.user_brief_text}"""`,
     // a pretty-printed answer reached 3,000 tokens and was cut off (then unreadable); the compact one is ~1.5–2k
