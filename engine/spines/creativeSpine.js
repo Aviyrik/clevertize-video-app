@@ -36,9 +36,10 @@ Do not score or change the format (C-M8: the format is chosen first — here, by
 }
 
 // One retry when the answer can't be read; no canned fallback ideas (C-M2: every idea traces back to the brief).
-async function runStage({ stage, instruction, input, call, maxTokens = 5000, isUsable = (p) => Boolean(p && typeof p === 'object' && Object.keys(p).length) }) {
+async function runStage({ key, stage, instruction, input, call, maxTokens = 5000, isUsable = (p) => Boolean(p && typeof p === 'object' && Object.keys(p).length) }) {
   const spine = loadSpine('creative');
   const req = {
+    stage: key,
     system: `${spine.text}\n\n=== RUN NOW (CleverCut app) — ${stage} ===\n${instruction}`,
     content: Object.entries(input).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n\n'),
     maxTokens,
@@ -88,6 +89,7 @@ async function runInsight(input = {}, { call = callClaude } = {}) {
     ? `\nCHANGE REQUESTED AT CHECKPOINT 2 (C-M12): the user asked for 3 new tensions in place of PREVIOUS IDEAS. Each new one must be a different tension from every one in PREVIOUS IDEAS, not a rewording of it.${steer ? ' USER STEER is the user\'s direction for what to look for (a moment, a mood, a kind of person): follow it as far as BRIEF allows. It is direction for the search, not the idea itself and not an idea to copy; every tension still traces back to BRIEF (C-M2).' : ' Look somewhere different in BRIEF this time.'}`
     : '';
   const { parsed, version } = await runStage({
+    key: 'creative.insight',
     stage: 'Checkpoint 2 – Insight',
     call,
     instruction: `Read BRIEF (brief.json; C-M13: never the raw user text). Pick the insight lens (Section 1 scoring), run Prompt A (lens scan), Prompt C (human truth) and Prompt D (tension pick).
@@ -160,6 +162,7 @@ async function runIdeaExpansion(input = {}, { call = callClaude } = {}) {
     ? `\nCHANGE REQUESTED (Section 11, regenerate with feedback): write the 3 versions again, different from PREVIOUS VERSIONS.${steer ? ' USER NOTE is a constraint for this pass (e.g. "funnier", "different setting"): apply it to all three, keeping the core of the user\'s idea.' : ''}`
     : '';
   const ask = (twoCharacterCorrection) => runStage({
+    key: 'creative.idea_expansion',
     stage: 'Section 5b – Existing idea expansion',
     call,
     maxTokens: 6000,
@@ -276,6 +279,7 @@ async function runFraming(input = {}, { call = callClaude } = {}) {
   const b = contracts.briefForCreative(brief);
   const ins = contracts.conform(contracts.CONCEPT_TEMPLATE.insight, insight);
   const { parsed, version } = await runStage({
+    key: 'creative.framing',
     stage: 'Section 4 – Framing',
     call,
     instruction: `Run Section 4 (Framing) for INSIGHT, using BRIEF only. Return only JSON between @@JSON@@ and @@END@@:
@@ -301,6 +305,7 @@ async function runAngles(input = {}, { call = callClaude } = {}) {
   const format = contracts.filmFormatFromBrief(b);
   const ins = contracts.conform(contracts.CONCEPT_TEMPLATE.insight, insight);
   const ask = (twoCharacterCorrection) => runStage({
+    key: 'creative.angles',
     stage: 'Checkpoint 3 – Angles',
     call,
     maxTokens: 7000,
@@ -380,6 +385,7 @@ async function runConcept(input = {}, { call = callClaude, ideaSource = 'engine'
   if (!chosen.name && !chosen.hooks.length) throw new Error('Pick an angle first.');
   const angleCast = castOf(angle);
   const ask = (twoCharacterCorrection) => runStage({
+    key: 'creative.concept',
     stage: 'Checkpoint 4 – Story & format',
     call,
     instruction: `Build the concept for CHOSEN_ANGLE (Sections 7, 9 and 10) from BRIEF and INSIGHT.

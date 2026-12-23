@@ -6,6 +6,7 @@ const { Readable } = require("stream");
 require("dotenv").config();
 
 const { callClaude } = require("./engine/claude");
+const usageLog = require("./engine/usageLog");
 const crypto = require("crypto");
 const { buildSystem, buildUserContent, stageInstruction, buildRepairContent, festivalOf, HOOKS_PULLED } = require("./engine/prompt");
 const { parseOutput, sceneForGeneration, inSceneTextOf, parseJSONBlock } = require("./engine/parse");
@@ -99,7 +100,7 @@ function startBriefJson(key, args) {
   const now = Date.now();
   for (const [k, v] of pendingBriefs) if (now - v.at > PENDING_BRIEF_TTL_MS) pendingBriefs.delete(k);
   while (pendingBriefs.size >= PENDING_BRIEF_MAX) pendingBriefs.delete(pendingBriefs.keys().next().value);
-  const promise = buildBriefJson(args).then((brief) => {
+  const promise = usageLog.withRun("brief.json (background)", () => buildBriefJson(args)).then((brief) => {
     console.log(`[brief spine] brief.json ready in ${Math.round((Date.now() - now) / 100) / 10}s (after Checkpoint 1)`);
     return brief;
   });
@@ -276,6 +277,7 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json({ limit: "25mb" }));
+app.use(usageLog.middleware); // after the body is read, so the run covers the route itself
 // Safety net for every JSON response below: error text naming a service, giving billing instructions or carrying
 // internal wording is replaced with plain language before it leaves (and logged in full). Routes should still use
 // publicErrors.sendError in their catch blocks; this catches anything that doesn't.
@@ -456,7 +458,7 @@ async function runJSONStage(s, stage, change) {
   const content = buildUserContent(s.form, s.fest, s.previous, s.today, stageInstruction(stage, s, change));
   let lastErr;
   for (let i = 0; i < 2; i++) {
-    const text = await callClaude({ system: s.system, content, maxTokens: 8000, thinking: false });
+    const text = await callClaude({ stage: `session.${stage}`, system: s.system, content, maxTokens: 8000, thinking: false });
     try { return checkStage(stage, parseJSONBlock(text)); }
     catch (e) { lastErr = e; console.warn(`[${stage}] unreadable answer (${e.message}) — retrying`); }
   }
@@ -470,7 +472,7 @@ async function runScript(s, change) {
   for (let i = 0; i <= MAX_REPAIRS; i++) {
     attempts++;
     if (i > 0) content = buildRepairContent(base, parsed.raw, failures);
-    parsed = parseOutput(await callClaude({ system: s.system, content, thinking: false }));
+    parsed = parseOutput(await callClaude({ stage: "session.script", system: s.system, content, thinking: false }));
     failures = runGate(parsed, s.form, gateOpts);
     console.log(`[script] pass #${attempts}: ${failures.length ? `${failures.length} failing checks` : "passed"}`);
     if (!failures.length) break;
@@ -626,7 +628,7 @@ app.post("/api/pipeline/generate", authRequired, async (req, res) => {
     for (let i = 0; i <= MAX_REPAIRS; i++) {
       attempts++;
       if (i > 0) content = buildRepairContent(base, parsed.raw, failures);
-      parsed = parseOutput(await callClaude({ system: s.system, content, thinking: false }));
+      parsed = parseOutput(await callClaude({ stage: "pipeline.script", system: s.system, content, thinking: false }));
       failures = runGate(parsed, s.form, gateOpts);
       console.log(`[pipeline:${s.id}] pass #${attempts}: ${failures.length ? `${failures.length} failing checks` : "passed"}`);
       if (!failures.length) break;
@@ -979,6 +981,7 @@ app.post("/api/research/url", authRequired, async (req, res) => {
   let parsed = null;
   try {
     const raw = await callClaude({
+      stage: "website_scan",
       system: siteScan.SCAN_SYSTEM,
       content: siteScan.scanPrompt(page),
       maxTokens: 1000,

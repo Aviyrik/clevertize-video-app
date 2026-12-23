@@ -41,6 +41,7 @@ function writeCache(obj) {
 
 async function fetchLive(today) {
   const text = await callClaude({
+    stage: "festival_calendar",
     system: "You are a careful research assistant. Use web search. Answer only with the requested JSON between the markers.",
     content: [{
       type: "text",

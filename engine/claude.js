@@ -4,6 +4,7 @@
 // tells the team. The error's message is for the server log only; users get plain language from publicErrors.
 const { providerError, classifyProviderFailure } = require("./publicErrors");
 const alerts = require("./providerAlerts");
+const usageLog = require("./usageLog");
 
 const API_URL = "https://api.anthropic.com/v1/messages";
 
@@ -32,10 +33,11 @@ function fail(fields) {
 
 /**
  * Call Claude and return the joined text blocks.
- * opts: { system, content, maxTokens, thinking (bool), tools }
+ * opts: { stage, system, content, maxTokens, thinking (bool), tools }
+ * stage names the step in the usage log (engine/usageLog.js); it is not sent to the model.
  * If the model rejects extended thinking, retries once without it.
  */
-async function callClaude({ system, content, maxTokens = 16000, thinking = true, tools }) {
+async function callClaude({ stage, system, content, maxTokens = 16000, thinking = true, tools }) {
   const { key, model, thinkingBudget } = config();
   if (!key) {
     // Log the operator detail; show users a plain message (never config/env names).
@@ -86,7 +88,7 @@ async function callClaude({ system, content, maxTokens = 16000, thinking = true,
     const msg = data.error.message || JSON.stringify(data.error);
     if (body.thinking && /thinking/i.test(msg)) {
       console.warn(`[claude] model rejected extended thinking (${msg}) — retrying without it`);
-      return callClaude({ system, content, maxTokens, thinking: false, tools });
+      return callClaude({ stage, system, content, maxTokens, thinking: false, tools });
     }
     const type = data.error.type || null;
     throw fail({ kind: classifyProviderFailure({ httpStatus: r.status, type, message: msg }), httpStatus: r.status, type, requestId, message: msg, raw: data });
@@ -95,9 +97,9 @@ async function callClaude({ system, content, maxTokens = 16000, thinking = true,
     throw fail({ kind: r.ok ? "malformed" : classifyProviderFailure({ httpStatus: r.status }), httpStatus: r.status, requestId, message: `unexpected response shape (no content): ${raw.slice(0, 300)}`, raw });
   }
   alerts.markProviderHealthy("script");
-  if (data.stop_reason === "max_tokens") console.warn("[claude] hit max_tokens — output may be cut off");
-
-  return data.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  const text = data.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  usageLog.record({ stage, model: data.model || model, usage: data.usage, stopReason: data.stop_reason, maxTokens, text });
+  return text;
 }
 
 module.exports = { callClaude };

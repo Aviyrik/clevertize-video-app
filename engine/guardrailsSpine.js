@@ -332,6 +332,7 @@ Output ONLY the JSON object.`;
 
   try {
     const raw = await callClaude({
+      stage: 'guardrails',
       system: TEMPORARY_GUARDRAILS_SPINE_PROMPT,
       content: userPrompt,
       maxTokens: 2000,

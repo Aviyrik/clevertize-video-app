@@ -809,6 +809,7 @@ async function generateAiUnderstanding({
 
   try {
     const raw = await callClaude({
+      stage: 'understanding',
       system,
       content: userPrompt,
       maxTokens: 2500,

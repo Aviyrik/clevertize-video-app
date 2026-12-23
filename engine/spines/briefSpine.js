@@ -354,7 +354,7 @@ async function runBriefSpine(inputs, { call = callClaude, today } = {}) {
   const usable = (p) => p && (p.off_limits || (p.objective && p.objective.stage && p.smp));
   let parsed = null;
   for (let attempt = 0; attempt < 2 && !usable(parsed); attempt++) {
-    const raw = await call({ system: `${spine.text}\n\n${RUN_BRIEF}`, content, maxTokens: 3500, thinking: false });
+    const raw = await call({ stage: 'brief', system: `${spine.text}\n\n${RUN_BRIEF}`, content, maxTokens: 3500, thinking: false });
     try { parsed = parseJSONBlock(raw); } catch (_) { parsed = null; }
   }
   if (!usable(parsed)) throw new Error('The Brief Spine did not return a complete brief.json (objective and SMP).');
@@ -394,6 +394,7 @@ async function runResearch({ form = {}, call = callClaude } = {}) {
   const spine = loadSpine('brief');
   const inputs = buildBriefInputs({ form });
   const raw = await call({
+    stage: 'research',
     system: `${spine.text}\n\n${RUN_RESEARCH}`,
     content: `FIELDS (Section 1): ${JSON.stringify(inputs.fields)}\nFIELD_STATUS: ${JSON.stringify(inputs.field_status)}\nUSER'S BRIEF TEXT: """${inputs.user_brief_text}"""`,
     // a pretty-printed answer reached 3,000 tokens and was cut off (then unreadable); the compact one is ~1.5–2k

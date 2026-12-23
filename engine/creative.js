@@ -84,7 +84,7 @@ WEBSITE: ${site || "None"}
 USER BRIEF / GOAL: ${brief || "Create a high-converting commercial video"}`;
 
   try {
-    const raw = await callClaude({
+    const raw = await callClaude({ stage: "legacy.research",
       system,
       content: userPrompt,
       maxTokens: 1500,
@@ -211,7 +211,7 @@ CREATIVE OPPORTUNITY: ${research?.creativeOpportunity || aiUnderstanding?.creati
 UPCOMING OCCASION: ${(hasActiveEventContext(eventContext) ? (eventContext.name || eventContext.category) : null) || festival?.name || aiUnderstanding?.occasion_context || "None"}${eventBlock}${aiUnderstanding ? `\nAI STRUCTURED UNDERSTANDING:\n- Campaign Objective: ${aiUnderstanding.campaign_objective}\n- Core Communication: ${aiUnderstanding.core_communication}\n- Target Audience: ${aiUnderstanding.target_audience}${!hasActiveGuardrails(normGuardrails) ? `\n- Guardrails (Must include): ${(aiUnderstanding.creative_guardrails?.dos || []).join('; ')}\n- Guardrails (Avoid): ${(aiUnderstanding.creative_guardrails?.donts || []).join('; ')}` : ''}` : ''}${guardrailBlock}`;
 
   try {
-    let raw = await callClaude({ system, content, maxTokens: 1500, thinking: false });
+    let raw = await callClaude({ stage: "legacy.directions", system, content, maxTokens: 1500, thinking: false });
     let list = parseJSONBlock(raw);
     if (Array.isArray(list) && list.length) {
       if (hasActiveGuardrails(normGuardrails)) {
@@ -219,7 +219,7 @@ UPCOMING OCCASION: ${(hasActiveEventContext(eventContext) ? (eventContext.name |
         const rep = validateOutputAgainstGuardrails({ outputText: corpus, stage: 'directions', guardrails: normGuardrails, interpretedGuardrails: gAnalysis });
         if (rep.hasCriticalViolation) {
           const repairMsg = `${content}\n\nGUARDRAIL CORRECTION: Previous directions violated critical rules: ${rep.automatedChecks.criticalViolations.map((v) => v.explanation).join(' | ')}. Regenerate compliant territories.`;
-          raw = await callClaude({ system, content: repairMsg, maxTokens: 1500, thinking: false });
+          raw = await callClaude({ stage: "legacy.directions", system, content: repairMsg, maxTokens: 1500, thinking: false });
           const repairedList = parseJSONBlock(raw);
           if (Array.isArray(repairedList) && repairedList.length) list = repairedList;
         }
@@ -618,7 +618,7 @@ Under NO circumstances output Kannada (ಕನ್ನಡ), Tamil (தமிழ்)
       : "";
 
     try {
-      const raw = await callClaude({
+      const raw = await callClaude({ stage: "legacy.hooks",
         system: system + retryCorrection,
         content: content + (attempt > 0 ? `\n\n(Retry ${attempt}: strictly adhere to ${language})` : ""),
         maxTokens: 2000,
@@ -882,7 +882,7 @@ CANONICAL FILM LANGUAGE: ${language}
 BRAND TONE: ${activeTone || "Warm & Authentic"}${eventBlock}${guardrailBlock}`;
 
   try {
-    let raw = await callClaude({ system, content, maxTokens: 2000, thinking: false });
+    let raw = await callClaude({ stage: "legacy.plots", system, content, maxTokens: 2000, thinking: false });
     let list = parseJSONBlock(raw);
     if (list && Array.isArray(list.plots)) list = list.plots;
     if (Array.isArray(list) && list.length) {
@@ -891,7 +891,7 @@ BRAND TONE: ${activeTone || "Warm & Authentic"}${eventBlock}${guardrailBlock}`;
         const pReport = validateOutputAgainstGuardrails({ outputText: pCorpus, stage: 'plots', guardrails: normGuardrails });
         if (pReport.hasCriticalViolation) {
           const repairContent = `${content}\n\nGUARDRAIL CORRECTION: Previous plots violated critical rules: ${pReport.automatedChecks.criticalViolations.map((v) => v.explanation).join(' | ')}. Regenerate compliant plots.`;
-          raw = await callClaude({ system, content: repairContent, maxTokens: 2000, thinking: false });
+          raw = await callClaude({ stage: "legacy.plots", system, content: repairContent, maxTokens: 2000, thinking: false });
           let repairedList = parseJSONBlock(raw);
           if (repairedList && Array.isArray(repairedList.plots)) repairedList = repairedList.plots;
           if (Array.isArray(repairedList) && repairedList.length) list = repairedList;
@@ -1056,7 +1056,7 @@ CANONICAL FILM LANGUAGE: ${language}
 BRAND TONE: ${activeTone || "Warm & Authentic"}${eventBlock}${guardrailBlock}`;
 
   try {
-    const raw = await callClaude({ system, content, maxTokens: 2500, thinking: false });
+    const raw = await callClaude({ stage: "legacy.story", system, content, maxTokens: 2500, thinking: false });
     const parsed = parseJSONBlock(raw);
     if (parsed && Array.isArray(parsed.beats) && parsed.beats.length > 0) {
       const c1 = parsed.character1 || parsed.characters?.character1 || parsed.leadCharacter;
@@ -1307,7 +1307,7 @@ ${format.includes("Demo") ? "- PRODUCT DEMO SPEAKER RULE: Visual demonstration l
   for (let i = 0; i <= 3; i++) {
     attempts++;
     if (i > 0) content = buildRepairContent(base, parsed.raw, failures);
-    parsed = parseOutput(await callClaude({ system, content, maxTokens: 4000, thinking: false }));
+    parsed = parseOutput(await callClaude({ stage: "legacy.script", system, content, maxTokens: 4000, thinking: false }));
     parsed = sanitizeParsedScript(parsed, form, format, creativeDNA, festName);
     failures = runGate(parsed, form, gateOpts);
     console.log(`[synthesis] pass #${attempts}: ${failures.length ? `${failures.length} failing checks (${failures.map(f => (typeof f === "object" ? f.rule || f.message : f)).join(" | ")})` : "PASSED"}`);
@@ -1435,7 +1435,7 @@ ${instruction}
 Rewrite this scene now:`;
 
   try {
-    let text = await callClaude({ system, content, maxTokens: 1200, thinking: false });
+    let text = await callClaude({ stage: "legacy.rewrite_scene", system, content, maxTokens: 1200, thinking: false });
     let clean = text.replace(/```[a-z]*\n?/gi, "").trim();
     if (clean.includes("Visual:") && clean.includes("Audio")) {
       if (hasActiveGuardrails(normGuardrails)) {
@@ -1443,7 +1443,7 @@ Rewrite this scene now:`;
         const hasProhibited = rep.automatedChecks.criticalViolations.some((v) => v.type === "prohibited_content_detected");
         if (hasProhibited) {
           const retryContent = `${content}\n\nCRITICAL CORRECTION: Previous rewrite violated Must Avoid rule: ${rep.automatedChecks.criticalViolations.map((v) => v.explanation).join(" | ")}. Rewrite strictly avoiding that content.`;
-          text = await callClaude({ system, content: retryContent, maxTokens: 1200, thinking: false });
+          text = await callClaude({ stage: "legacy.rewrite_scene", system, content: retryContent, maxTokens: 1200, thinking: false });
           const retried = text.replace(/```[a-z]*\n?/gi, "").trim();
           if (retried.includes("Visual:") && retried.includes("Audio")) {
             clean = retried;
@@ -2530,7 +2530,7 @@ BRAND TONE: ${brandTone || "Warm & Authentic"}${eventBlock}${aiUnderstanding ? `
 Create 3 distinct Ad Packages now:`;
 
   try {
-    let raw = await callClaude({ system, content, maxTokens: 4000, thinking: false });
+    let raw = await callClaude({ stage: "simple.packages", system, content, maxTokens: 4000, thinking: false });
     let parsed = parseJSONBlock(raw);
     if (parsed && Array.isArray(parsed.packages) && parsed.packages.length === 3) {
       let normalized = attachSimpleGuardrailReport(parsed.packages.map((pkg, idx) =>
@@ -2554,7 +2554,7 @@ Create 3 distinct Ad Packages now:`;
           .slice(0, 4)
           .join(" | ");
         const retryContent = `${content}\n\nGUARDRAIL CORRECTION: Previous packages had critical violations: ${issueSummary}. Fix and regenerate all 3 packages strictly satisfying every Do and avoiding every Don't.`;
-        raw = await callClaude({ system, content: retryContent, maxTokens: 4000, thinking: false });
+        raw = await callClaude({ stage: "simple.packages", system, content: retryContent, maxTokens: 4000, thinking: false });
         const retryParsed = parseJSONBlock(raw);
         if (retryParsed && Array.isArray(retryParsed.packages) && retryParsed.packages.length === 3) {
           normalized = attachSimpleGuardrailReport(retryParsed.packages.map((pkg, idx) =>
@@ -2892,7 +2892,7 @@ ${rawScript}
 Adapt this user script into the strict ${targetScenesCount}-scene Annex-A format now:`;
 
   try {
-    const raw = await callClaude({ system, content, maxTokens: 4000, thinking: false });
+    const raw = await callClaude({ stage: "legacy.import_script", system, content, maxTokens: 4000, thinking: false });
     let adaptedParsed = parseOutput(raw);
     if (!adaptedParsed.scenes || adaptedParsed.scenes.length < (targetScenesCount >= 5 ? 4 : 3)) {
       console.warn("[normalizeUserScript] AI output had fewer than expected scenes, using fallback");

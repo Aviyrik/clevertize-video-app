@@ -198,9 +198,10 @@ Return only JSON between @@JSON@@ and @@END@@:
  "frames": [{"scene": 1, "camera_angle": "", "composition": "", "subject": "", "product": ""}]}`;
 }
 
-async function callScript({ call, instruction, input, maxTokens = 7000 }) {
+async function callScript({ stage, call, instruction, input, maxTokens = 7000 }) {
   const spine = loadSpine('script');
   const raw = await call({
+    stage,
     system: `${spine.text}\n\n${instruction}`,
     content: Object.entries(input).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n\n'),
     maxTokens,
@@ -346,7 +347,7 @@ async function writeScript(input = {}, { call = callClaude } = {}) {
       Object.assign(input, { 'PREVIOUS SCRIPT JSON': previous, 'QUALITY GATE FAILURES': gate.failures });
       instruction = `${instruction}\n${repairInstruction(gate.failures)}`;
     }
-    const { parsed, version } = await callScript({ call, instruction, input, maxTokens: previous ? 5000 : 7000 });
+    const { parsed, version } = await callScript({ stage: previous ? 'script.repair' : 'script.write', call, instruction, input, maxTokens: previous ? 5000 : 7000 });
     spineVersion = version;
     // pass 1 is the whole script; a repair pass brings only what it rewrote, merged into the previous script
     const raw = previous ? mergeRepair(previous, parsed, plan.count) : parsed;
@@ -405,6 +406,7 @@ async function rewriteScene(input = {}, { call = callClaude } = {}) {
     const input = { 'SCRIPT JSON': s, BRIEF: b, SCENE_NUMBER: target.n, "USER'S CHANGE": instruction };
     if (failuresForScene.length) input['QUALITY GATE FAILURES FOR THIS SCENE'] = failuresForScene;
     const { parsed } = await callScript({
+      stage: 'script.rewrite_scene',
       call,
       maxTokens: 3000,
       input,
@@ -441,6 +443,7 @@ async function importScript(input = {}, { call = callClaude } = {}) {
     const input = { "USER'S SCRIPT": rawScript, BRIEF: b };
     if (previous) Object.assign(input, { 'PREVIOUS SCRIPT JSON': previous, 'QUALITY GATE FAILURES': gate.failures });
     const { parsed } = await callScript({
+      stage: previous ? 'script.import_repair' : 'script.import',
       call,
       input,
       instruction: `${runInstruction({ format, plan, brief: b, mode: 'import the user\'s own script' })}
