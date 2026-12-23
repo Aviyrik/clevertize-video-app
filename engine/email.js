@@ -557,7 +557,7 @@ function renderInviteEmailHtml({ message, link, code, credits }) {
     <div style="font-size: 20px; font-weight: 700; color: #F3F3EE; margin-bottom: 24px;">CleverCut</div>
     ${paragraphs}
     <p style="margin: 28px 0;"><a href="${url}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #C5EF34; color: #0B0D02; text-decoration: none; font-weight: 700; padding: 12px 24px; border-radius: 999px;">Try CleverCut</a></p>
-    <p style="font-size: 13px; line-height: 1.6; color: #87877F;">Your invite code is <strong style="color: #F3F3EE;">${escapeHtml(code)}</strong>, worth ${credits} free ${credits === 1 ? 'credit' : 'credits'}. The button adds it for you when you sign up. If it doesn't, enter it on the Credits page.</p>
+    <p style="font-size: 13px; line-height: 1.6; color: #87877F;">Your invite code is <strong style="color: #F3F3EE;">${escapeHtml(code)}</strong>, good for ${credits} free videos. The button adds it for you when you sign up. If it doesn't, enter it on the Credits page.</p>
     <p style="font-size: 12px; line-height: 1.6; color: #87877F; word-break: break-all;">If the button doesn't work, open this link:<br><a href="${url}" style="color: #A8A8A0;">${url}</a></p>
     <p style="font-size: 12px; line-height: 1.6; color: #87877F; margin-top: 24px;">You got this because someone at CleverCut invited you. If you're not interested, you can ignore it.</p>
   </div>
@@ -571,7 +571,7 @@ async function sendInviteEmail({ to, name, message, link, code, credits, replyTo
     replyTo,
     subject: inviteSubject(name),
     html: renderInviteEmailHtml({ message, link, code, credits }),
-    text: `${message}\n\nTry CleverCut: ${link}\n\nYour invite code is ${code}, worth ${credits} free ${credits === 1 ? 'credit' : 'credits'}.\n\nYou got this because someone at CleverCut invited you. If you're not interested, you can ignore it.`,
+    text: `${message}\n\nTry CleverCut: ${link}\n\nYour invite code is ${code}, good for ${credits} free videos.\n\nYou got this because someone at CleverCut invited you. If you're not interested, you can ignore it.`,
   });
 }
 

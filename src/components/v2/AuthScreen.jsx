@@ -342,6 +342,7 @@ export default function AuthScreen({
           margin: 0 0 22px;
           max-width: 460px;
         }
+        .auth-showcase-note { margin: 16px 0 0; font-size: 12px; line-height: 1.5; color: var(--cc-text-2); }
         .auth-showcase-audiences {
           list-style: none;
           display: flex;
@@ -541,20 +542,21 @@ export default function AuthScreen({
       <div className="auth-showcase-caption">
         <div className="auth-showcase-eyebrow">
           <span className="auth-showcase-eyebrow-dot" aria-hidden="true" />
-          <span>End-to-end AI ad production</span>
+          <span>AI video ads for Indian businesses</span>
         </div>
 
-        <h2 className="auth-showcase-headline">From one brief to a finished commercial.</h2>
+        <h2 className="auth-showcase-headline">From one brief to a finished video ad.</h2>
 
         <p className="auth-showcase-sub">
-          Strategy, script, scenes and final film in one flow. Not a pile of clips to stitch together.
+          Tell it what you sell. Read the scripts, pick one, and it makes the video.
         </p>
 
         <ul className="auth-showcase-audiences" aria-label="Built for">
-          <li>Growing businesses</li>
-          <li>Enterprise brands</li>
+          <li>Shops</li>
+          <li>Online brands</li>
           <li>Agencies</li>
         </ul>
+        {!clipWallUnavailable && <p className="auth-showcase-note">Background clips: stock footage from Coverr, not ads made with CleverCut.</p>}
       </div>
 
       {/* 4. FLOATING AUTHENTICATION PANEL: Anchored firmly on the RIGHT side of the viewport */}
@@ -739,7 +741,7 @@ export default function AuthScreen({
             </h1>
             <p className="auth-panel-subtitle">
               {mode === 'signup'
-                ? 'One brief in. A finished commercial out.'
+                ? 'Scripts are free. Making a video needs credits.'
                 : 'Log in to continue creating with CleverCut.'}
             </p>
             {notice && (

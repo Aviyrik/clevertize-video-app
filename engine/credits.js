@@ -4,7 +4,7 @@
 //   signup    the free credits, once per user, once their email is verified
 //   purchase  a credit pack (payments; the payment id is the reference, so one payment can only count once)
 //   grant     given by the team (scripts/credits.js)
-//   promo     from a promo code, once per user per code (codes are made with scripts/credits.js, never kept in the repo)
+//   promo     from an invite code: 2 credits, for one person, once (codes are made on the admin page, never kept in the repo)
 //   hold      taken when a render starts
 //   refund    the same amount back, once, if that render fails or never starts
 // A hold is "settled" when its video arrives or it is refunded. sweep() settles the ones nobody is watching, so a
@@ -80,7 +80,7 @@ const PROMO_MESSAGES = {
   unknown: "That code isn't right. Check it and try again.",
   already_used: "You've already used this code.",
   expired: "This code has expired.",
-  used_up: "This code has already been used by the maximum number of people.",
+  used_up: "This code has already been used.",
 };
 const promoError = (status, code, message) => Object.assign(new Error(message), { status, code, userMessage: message });
 
@@ -112,19 +112,22 @@ async function redeem(user, rawCode) {
 // no 0/O, 1/I/L: people type these from a message or a poster
 const randomCode = () => `CLEVER-${Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[crypto.randomInt(31)]).join("")}`;
 
+// Every invite code is the same: 2 videos for one guest. Once that person has added it, nobody can use it again.
+const INVITE_CREDITS = 2;
+const INVITE_USES = 1;
+
 /**
- * Make invite codes: `howMany` of them, each worth `credits` to up to `maxUses` people, until the end of the day
- * `expires` (YYYY-MM-DD, India time; optional). `wanted` picks the wording of a single code. Returns the codes;
+ * Make invite codes: `howMany` of them, each worth 2 videos to one person, until the end of the day `expires` (YYYY-MM-DD, India time; optional). `wanted` picks the wording of a single code. Returns the codes;
  * throws an error with badInput for a value that can't be used.
  */
-async function createCodes({ howMany = 1, credits, maxUses = 1, expires = "", note = "", wanted = "", sentTo = "" }) {
+async function createCodes({ howMany = 1, expires = "", note = "", wanted = "", sentTo = "" }) {
   const refuse = (message) => { throw Object.assign(new Error(message), { badInput: true }); };
   const count = (v, max, what) => {
     const n = Number(v);
     return Number.isInteger(n) && n >= 1 && n <= max ? n : refuse(`${what} must be a whole number from 1 to ${max}.`);
   };
   const total = count(howMany, 1000, "The number of codes");
-  const entry = { credits: count(credits, 1000, "Credits"), maxUses: count(maxUses, 100000, "The number of people"), expiresAt: null, note, sentTo };
+  const entry = { credits: INVITE_CREDITS, maxUses: INVITE_USES, expiresAt: null, note, sentTo };
   if (expires) {
     const end = /^\d{4}-\d{2}-\d{2}$/.test(expires) ? new Date(`${expires}T23:59:59+05:30`) : new Date(NaN);
     if (Number.isNaN(end.getTime()) || end < new Date()) refuse("The end date must be today or later, like 2027-01-31.");
@@ -201,4 +204,4 @@ function startSweeping(runStatus, everyMs = 5 * 60 * 1000) {
   return timer;
 }
 
-module.exports = { isEnabled, prices, costOf, summary, hold, redeem, normalizeCode, createCodes, freeCredits, attachRun, refundHold, refundRun, settleRun, sweep, startSweeping };
+module.exports = { INVITE_CREDITS, isEnabled, prices, costOf, summary, hold, redeem, normalizeCode, createCodes, freeCredits, attachRun, refundHold, refundRun, settleRun, sweep, startSweeping };

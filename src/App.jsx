@@ -286,7 +286,7 @@ const FAST_PIPELINE_STAGES = [
 ];
 
 const FAST_PIPELINE_TIPS = [
-  'Clear, relatable hooks in the first 3 seconds dramatically boost audience retention.',
+  'People decide in the first few seconds, so the opening matters most.',
   'Consistent single-location settings create strong visual continuity across cuts.',
   '9:16 vertical framing ensures subjects naturally capture mobile screen attention.',
   'Natural spoken dialogue keeps pacing snappy and easy to understand.',
@@ -315,19 +315,19 @@ const CHECKPOINT_PIPELINES = {
       },
     ],
     tips: [
-      'Product Spine Principle: The customer tension is the engine of the story. Without real friction, there is no ad.',
+      'The customer tension is the engine of the story. Without real friction, there is no ad.',
       'Festival moments connect best when woven naturally into the dilemma, never as forced holiday greetings.',
       'Local neighborhood grounding creates instant relatability and emotional resonance.',
-      'Rule M16: Focus on relatable human problems first—the product is introduced as the earned relief.',
+      'Focus on relatable human problems first. The product is introduced as the earned relief.',
     ],
   },
   plot: {
-    badge: 'Checkpoint 2 · Plot Line & Viral Hooks',
+    badge: 'Checkpoint 2 · Plot & Openings',
     stages: [
       {
-        phase: 'VIRAL HOOK PATTERNS',
-        title: 'Querying high-retention creator hook patterns…',
-        detail: 'Cross-referencing Indian Instagram creator formats and scroll-stopping pattern interrupts.',
+        phase: 'OPENINGS',
+        title: 'Looking for openings that fit your idea…',
+        detail: 'Finding a first line and a first shot people want to follow.',
       },
       {
         phase: 'MINI-STORY ARCS',
@@ -341,7 +341,7 @@ const CHECKPOINT_PIPELINES = {
       },
     ],
     tips: [
-      'Product Spine Rule M16: Borrow hook patterns and psychological triggers, never copy generic lines.',
+      'Borrow hook patterns and psychological triggers, never copy generic lines.',
       'The first 3 seconds require physical action and a clear spoken line to stop the scroll.',
       'Everyday crisis hooks connect immediately by showing relatable household urgency.',
       'A great plot gives both characters something clear to want or solve.',
@@ -367,10 +367,10 @@ const CHECKPOINT_PIPELINES = {
       },
     ],
     tips: [
-      'Product Spine Rule M13: All 4 scenes share the same room so video models maintain perfect visual continuity.',
-      'Product Spine Rule M28: Physical gestures, reactions, and eye contact create authentic commercial chemistry.',
+      'Scenes that share one place look more alike from shot to shot.',
+      'Small gestures and eye contact make two people on screen feel real.',
       'Clear environmental lighting notes keep consecutive scenes looking like they belong in the same film shoot.',
-      'Rule M8: No on-screen text or artificial UI overlays—visual and spoken storytelling only.',
+      'The story is told by what people do and say, not by text on the screen.',
     ],
   },
   script: {
@@ -382,7 +382,7 @@ const CHECKPOINT_PIPELINES = {
         detail: 'Composing authentic lines with strict 2-line maximum per character per scene to prevent audio drift.',
       },
       {
-        phase: 'QUALITY GATE VERIFICATION',
+        phase: 'SCRIPT CHECK',
         title: 'Checking the script…',
         detail: 'Checking the location, on-screen text, language and claims.',
       },
@@ -393,9 +393,9 @@ const CHECKPOINT_PIPELINES = {
       },
     ],
     tips: [
-      'Product Spine Rule M10: Maximum 2 dialogue lines per character per scene avoids audio drift.',
-      'Product Spine Rule M4: Dialogue lines are rendered in Devanagari script for flawless speech pronunciation.',
-      'Product Spine Rule M8: On-screen text, phone UIs, and background music are strictly excluded from generation.',
+      'One short line for each person in a scene is easier to follow.',
+      'Dialogue is written in the language’s own script, which helps the voice say it properly.',
+      'Prices and small print are safer as text added in an editor than drawn by AI.',
       'The script check looks at continuity across characters, wardrobe, lighting, and audio.',
     ],
   },
@@ -5113,7 +5113,7 @@ export default function App() {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `${userContext.businessName || 'Clevertize'} Commercial Video`,
+          title: `${userContext.businessName || 'CleverCut'} video ad`,
           text: `Watch our new ad film created on Clevertize!`,
           url: videoUrl,
         });

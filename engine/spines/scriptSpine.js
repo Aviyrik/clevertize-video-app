@@ -135,7 +135,7 @@ function scriptNotices(script, { flaggedFrames = [] } = {}) {
   if (script.format === 'VO-led') {
     notices.push({
       code: 'VO_NOT_VOICED',
-      message: 'VO-led: the voiceover is written into the script, but the app has no voice-over or edit step yet. The video is rendered from the visuals; the narration is not recorded or laid over it, so add it in your editor (or a voice-over tool) before you publish.',
+      message: 'This is a voice-over ad: the voice is made by AI together with the pictures, and it can come out missing or wrong. Listen to the finished video before you publish. If the voice isn’t right, record it in your editor.',
     });
   }
   return notices;
@@ -250,6 +250,48 @@ function mergeRepair(prev, parsed, count) {
   const cb = p.context_block && typeof p.context_block === 'object' && Object.keys(p.context_block).length ? p.context_block : prev.context_block;
   return { context_block: cb, scenes, frames };
 }
+/**
+ * Small slips the code can put right by itself, without another round with the writer (each round takes a minute or
+ * more): an on-screen field left empty means "none", a callout the brief doesn't back is dropped, a disclaimer that was
+ * forgotten is added to the last scene. Anything that needs writing is left alone. Only called when the gate failed, and
+ * the full gate runs again afterwards. Returns true when it changed something.
+ */
+function fixSlips(script, failures, { header, brief }) {
+  const before = JSON.stringify(script);
+  const blank = (v) => !String(v || '').trim();
+  const scenes = script.scenes || [];
+  const last = scenes.length - 1;
+  const cb = script.context_block || {};
+  (cb.characters || []).forEach((c, i) => { if (c && typeof c === 'object' && i < 2 && blank(c.ref)) c.ref = `char_${i + 1}`; });
+  if (cb.product && typeof cb.product === 'object' && Object.keys(cb.product).length && blank(cb.product.ref)) {
+    cb.product.ref = ((brief.mandatories && brief.mandatories.product_images) || [])[0] || 'none';
+  }
+  scenes.forEach((sc, i) => {
+    for (const k of ['super', 'callout', 'cta', 'disclaimer', 'ui_mockup', 'logo']) if (blank(sc[k])) sc[k] = 'none';
+    if (blank(sc.shot)) sc.shot = 'medium';
+    if (blank(sc.camera)) sc.camera = 'static';
+    if (blank(sc.ambience)) sc.ambience = 'Natural room tone of the setting.';
+    if (blank(sc.sfx)) sc.sfx = 'None.';
+    if (blank(sc.music_mood)) sc.music_mood = String(header.mood || '');
+    if (blank(sc.transition_out)) sc.transition_out = i === last ? 'End of the film.' : 'Match on movement into the next scene.';
+  });
+  for (const f of failures) {
+    const n = Number((String(f).match(/^Scene (\d+)\b/) || [])[1]);
+    const sc = scenes[n - 1];
+    if (sc && / callout "/.test(f)) sc.callout = 'none';
+    if (sc && /flat hard cut/.test(f)) sc.transition_out = 'Match on movement into the next scene.';
+    if (sc && /Editing Notes contain generation instructions/.test(f)) {
+      sc.edit_notes = String(sc.edit_notes || '').split(/(?<=[.;!?])\s+/).filter((sn) => !/\bgenerat/i.test(sn)).join(' ');
+    }
+    const missing = (String(f).match(/^Required disclaimer missing: "([\s\S]+)"\.$/) || [])[1];
+    if (missing && scenes[last]) {
+      const now = String(scenes[last].disclaimer || '').trim();
+      scenes[last].disclaimer = !now || /^none$/i.test(now) ? missing : `${now} ${missing}`;
+    }
+  }
+  return JSON.stringify(script) !== before;
+}
+
 function repairInstruction(failures) {
   const parts = failingParts(failures);
   return `REPAIR (Section 5: rewrite only the parts that fail, then the full checklist runs again). PREVIOUS SCRIPT JSON is the script so far; QUALITY GATE FAILURES says what fails.
@@ -346,15 +388,22 @@ async function writeScript(input = {}, { call = callClaude } = {}) {
       Object.assign(input, { 'PREVIOUS SCRIPT JSON': previous, 'QUALITY GATE FAILURES': gate.failures });
       instruction = `${instruction}\n${repairInstruction(gate.failures)}`;
     }
-    const { parsed, version } = await callScript({ call, instruction, input, maxTokens: previous ? 5000 : 7000 });
+    const startedAt = Date.now();
+    const { parsed, version } = await callScript({ call, instruction, input, maxTokens: previous ? 5000 : 9000 });
+    const seconds = Math.round((Date.now() - startedAt) / 1000);
     spineVersion = version;
     // pass 1 is the whole script; a repair pass brings only what it rewrote, merged into the previous script
     const raw = previous ? mergeRepair(previous, parsed, plan.count) : parsed;
     script = shapeScript(raw, { concept: c, brief: b, format, plan });
     frameNotes = Array.isArray(raw.frames) ? raw.frames : [];
     gate = runScriptGate(script, { header, brief: b, concept: c, storyboard: boardFor(script, frameNotes, c, b) });
+    const slips = gate.failures.length;
+    if (!gate.passed && fixSlips(script, gate.failures, { header, brief: b })) {
+      gate = runScriptGate(script, { header, brief: b, concept: c, storyboard: boardFor(script, frameNotes, c, b) });
+    }
     gate.passes = pass;
-    console.log(`[script spine] pass #${pass}: ${gate.passed ? 'passed' : `${gate.failures.length} failing checks`}`);
+    // which checks cost another round, and how long each round takes (never the script itself)
+    console.log(`[script spine] pass #${pass}: ${gate.passed ? 'passed' : `${gate.failures.length} failing checks (${gate.checks.filter((ch) => ch.status === 'fail').map((ch) => ch.id).join(', ')})`} in ${seconds}s, ${slips - gate.failures.length} fixed by code`);
     if (!gate.passed && process.env.SPINE_DEBUG) {
       console.log('[script spine] failures:', gate.failures);
       // the text behind each scene/frame failure, to tell a real problem from a misread
@@ -483,4 +532,4 @@ function importHeader(b, format, hints, plan) {
   };
 }
 
-module.exports = { writeScript, rewriteScene, importScript, buildHeader, headerText, renderScene, productionFields, scriptNotices, contextBlockText, boardFor, plainProblems, PLAIN_PROBLEMS, GATE_FAILED_MESSAGE, BEATS_BY_COUNT, MAX_PASSES, SCRIPT_BEATS };
+module.exports = { writeScript, fixSlips, rewriteScene, importScript, buildHeader, headerText, renderScene, productionFields, scriptNotices, contextBlockText, boardFor, plainProblems, PLAIN_PROBLEMS, GATE_FAILED_MESSAGE, BEATS_BY_COUNT, MAX_PASSES, SCRIPT_BEATS };

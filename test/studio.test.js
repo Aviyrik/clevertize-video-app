@@ -600,7 +600,7 @@ function getCategoryBriefSuggestions(businessType, businessName, town) {
     return {
       placeholder: `e.g. Create a festive video for ${brand}${citySuffix}...`,
       suggestions: [
-        `Show fresh pure desi ghee sweets being packed into premium festive gift hampers`,
+        `Show fresh sweets being packed into festive gift hampers`,
         `Announce special festival gift boxes and same-day delivery for corporate orders`,
         `Highlight our famous signature sweets made fresh every morning with 100% purity`,
       ],
@@ -2704,4 +2704,19 @@ test('Account settings: no separate Upload photo row, no Send feedback, stat lin
   assert.ok(src.includes('onOpenProjects') && src.includes('onOpenBusinesses'));
   assert.ok(appSrc.includes("onOpenProjects={() => setActiveAppView('projects')}") && appSrc.includes("onOpenBusinesses={() => setActiveAppView('businesses')}"));
   assert.ok(!/#[0-9A-Fa-f]{6}/.test(src), 'AccountModal uses tokens, not hard-coded hex colours');
+});
+
+test('Sample ideas and tips never put a claim, a price or a made-up number in the shop\'s mouth', async () => {
+  const { getCategoryBriefSuggestions, getBriefSuggestions } = await import('../src/utils/categorySuggestions.js');
+  const { unsupportedClaims } = require('../engine/claims');
+  for (const type of ['Clinic', 'Jewellery', 'Saree shop', 'Clothing', 'Sweet shop', 'Restaurant', 'Grocery', 'Salon', 'Skincare', 'Electronics', 'Furniture', 'Real estate', 'Coaching', 'Gym', 'Automobile', 'Something else']) {
+    const ideas = getCategoryBriefSuggestions(type, 'Asha', 'Pune').suggestions;
+    assert.ok(ideas.length >= 4, type);
+    assert.deepEqual(unsupportedClaims(ideas.join('\n'), 'last date'), [], type);
+    assert.doesNotMatch(ideas.join(' '), /testimonial|\bbest\b|lowest|premium/i, type);
+  }
+  assert.ok(getBriefSuggestions('', '', '').suggestions.length);
+  for (const f of ['../src/App.jsx', '../src/components/GuidedStudio.jsx', '../src/components/CreativeWorkspace.jsx', '../src/components/v2/WorkflowLoadingScreen.jsx']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, f), 'utf8'), /\d(\.\d)?x better|by \d(\.\d)?x|Over \d+% of|Rule M\d+/, f);
+  }
 });

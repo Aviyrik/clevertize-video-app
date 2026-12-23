@@ -69,7 +69,7 @@ function formatStyleShortLabel(style = '') {
 }
 
 const SIMPLE_DIMENSION_OPTIONS = [
-  { id: '9:16', label: '9:16 Vertical', hint: 'Best for Reels, Shorts & TikTok.', frameWidth: 10, frameHeight: 16 },
+  { id: '9:16', label: '9:16 Vertical', hint: 'Best for Reels, Shorts & Stories.', frameWidth: 10, frameHeight: 16 },
   { id: '16:9', label: '16:9 Landscape', hint: 'Best for YouTube & websites.', frameWidth: 16, frameHeight: 10 },
   { id: '1:1', label: '1:1 Square', hint: 'Suitable for social feeds.', frameWidth: 13, frameHeight: 13 },
 ];
@@ -125,12 +125,12 @@ export default function SimpleBusinessStudio({
   const quickIdeas = (categoryContext && Array.isArray(categoryContext.suggestions) && categoryContext.suggestions.length > 0)
     ? categoryContext.suggestions
     : [
-        `Highlight special festive offers and hallmark quality at ${businessName}`,
-        `Create a relatable story celebrating happy patrons at ${businessName}`,
-        `Show why customers across ${town || 'the city'} recommend ${businessName}`,
-        `Announce exclusive limited-time celebratory discounts`,
+        `Announce the festive offer at ${businessName} and its last day`,
+        `Show a family choosing something together at ${businessName}`,
+        `Show the first five minutes of a visit to ${businessName}`,
+        `Show one everyday problem that ${businessName} solves`,
       ];
-  const dynamicPlaceholder = categoryContext?.placeholder || `e.g. Tell us what you want to promote for ${businessName} (e.g., special festive discounts, new collections, hallmark purity...)`;
+  const dynamicPlaceholder = categoryContext?.placeholder || `e.g. Tell us what you want to promote for ${businessName} (the product, the offer, its last date and who it is for)`;
 
   // 3 Steps:
   // 1: 'offer' (Input promotion details)
@@ -1172,6 +1172,11 @@ export default function SimpleBusinessStudio({
                     {pkg.narrativeSummary}
                   </p>
 
+                  {Array.isArray(pkg.claimsToCheck) && pkg.claimsToCheck.length > 0 && (
+                    <p data-testid="claims-to-check" role="note" style={{ margin: '10px 0 0', fontSize: 13, lineHeight: 1.5, color: 'var(--cc-warning)' }}>
+                      Check before you use this script. It says {pkg.claimsToCheck.map((c) => `“${c}”`).join(', ')}, which is not in your brief. Pick it only if that is true.
+                    </p>
+                  )}
                   {pkg.guardrailReport && (pkg.guardrailReport.hasCriticalViolation || (pkg.guardrailReport.visualReviewRequired?.length > 0)) && (
                     <div
                       style={{

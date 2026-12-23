@@ -287,7 +287,7 @@ test('Auth Redesign: AuthScreen layout, floating panel, and independent logo', (
 
   // Showcase editorial caption on bottom-left
   assert.ok(code.includes('auth-showcase-caption'), 'Must render showcase caption in bottom-left');
-  assert.ok(code.includes('From one brief to a finished commercial.'), 'Must have compelling headline in bottom-left');
+  assert.ok(code.includes('From one brief to a finished video ad.'), 'Must have compelling headline in bottom-left');
 
   // Background: Coverr clip wall, with the bundled single video as fallback
   assert.ok(code.includes("import AuthClipWall from './AuthClipWall.jsx'"), 'AuthScreen must import AuthClipWall');

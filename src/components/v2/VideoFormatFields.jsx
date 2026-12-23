@@ -7,7 +7,7 @@ export const VIDEO_DIMENSION_OPTIONS = [
   {
     id: '9:16',
     label: '9:16 Vertical',
-    platformHint: 'Reels · Shorts · TikTok',
+    platformHint: 'Reels · Shorts · Stories',
     frameWidth: 16,
     frameHeight: 26,
     recommended: true,

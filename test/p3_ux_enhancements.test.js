@@ -399,7 +399,7 @@ test('Director Mode Compact Video Settings Redesign: dropdown language, compact 
   // 2. Video Dimension: aspect-ratio visual frames + 3 compact labels only (no platform subtitles)
   assert.ok(dirSettings.includes('data-testid="director-dimension-group"'));
   assert.ok(dirSettings.includes('9:16 Vertical') && dirSettings.includes('16:9 Landscape') && dirSettings.includes('1:1 Square'));
-  assert.ok(!dirSettings.includes('Reels · Shorts · TikTok') && !dirSettings.includes('YouTube · Website · TV'));
+  assert.ok(!dirSettings.includes('Reels · Shorts · Stories') && !dirSettings.includes('YouTube · Website · TV'));
 
   // 3. Video Length: horizontal segmented control (15s, 20s Popular, 30s)
   assert.ok(dirSettings.includes('data-testid="director-duration-segmented"'));
