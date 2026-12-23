@@ -522,6 +522,17 @@ test("Simple Studio, 30 seconds: all six scenes are the writer's own, in the wri
   await assert.rejects(creative.generateSimpleAdPackages(ask), (e) => e.isProviderError === true);
 });
 
+test("a scene without a line stays silent, and the opening on the card is the one that is spoken", async () => {
+  const scenes = ["Arjun: \"जनवरी आ गई है।\"", "— (कोई dialogue नहीं — B-roll moment)", "Meera: (silent)", "Arjun: \"आइए।\""].map((dialogue, i) => ({ sceneNumber: i + 1, visual: `Shot ${i + 1}`, dialogue }));
+  anthropicQueue = [JSON.stringify({ packages: [1, 2, 3].map((p) => ({ id: `p${p}`, title: "Ad", hookHeadline: "Another line", scenes })) })];
+  const [pkg] = await creative.generateSimpleAdPackages({ businessName: "Asha Gym", brief: "Join in January", language: "Hindi" });
+  assert.deepEqual(pkg.scenes.map((s) => Boolean(s.dialogue)), [true, false, false, true]);
+  assert.equal(pkg.hookHeadline, "जनवरी आ गई है।");
+  assert.doesNotMatch(pkg.fullScriptText, /B-roll moment|silent/);
+  assert.equal((pkg.fullScriptText.match(/Voiceover:\nNone/g) || []).length, 2);
+  assert.match(JSON.stringify(lastAnthropicBody.system), /write every word in the script of Hindi/);
+});
+
 test("Simple Studio only says what the brief says: a claim is written out, and one that stays is shown to the user", async () => {
   const { unsupportedClaims } = require("../engine/claims");
   assert.deepEqual(unsupportedClaims("916 BIS Hallmark gold, 0% making charges", "0% making charges on necklaces"), ["916", "BIS", "Hallmark"]);
