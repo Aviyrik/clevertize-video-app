@@ -13,7 +13,7 @@ const Table = ({ caption, head, rows }) => (
 
 export const GUIDES = [
   {
-    slug: 'how-to-write-a-video-ad-brief', date: '2026-12-22', photo: 'fashion',
+    slug: 'how-to-write-a-video-ad-brief', date: '2026-12-22', photo: 'guide-brief',
     title: 'How to write a brief for a video ad', description: 'A good video ad brief fits in four lines: what you sell, the offer, who it is for and what to do next. With examples you can copy.',
     summary: 'Four lines are enough. What to put in each, with examples.',
     Body: () => (
@@ -46,7 +46,7 @@ export const GUIDES = [
     ),
   },
   {
-    slug: 'video-ad-sizes-instagram-youtube', date: '2026-12-22', photo: 'food',
+    slug: 'video-ad-sizes-instagram-youtube', date: '2026-12-22', photo: 'guide-sizes',
     title: 'Video ad sizes for Instagram and YouTube', description: 'Which shape and length to use for Instagram Reels, Stories, feed and YouTube ads, in one table. Checked in December 2026.',
     summary: 'Which shape and length to choose for each place your ad runs.',
     Body: () => (
@@ -76,7 +76,7 @@ export const GUIDES = [
     ],
   },
   {
-    slug: 'ai-ad-labels-india', date: '2026-12-22', photo: 'jewellery',
+    slug: 'ai-ad-labels-india', date: '2026-12-22', photo: 'guide-labels',
     title: 'Do AI-made ads need a label in India?', description: 'What the Advertising Standards Council of India’s guidelines on AI-made content ask advertisers to do from 29 December 2026, in plain English.',
     summary: 'What the new advertising guidelines ask for, in plain English.',
     Body: () => (
@@ -114,7 +114,7 @@ export const GUIDES = [
     ],
   },
   {
-    slug: 'festival-ad-calendar-2027', date: '2026-12-22', photo: 'food',
+    slug: 'festival-ad-calendar-2027', date: '2026-12-22', photo: 'guide-festivals',
     title: 'Festival ad calendar for India, 2027', description: 'Dates for the main Indian festivals and shopping days in 2027, with when to start your ad for each one.',
     summary: 'The dates to plan around, and when to start each ad.',
     Body: () => (

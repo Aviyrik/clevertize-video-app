@@ -103,7 +103,7 @@
 .gd p { margin-top: 8px; font-size: 16px; line-height: 1.55; color: var(--cc-text-2); }
 .st-cover { width: 100%; aspect-ratio: 2 / 1; margin-bottom: 40px; object-fit: cover; border-radius: var(--cc-radius-lg); }
 .ab-film { position: relative; height: min(560px, 70svh); margin: 56px calc(-1 * var(--lp-gutter)) 0; overflow: hidden; }
-.ab-film video { width: 100%; height: 100%; object-fit: cover; }
+.ab-film img { width: 100%; height: 100%; object-fit: cover; }
 .ab-film::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10, 10, 9, 0.1) 30%, rgba(10, 10, 9, 0.9)); }
 .ab-film p { position: absolute; z-index: 1; left: var(--lp-gutter); bottom: 44px; max-width: 20ch; font: 600 clamp(26px, 3.4vw, 46px)/1.12 var(--cc-font-display); letter-spacing: -0.028em; }
 .ab { display: grid; grid-template-columns: 1fr 1.7fr; gap: 20px clamp(28px, 6vw, 96px); padding-top: clamp(56px, 7vw, 96px); }
@@ -211,10 +211,8 @@ main:has(.lp-end) + .st-foot { margin-top: 0; }
 .pr-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(24px, 4vw, 56px); margin-top: 40px; }
 .pr-months h3 { font-size: 22px; }
 .pr-months p { margin-top: 4px; font-size: 16px; color: var(--cc-text-2); }
-.pr-films { display: grid; grid-template-columns: repeat(9, 1fr); align-content: start; gap: 6px; min-height: 206px; margin: 22px 0; }
-.pr-films img { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 5px; }
-.pr-films img:nth-child(3n + 2) { object-position: 25% 50%; }
-.pr-films img:nth-child(3n) { object-position: 78% 50%; }
+.pr-films { display: grid; gap: 4px; aspect-ratio: 10 / 9; margin: 22px 0; }
+.pr-films i { border-radius: 5px; background-color: var(--cc-raised); }
 .pr-months li { padding: 12px 0; border-top: 1px solid var(--cc-line-2); font-size: 15px; line-height: 1.5; color: var(--cc-text-2); }
 .pr-table { position: relative; }
 .pr-table.st-table table { min-width: 860px; table-layout: fixed; }
@@ -232,7 +230,7 @@ main:has(.lp-end) + .st-foot { margin-top: 0; }
   .pr-plans, .pr-months, .pr-uses { grid-template-columns: 1fr; }
   .pr-plan--pick { order: -1; }
   .pr-in { grid-template-columns: 1fr 1fr; gap: 28px 20px; }
-  .pr-for, .pr-bill, .pr-films { min-height: 0; }
+  .pr-for, .pr-bill { min-height: 0; }
   .pr-toggle button { padding: 0 16px; font-size: 14px; }
   .pr-table.st-table table { min-width: 640px; }
   .pr-table :is(thead, tfoot) td:first-child { width: 128px; }

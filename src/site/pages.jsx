@@ -5,7 +5,7 @@ import { TERMS, PRIVACY, REFUNDS, ACCEPTABLE_USE, LEGAL_UPDATED } from './legal.
 import { INDUSTRIES } from './industries.js';
 import { GUIDES } from './guides.jsx';
 import Pricing from './Pricing.jsx';
-import { Film, useRotation } from './motion.jsx';
+import { useRotation } from './motion.jsx';
 import { keepLandingStart } from '../utils/landingStart.js';
 
 const LANGUAGES = 'English, Hindi, Hinglish, Marathi, Gujarati, Bengali, Punjabi, Tamil, Telugu, Kannada and Malayalam';
@@ -138,22 +138,20 @@ function Industries() {
   );
 }
 
-const GUIDE_PHOTO = ['fashion', 'real-estate', 'jewellery', 'food'];
 function GuidesList() {
   return (
     <>
       <Head title="Guides to making better ads" lead="Short, practical and checked against the source. Useful whether or not you use CleverCut." />
-      <ul className="gd">{GUIDES.map((g, i) => <li key={g.slug}><a href={`/guides/${g.slug}`}><span className="gd-photo"><img src={`/photos/${GUIDE_PHOTO[i % 4]}.webp`} alt="" loading={i ? 'lazy' : 'eager'} /></span><h2>{g.title}</h2><p>{g.summary}</p></a></li>)}</ul>
+      <ul className="gd">{GUIDES.map((g, i) => <li key={g.slug}><a href={`/guides/${g.slug}`}><span className="gd-photo"><img src={`/photos/${g.photo}${i ? '-800' : ''}.webp`} alt="" loading={i ? 'lazy' : 'eager'} /></span><h2>{g.title}</h2><p>{g.summary}</p></a></li>)}</ul>
     </>
   );
 }
 
 function Guide({ guide: g }) {
-  const photo = GUIDE_PHOTO[GUIDES.indexOf(g) % 4];
   return (
     <article className="st-article">
       <header><p className="st-crumb"><a href="/guides">Guides</a></p><h1>{g.title}</h1><p className="st-note">By the CleverCut team. Updated {dateText(g.date)}.</p></header>
-      <img className="st-cover" src={`/photos/${photo}.webp`} alt="" />
+      <img className="st-cover" src={`/photos/${g.photo}.webp`} alt="" />
       <g.Body />
       {g.sources && <section><h2>Sources</h2><ul>{g.sources.map(([t, u]) => <li key={u}><a href={u} target="_blank" rel="noopener">{t}</a></li>)}</ul></section>}
       <nav className="st-more" aria-label="More guides"><h2>More guides</h2><ul>{GUIDES.filter((x) => x !== g).map((x) => <li key={x.slug}><a href={`/guides/${x.slug}`}>{x.title}</a></li>)}</ul></nav>
@@ -166,7 +164,7 @@ function About() {
   return (
     <>
       <Head title="Made by people who make ads" lead="CleverCut comes from Clevertize, an advertising agency in Bengaluru and Mumbai. We build it for businesses that need good ads more often than they can hire an agency." />
-      <div className="ab-film"><Film name="film-cafe" /><p>A sale this Sunday can’t wait three weeks for a film.</p></div>
+      <div className="ab-film"><img src="/photos/film-set.webp" alt="" /><p>A sale this Sunday can’t wait three weeks for a film.</p></div>
       <section className="ab"><h2>Why we made it</h2><div>
         <p>A shop with an offer this week needs an ad this week. It also can’t afford one that says nothing. Most tools solve the first problem and forget the second: they make a video quickly, but nobody has thought about what it should say.</p>
         <p>So CleverCut starts where an agency starts. What are you selling? Who is it for? Why would they care today? The script comes before the video, and you approve it.</p>
@@ -181,7 +179,7 @@ function About() {
         <div><dt>A person should approve every ad</dt><dd>In CleverCut that person is you.</dd></div>
       </dl></div></section>
       <section className="ab"><h2>The pictures on this site</h2><div>
-        <p>The moving films are samples made with AI for this site. They are not customers’ ads. The studio screens are real, with a sample shop in them. The shop photos are real places photographed by contributors to <a href="https://unsplash.com/license" target="_blank" rel="noopener">Unsplash</a>, and they are not our customers. Sample briefs and scripts were written for these pages.</p>
+        <p>The moving clip and the opening pictures on the home page, and the jewellery picture, are samples made with AI for this site. They are not customers’ ads. The studio screens are real, with a sample shop in them. The other photos are by photographers on <a href="https://www.pexels.com/license/" target="_blank" rel="noopener">Pexels</a>, and they don’t show our customers. Sample briefs and scripts were written for these pages.</p>
       </div></section>
       <Closing />
     </>
