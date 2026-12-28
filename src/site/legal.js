@@ -46,7 +46,6 @@ export const PRIVACY = {
       'Render: runs the application.',
       'Resend: sends account emails.',
       'Google: sign-in, if you choose it, and the fonts on our pages.',
-      'Coverr: the background clips on the log-in screen.',
     ] },
     { h: 'Where it is processed', p: ['Several of these companies are outside India, so your data may be processed in other countries. For the current list, or to ask about any of them, write to us.'] },
     { h: 'Who can see your work', p: ['Your projects are private to your account. A few authorised people at Clevertize can see account and video records in order to support users, prevent misuse and run the service. What they change there is logged.'] },

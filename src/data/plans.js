@@ -6,7 +6,7 @@
  */
 export const PLANS = [
   { id: 'free', name: 'Free', for: 'Write and read scripts for your business.', credits: 0, monthly: 0, yearly: 0, photo: 'plan-free', gets: ['No videos included', 'Add an invite code to make videos', 'No card needed'] },
-  { id: 'starter', name: 'Starter', for: 'One shop with an offer every week.', credits: 4, monthly: 2999, yearly: 2599, extra: 799, photo: 'plan-starter', gets: ['4 videos every month', 'Unused videos carry over', 'Extra videos at ₹799 each'] },
+  { id: 'starter', name: 'Starter', for: 'One brand with something new every week.', credits: 4, monthly: 2999, yearly: 2599, extra: 799, photo: 'plan-starter', gets: ['4 videos every month', 'Unused videos carry over', 'Extra videos at ₹799 each'] },
   { id: 'growth', name: 'Growth', for: 'Brands that advertise all the time.', credits: 10, monthly: 6999, yearly: 6199, extra: 749, popular: true, photo: 'plan-growth', gets: ['10 videos every month', 'Unused videos carry over', 'Extra videos at ₹749 each'] },
   { id: 'studio', name: 'Studio', for: 'Agencies and teams with several brands.', credits: 25, monthly: 16499, yearly: 14999, extra: 699, photo: 'plan-studio', gets: ['25 videos every month', 'Unused videos carry over', 'Extra videos at ₹699 each'] },
 ];

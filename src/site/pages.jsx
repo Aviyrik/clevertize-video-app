@@ -166,7 +166,7 @@ function About() {
       <Head title="Made by people who make ads" lead="CleverCut comes from Clevertize, an advertising agency in Bengaluru and Mumbai. We build it for businesses that need good ads more often than they can hire an agency." />
       <div className="ab-film"><img src="/photos/film-set.webp" alt="" /><p>A sale this Sunday can’t wait three weeks for a film.</p></div>
       <section className="ab"><h2>Why we made it</h2><div>
-        <p>A shop with an offer this week needs an ad this week. It also can’t afford one that says nothing. Most tools solve the first problem and forget the second: they make a video quickly, but nobody has thought about what it should say.</p>
+        <p>A brand with a launch this week needs an ad this week. It also can’t afford one that says nothing. Most tools solve the first problem and forget the second: they make a video quickly, but nobody has thought about what it should say.</p>
         <p>So CleverCut starts where an agency starts. What are you selling? Who is it for? Why would they care today? The script comes before the video, and you approve it.</p>
       </div></section>
       <section className="ab"><h2>Who is behind it</h2><div>
@@ -179,7 +179,7 @@ function About() {
         <div><dt>A person should approve every ad</dt><dd>In CleverCut that person is you.</dd></div>
       </dl></div></section>
       <section className="ab"><h2>The pictures on this site</h2><div>
-        <p>The moving clip and the opening pictures on the home page, and the jewellery picture, are samples made with AI for this site. They are not customers’ ads. The studio screens are real, with a sample shop in them. The other photos are by photographers on <a href="https://www.pexels.com/license/" target="_blank" rel="noopener">Pexels</a>, and they don’t show our customers. Sample briefs and scripts were written for these pages.</p>
+        <p>Most of them were made with AI for this site: the opening pictures and the moving clip on the home page, the six industries, the glass of coffee, the box of chocolates, and the people on the Growth and Studio plans. Nobody in them is a real person or a customer, and they are not customers’ ads. The studio screens are real, with a sample business in them. The other photos are by photographers on <a href="https://www.pexels.com/license/" target="_blank" rel="noopener">Pexels</a>, and they don’t show our customers. Sample briefs and scripts were written for these pages.</p>
       </div></section>
       <Closing />
     </>

@@ -189,7 +189,7 @@ main:has(.lp-end) + .st-foot { margin-top: 0; }
 .pr-plan--pick { border-color: var(--cc-text-2); background: var(--cc-raised); }
 .pr-photo { position: relative; height: 132px; }
 .pr-photo img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(180deg, black 30%, transparent); mask-image: linear-gradient(180deg, black 30%, transparent); }
-.pr-photo span { position: absolute; top: 14px; left: 14px; padding: 6px 12px; border-radius: var(--cc-radius-pill); background: var(--cc-text-1); color: var(--cc-bg); font-size: 13px; font-weight: 500; }
+.pr-photo span { position: absolute; bottom: -36px; right: 20px; padding: 6px 12px; border-radius: var(--cc-radius-pill); background: var(--cc-text-1); color: var(--cc-bg); font-size: 13px; font-weight: 500; }
 .pr-body { display: flex; flex: 1; flex-direction: column; padding: 4px 22px 26px; }
 .pr-body h2 { font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; }
 .pr-for { min-height: 45px; margin-top: 6px; font-size: 15px; line-height: 1.5; color: var(--cc-text-2); }
