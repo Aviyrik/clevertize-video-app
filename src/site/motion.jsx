@@ -60,6 +60,16 @@ export function Film({ name, className = '', style, eager = false }) {
   );
 }
 
+/** Full-width pictures that push in slowly and change by themselves. Decoration only. `names` are files in public/photos, `at` is where to look on narrow screens. */
+export function Slides({ slides, className = '' }) {
+  const { ref, at } = useRotation(slides.length, 8000);
+  return (
+    <div className={`sl ${className}`} ref={ref} aria-hidden="true">
+      {slides.map(([name, focus], i) => <img key={name} src={`/photos/${name}.webp`} srcSet={`/photos/${name}-800.webp 800w, /photos/${name}.webp 1900w`} sizes="100vw" alt="" loading={i ? 'lazy' : 'eager'} fetchPriority={i ? 'low' : 'high'} style={{ objectPosition: focus }} className={i === at ? 'on' : ''} />)}
+    </div>
+  );
+}
+
 /** Moves through a list by itself while on screen; stops for good once someone picks. */
 export function useRotation(count, ms) {
   const ref = useRef(null);

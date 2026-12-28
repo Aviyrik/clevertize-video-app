@@ -19,9 +19,9 @@ const INCLUDED = [
   [RotateCcw, 'Failed videos are returned', 'If a video can’t be made, its credit comes back by itself.'],
 ];
 const MONTHS = {
-  starter: ['A clothing store in Pune', ['Weekend offer', 'New arrivals', 'The same offer in Marathi', 'Month-end sale'], ['fashion']],
-  growth: ['A sweets brand in three cities', ['Three openings for one gift box', 'Two best sellers, in Hindi and English', 'A festival offer', 'Two square ads for the feed'], ['food']],
-  studio: ['An agency with five clients', ['Five videos for each client', 'A separate profile for every brand', 'Different languages for different cities', 'Extra videos when a launch needs them'], ['jewellery', 'food', 'fitness', 'real-estate', 'fashion']],
+  starter: ['A clothing store in Pune', ['Weekend offer', 'New arrivals', 'The same offer in Marathi', 'Month-end sale'], [2, 2]],
+  growth: ['A sweets brand in three cities', ['Three openings for one gift box', 'Two best sellers, in Hindi and English', 'A festival offer', 'Two square ads for the feed'], [5, 2]],
+  studio: ['An agency with five clients', ['Five videos for each client', 'A separate profile for every brand', 'Different languages for different cities', 'Extra videos when a launch needs them'], [5, 5]],
 };
 const ROWS = [
   ['Videos', (p) => (p.monthly ? `${p.credits} a month` : 'With an invite code')],
@@ -46,6 +46,15 @@ const QUESTIONS = [
   ['Is GST included?', 'No. Prices are shown without GST, which is added when you pay.'],
   ['Where do I put an invite code?', 'Sign up, open Credits in the app and type it there. The credits are added at once. If you came through an invite link, it is added for you.'],
 ];
+/** One picture seen through as many frames as the plan has videos: more videos, more frames. */
+function Frames({ plan }) {
+  const [cols, rows] = MONTHS[plan.id][2];
+  return (
+    <div className="pr-films" role="img" aria-label={`${plan.credits} videos`} style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+      {Array.from({ length: plan.credits }, (_, i) => <i key={i} style={{ backgroundImage: `url(/photos/month-${plan.id}.webp)`, backgroundSize: `${cols * 100}% ${rows * 100}%`, backgroundPosition: `${((i % cols) / (cols - 1)) * 100}% ${(Math.floor(i / cols) / (rows - 1)) * 100}%` }} />)}
+    </div>
+  );
+}
 const cell = (v) => (v === true ? <><Check size={17} aria-hidden="true" /><span className="pr-sr">Yes</span></> : v === false ? <><Minus size={17} aria-hidden="true" /><span className="pr-sr">No</span></> : v);
 
 export default function Pricing() {
@@ -68,7 +77,7 @@ export default function Pricing() {
       <section className="pr-plans" aria-label="Plans">
         {PLANS.map((p) => (
           <article key={p.id} className={`pr-plan${p.popular ? ' pr-plan--pick' : ''}`}>
-            <div className="pr-photo"><img src={`/photos/${p.photo}-640.webp`} alt="" />{p.popular && <span>Recommended</span>}</div>
+            <div className="pr-photo"><img src={`/photos/${p.photo}-800.webp`} alt="" />{p.popular && <span>Recommended</span>}</div>
             <div className="pr-body">
               <h2>{p.name}</h2>
               <p className="pr-for">{p.for}</p>
@@ -95,7 +104,7 @@ export default function Pricing() {
             <div key={p.id}>
               <h3>{p.name}</h3>
               <p>{MONTHS[p.id][0]}</p>
-              <div className="pr-films" role="img" aria-label={`${p.credits} videos`}>{Array.from({ length: p.credits }, (_, i) => <img key={i} src={`/photos/${MONTHS[p.id][2][i % MONTHS[p.id][2].length]}-640.webp`} alt="" loading="lazy" />)}</div>
+              <Frames plan={p} />
               <ul>{MONTHS[p.id][1].map((t) => <li key={t}>{t}</li>)}</ul>
             </div>
           ))}

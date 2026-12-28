@@ -4,7 +4,7 @@ import SiteLayout from '../site/SiteLayout.jsx';
 import { COMPANY } from '../site/company.js';
 import { INDUSTRIES } from '../site/industries.js';
 import Story from './Story.jsx';
-import { Film, MotionButton, useInView, useRotation, useSteps } from '../site/motion.jsx';
+import { MotionButton, Slides, useInView, useRotation, useSteps } from '../site/motion.jsx';
 import { cleanWebsiteLink, keepLandingStart, waitingLandingStart } from '../utils/landingStart.js';
 
 const STARTS = [
@@ -52,6 +52,8 @@ const TONGUES = [
 const CHECKS = ['Dialogue is in the language you chose', 'Every claim comes from your brief', 'No fake testimonials', 'Your must-say points are in a scene', 'Lines sound like people, not brochures', 'The ending answers the opening', 'Settings and characters stay the same', 'The scenes fit the length'];
 const RULES = [['Say', 'Free alterations'], ['Say', 'Till Sunday only'], ['Don’t say', 'Cheapest in Pune'], ['Don’t show', 'Other brands']];
 const OCCASIONS = ['Diwali', 'Wedding season', 'Onam', 'Eid', 'Navratri', 'Monsoon', 'Pongal', 'Store opening', 'Durga Puja', 'New Year', 'Raksha Bandhan', 'Anniversary sale'];
+// The two opening pictures, and the part of each to keep in view on a phone
+const HERO = [['hero-sweets', '66% 50%'], ['hero-saree', '6% 0%']];
 const SHAPES = [['tall', '9:16', 'Reels, Shorts and Stories'], ['square', '1:1', 'Instagram and Facebook feeds'], ['wide', '16:9', 'YouTube and your website']];
 const FIT = [
   ['Use CleverCut when', ['The offer is this week, not next quarter', 'You want to compare three scripts before spending', 'You need the same ad in two languages', 'The product photo is all you have', 'You run ads often and the old one is tired']],
@@ -186,7 +188,7 @@ function LinkStart() {
         <div className="lk-demo" aria-hidden="true">
           <div className="lk-field"><LinkIcon size={16} /><span>{LINK.slice(0, n)}{n < LINK.length && <b className="ui-caret" />}</span></div>
           <div className="lk-page">
-            <div className={`lk-photo${read > 4 ? ' on' : ''}`}><img src="/photos/skincare.webp" alt="" loading="lazy" /></div>
+            <div className={`lk-photo${read > 4 ? ' on' : ''}`}><img src="/photos/product-page-800.webp" alt="" loading="lazy" /></div>
             <dl>{FOUND.map(([k, v], i) => <div key={k} className={read > 6 + i * 5 ? 'on' : ''}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           </div>
           <div className={`lk-brief${read > 30 ? ' on' : ''}`}><span>Draft brief</span><p>{DRAFT}</p></div>
@@ -229,7 +231,7 @@ function Control() {
           <p>Write the rules once for a video. Every script is written around them.</p>
         </article>
         <article className="bn bn-product">
-          <img src="/photos/skincare.webp" alt="" loading="lazy" />
+          <img src="/photos/product-bag.webp" alt="" loading="lazy" />
           <div><ImagePlus size={20} aria-hidden="true" /><h3>Your real product and logo</h3><p>Add a photo of the piece you are selling and your logo. They go to the video maker with your script. AI can still get a detail wrong, so compare the video with the real thing before you post it.</p></div>
         </article>
         <article className="bn bn-days">
@@ -248,7 +250,7 @@ function Control() {
 function Shapes() {
   return (
     <section className="lp-section" id="formats">
-      <div className="lp-shapes" aria-hidden="true">{SHAPES.map(([id, ratio]) => <div key={id} className={`sh sh--${id}`}><Film name="film-shop" /><span>{ratio}</span></div>)}</div>
+      <div className="lp-shapes" aria-hidden="true">{SHAPES.map(([id, ratio]) => <div key={id} className={`sh sh--${id}`}><img src={`/photos/chai${id === 'wide' ? '' : '-800'}.webp`} alt="" loading="lazy" /><span>{ratio}</span></div>)}</div>
       <div className="lp-shape-text">
         <h2>Framed for the place it will run</h2>
         <div>
@@ -301,7 +303,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
   return (
     <SiteLayout path="/" onLogin={onLogin} onSignup={onSignup}>
       <section className="lp-hero" id="start">
-        <Film name="film" className="lp-film" eager />
+        <Slides className="lp-film" slides={HERO} />
         <div className="lp-hero-in">
           <div className="lp-hero-text">
             <h1><span>Tell us what you sell.</span> <span>Get a video ad.</span></h1>
@@ -314,7 +316,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
             </p>
           </div>
         </div>
-        <div className="lp-hero-foot"><span>Film made with AI</span><MotionButton /></div>
+        <div className="lp-hero-foot"><span>Pictures made with AI</span><MotionButton /></div>
       </section>
 
       <section className="lp-from">
@@ -359,7 +361,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
       </section>
 
       <section className="lp-end">
-        <Film name="film-cafe" />
+        <img src="/photos/boots.webp" alt="" loading="lazy" />
         <div><h2>What are you selling this week?</h2><p>Write a few lines and read three scripts for it.</p><button type="button" className="cc-btn cc-btn--primary cc-btn--lg" onClick={backToBox}>Start an ad</button></div>
       </section>
     </SiteLayout>

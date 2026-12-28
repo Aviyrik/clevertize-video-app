@@ -1,7 +1,7 @@
 /** One page per kind of business. Briefs and script ideas are samples written for these pages, and are labelled so. */
 export const INDUSTRIES = [
   {
-    slug: 'fashion', name: 'Fashion and sarees', photo: 'fashion', alt: 'Silk sarees on mannequins and folded on the counter of an Indian saree shop',
+    slug: 'fashion', name: 'Fashion and sarees', photo: 'fashion', alt: 'Red silk saree fabric with a woven gold paisley pattern',
     title: 'Video ads for saree, clothing and fashion shops', description: 'Make video ads for a saree shop, boutique or clothing brand. See a sample brief, three script ideas and what to put in your own.',
     lead: 'Clothes sell on how they fall, how they feel and where they will be worn. A good fashion ad shows one piece in one moment, then says the offer.',
     brief: 'Wedding season sale at our saree shop in Jaipur. 20% off silk sarees till Sunday. For brides and their mothers.',
@@ -10,7 +10,7 @@ export const INDUSTRIES = [
     when: 'Wedding season, Raksha Bandhan, Navratri, Diwali and end-of-season sales.',
   },
   {
-    slug: 'jewellery', name: 'Jewellery', photo: 'jewellery', alt: 'Gold necklaces, earrings and red bangles displayed in an Indian jewellery shop',
+    slug: 'jewellery', name: 'Jewellery', photo: 'jewellery', alt: 'An older woman’s hands fastening a gold necklace for a bride with jasmine in her hair',
     title: 'Video ads for jewellery shops and brands', description: 'Make jewellery video ads for weddings, Dhanteras and gifting. See a sample brief, script ideas and what every jewellery ad should say.',
     lead: 'People buy jewellery for a day they will remember and from someone they trust. Show the day first, then the reasons to trust you.',
     brief: 'Dhanteras offer at our jewellery store in Coimbatore. No making charges on gold coins, 15% off making charges on necklaces. For families buying together.',
@@ -19,7 +19,7 @@ export const INDUSTRIES = [
     when: 'Akshaya Tritiya, Dhanteras, wedding season, Karwa Chauth and anniversaries.',
   },
   {
-    slug: 'food', name: 'Sweets, bakeries and restaurants', photo: 'food', alt: 'Trays of gulab jamun, chum chum and other Indian sweets at a sweet shop',
+    slug: 'food', name: 'Sweets, bakeries and restaurants', photo: 'food', alt: 'Kaju katli with silver leaf and cashews on a golden plate',
     title: 'Video ads for sweet shops, bakeries and restaurants', description: 'Make food video ads that bring people in: a sample brief, three script ideas and tips for sweet shops, bakeries, cafes and restaurants.',
     lead: 'Food ads work when people can almost smell them. Keep the story small, keep the plate close and say where to get it.',
     brief: 'Fresh gulab jamun and kaju katli gift boxes at our sweet shop in Indore. Order by the 20th for Diwali delivery. For families and offices.',
@@ -28,7 +28,7 @@ export const INDUSTRIES = [
     when: 'Raksha Bandhan, Diwali, Holi, Eid, Christmas and new menu launches.',
   },
   {
-    slug: 'skincare', name: 'Skincare and D2C brands', photo: 'skincare', alt: 'A white serum bottle with a gold dropper on a marble slab',
+    slug: 'skincare', name: 'Skincare and D2C brands', photo: 'skincare', alt: 'An amber glass serum bottle with a dropper, lying on a mirror',
     title: 'Video ads for skincare and D2C brands', description: 'Make product video ads for a skincare, beauty or D2C brand. Sample brief, script ideas and how to keep your claims safe.',
     lead: 'Online shoppers can’t touch the product, so the ad has to answer the doubt that stops them. Pick one doubt and answer it.',
     brief: 'Launching a vitamin C face serum for oily skin, ₹499. For women aged 20 to 30 who shop online. Light, not sticky.',
@@ -37,7 +37,7 @@ export const INDUSTRIES = [
     when: 'Launches, festive gifting, summer and monsoon routines, and marketplace sale days.',
   },
   {
-    slug: 'fitness', name: 'Gyms and fitness', photo: 'fitness', alt: 'A man lifting a dumbbell in a gym',
+    slug: 'fitness', name: 'Gyms and fitness', photo: 'fitness', alt: 'Hands being rubbed with chalk beside a barbell',
     title: 'Video ads for gyms, yoga studios and trainers', description: 'Make gym and fitness video ads that fill trial slots. Sample brief, three script ideas and what to say about offers and results.',
     lead: 'Most people already want to start. The ad’s job is to make the first day feel easy.',
     brief: 'New Year offer at our gym in Pune. Three months for the price of two. For office workers who keep putting it off.',
@@ -46,7 +46,7 @@ export const INDUSTRIES = [
     when: 'New Year, the weeks after Diwali, before summer and when a new branch opens.',
   },
   {
-    slug: 'real-estate', name: 'Real estate', photo: 'real-estate', alt: 'A large apartment complex with gardens and a clubhouse in Bengaluru',
+    slug: 'real-estate', name: 'Real estate', photo: 'real-estate', alt: 'An apartment building at night with its balconies lit',
     title: 'Video ads for real estate projects and brokers', description: 'Make video ads for apartments, plots and rentals. Sample brief, script ideas and the details buyers look for, including RERA.',
     lead: 'Nobody buys a flat from an ad. They book a visit. Show one real reason to come and see it.',
     brief: 'Ready-to-move 2 and 3 BHK flats near Whitefield, Bengaluru. Site visits this weekend. For families now paying rent.',

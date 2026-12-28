@@ -39,6 +39,18 @@ test('website: photos and pictures used on the pages are in the project', () => 
   for (const n of names) for (const f of [`${n}.webp`]) assert.ok(fs.existsSync(path.join(root, 'public/photos', f)), f);
 });
 
+test('website: every picture has one job, and no picture is left over', () => {
+  const plans = [...read('src/data/plans.js').matchAll(/photo: '([^']+)'/g)].map((m) => m[1]);
+  const guides = [...read('src/site/guides.jsx').matchAll(/photo: '([^']+)'/g)].map((m) => m[1]);
+  const trades = [...read('src/site/industries.js').matchAll(/photo: '([^']+)'/g)].map((m) => m[1]);
+  const home = read('src/landing/LandingPage.jsx');
+  const fixed = [...home.matchAll(/'(hero-[a-z]+)'/g), ...home.matchAll(/\/photos\/([a-z-]+?)(?:-800)?\.webp/g), ...home.matchAll(/`\/photos\/([a-z]+)\$/g), ...read('src/site/pages.jsx').matchAll(/"\/photos\/([a-z-]+)\.webp"/g)].map((m) => m[1]);
+  const all = [...plans, ...guides, ...trades, ...fixed, 'month-starter', 'month-growth', 'month-studio'];
+  assert.equal(new Set(all).size, all.length, 'a picture is used in two places');
+  const files = fs.readdirSync(path.join(root, 'public/photos')).map((n) => n.replace(/(-800)?\.webp$/, ''));
+  assert.deepEqual([...new Set(files)].sort(), [...all].sort());
+});
+
 test('server: website pages answer 200 and may be listed; app screens may not', async () => {
   const app = require('../server.js');
   const server = (app.app || app).listen(0);
