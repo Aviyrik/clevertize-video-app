@@ -1531,6 +1531,13 @@ function computeScenePlan({ duration = "20s", hasLogo = false } = {}) {
   };
 }
 
+/** What is said in a scene, or "" when the writer only left a note such as "(no dialogue, B-roll)": a note must never be spoken. */
+function spokenLine(dialogue) {
+  const text = String(dialogue || "").trim();
+  const words = text.replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/^[^:"“”\n]{1,60}:/, " ").replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim();
+  return !words || /^(none|silent|silence|no (dialogue|spoken|voice|line|words)|n a|b roll|visual only|music only)\b/i.test(words) ? "" : text;
+}
+
 /**
  * The writer's own scenes, numbered and timed for the length (3, 4 or 6 scenes of 5 seconds). Nothing is ever filled in
  * with ready-made lines: a package with too few scenes is written again (generateSimpleAdPackages). With too many, the
@@ -1543,6 +1550,7 @@ function adaptPackageScenes(rawScenes = [], { duration = "20s", hasLogo = false 
   const kept = scenes.length > count ? [...scenes.slice(0, count - 1), scenes[scenes.length - 1]] : scenes;
   return kept.map((sc, i) => ({
     ...sc,
+    dialogue: spokenLine(sc.dialogue),
     sceneNumber: i + 1,
     beat: plan.beats[i].name,
     timing: `${i * 5}-${(i + 1) * 5}s`,
@@ -1639,6 +1647,10 @@ function normalizeSimpleAdPackage(pkg, brand, bType, options = {}) {
     callToAction: pkg.callToAction,
   });
 
+  // The opening line on the card is the one the video opens with
+  const opening = String((adaptedScenes[0] && adaptedScenes[0].dialogue) || "").replace(/^[^:"“”\n]{1,60}:\s*/, "").replace(/^["“”\s]+|["“”\s]+$/g, "");
+  const hookLine = opening || pkg.hookHeadline || pkg.hook || "";
+
   const normalizedPkg = {
     ...pkg,
     duration: dur,
@@ -1647,8 +1659,8 @@ function normalizeSimpleAdPackage(pkg, brand, bType, options = {}) {
     character2: char2,
     characters: pkg.characters || { lead: char1, customer: char2 },
     setting: pkgSetting,
-    hook: pkg.hook || pkg.hookHeadline || "",
-    hookHeadline: pkg.hookHeadline || pkg.hook || "",
+    hook: hookLine,
+    hookHeadline: hookLine,
     scenes: adaptedScenes,
     totalScenes: adaptedScenes.length,
     hasLogo,
@@ -1791,7 +1803,8 @@ CRITICAL SCRIPT CONSTRAINTS:
 - Exactly ${plan.totalScenes} scenes per package, each exactly 5 seconds${plan.endFrame ? " (the logo end frame is added by production after the scenes — never write it as a scene, never put the logo in a scene)" : ""}:
 ${plan.beats.map((b, i) => `  Scene ${i + 1}: ${b.name} (${b.timing})`).join("\n")}
 - Single continuous setting per ad package.
-${simpleFormatRules}
+- A scene where nobody speaks has "dialogue": "". Never write a note such as "(no dialogue)" there: whatever is in "dialogue" is said out loud.
+${isEng ? "" : `- In "dialogue", write every word in the script of ${language}, English words too, spelled as they are spoken, so the voice can read them. Only the business name may stay as it is.\n`}${simpleFormatRules}
 
 OUTPUT FORMAT:
 Output strictly valid JSON between @@JSON@@ and @@END@@ markers:
@@ -1802,7 +1815,7 @@ Output strictly valid JSON between @@JSON@@ and @@END@@ markers:
       "id": "pkg_problem_relief",
       "angle": "Problem & Relief",
       "title": "Short Punchy Title",
-      "hookHeadline": "Opening 5-second hook spoken line",
+      "hookHeadline": "The line spoken in scene 1, word for word",
       "narrativeSummary": "1-sentence description of the ad story",
       "callToAction": "Clear final CTA line",
       "setting": "Setting description",

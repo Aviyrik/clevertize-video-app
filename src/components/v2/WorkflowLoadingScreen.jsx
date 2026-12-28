@@ -768,7 +768,7 @@ export function ScriptGenerationLoader({ businessName, elapsedTime, compact = fa
       ]}
       tipPrefix="Tip"
       elapsedTime={elapsedTime}
-      estimatedDuration="~4–6 mins"
+      estimatedDuration="~2–5 mins"
       metadata={[
         businessName ? { label: 'Brand', value: businessName, isPill: true } : null,
         { label: 'Format', value: '4 Scenes', isPill: true },

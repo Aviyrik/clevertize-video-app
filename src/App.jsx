@@ -7148,6 +7148,7 @@ export default function App() {
             onUpdateSetting={(s) => setSetting(s)}
             userContext={userContext}
             isBusy={isBusy}
+            isWritingScript={isBusy && currentStep === 'generating'}
             elapsedTime={elapsedTime}
             onApproveScript={() => {
               if (askForCreditsIfNeeded()) return;
