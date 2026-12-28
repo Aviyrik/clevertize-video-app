@@ -12,8 +12,8 @@ export const useStill = () => useSyncExternalStore(subscribe, () => paused || le
 export function MotionButton({ className = '' }) {
   const still = useSyncExternalStore(subscribe, () => paused, () => false);
   return (
-    <button type="button" className={`mo-switch ${className}`} onClick={() => setPaused(!paused)}>
-      {still ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}<span>{still ? 'Play motion' : 'Pause motion'}</span>
+    <button type="button" className={`mo-switch ${className}`} aria-label={still ? 'Play motion' : 'Pause motion'} title={still ? 'Play motion' : 'Pause motion'} onClick={() => setPaused(!paused)}>
+      {still ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
     </button>
   );
 }
@@ -57,16 +57,6 @@ export function Film({ name, className = '', style, eager = false }) {
     <video ref={ref} className={className} style={style} poster={`/videos/${name}.webp`} preload={eager ? 'auto' : 'none'} muted loop playsInline disablePictureInPicture aria-hidden="true" tabIndex={-1}>
       <source src={`/videos/${name}.mp4`} type="video/mp4" />
     </video>
-  );
-}
-
-/** Full-width pictures that push in slowly and change by themselves. Decoration only. `names` are files in public/photos, `at` is where to look on narrow screens. */
-export function Slides({ slides, className = '' }) {
-  const { ref, at } = useRotation(slides.length, 8000);
-  return (
-    <div className={`sl ${className}`} ref={ref} aria-hidden="true">
-      {slides.map(([name, focus], i) => <img key={name} src={`/photos/${name}.webp`} srcSet={`/photos/${name}-800.webp 800w, /photos/${name}.webp 1900w`} sizes="100vw" alt="" loading={i ? 'lazy' : 'eager'} fetchPriority={i ? 'low' : 'high'} style={{ objectPosition: focus }} className={i === at ? 'on' : ''} />)}
-    </div>
   );
 }
 

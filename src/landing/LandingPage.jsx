@@ -4,7 +4,7 @@ import SiteLayout from '../site/SiteLayout.jsx';
 import { COMPANY } from '../site/company.js';
 import { INDUSTRIES } from '../site/industries.js';
 import Story from './Story.jsx';
-import { MotionButton, Slides, useInView, useRotation, useSteps } from '../site/motion.jsx';
+import { MotionButton, useInView, useRotation, useSteps, useStill } from '../site/motion.jsx';
 import { cleanWebsiteLink, keepLandingStart, waitingLandingStart } from '../utils/landingStart.js';
 
 const STARTS = [
@@ -15,7 +15,7 @@ const STARTS = [
     label: 'What is the ad for?',
     placeholder: 'What do you sell, what is the offer, and who is it for?',
     button: 'Start with this brief',
-    empty: 'Write a line about what you sell, or pick an example below.',
+    empty: 'Write a line about what you sell, or use the example.',
   },
   {
     kind: 'url',
@@ -37,10 +37,13 @@ const STARTS = [
   },
 ];
 
-const EXAMPLES = [
-  { name: 'Fashion label', text: 'Our wedding edit is live: hand-embroidered jackets, made to order, from ₹18,500. Free shipping till Sunday. For guests who want to wear them again.' },
-  { name: 'Skincare', text: 'Launching a vitamin C face serum for oily skin, ₹899. For women aged 20 to 30 who shop online.' },
-  { name: 'Fitness studio', text: 'New Year offer at our fitness studio in Bengaluru. Three months for the price of two. For people with full calendars who keep putting it off.' },
+// The brands across the top: picture, name, how far across the picture the face is (%), and the brief that goes in the box
+const BRANDS = [
+  ['hero-founder', 'Skincare', 29, 'Launching a vitamin C face serum for oily skin, ₹899. For women aged 20 to 30 who shop online.'],
+  ['hero-designer', 'Fashion', 38, 'Our wedding edit is live: hand-embroidered jackets, made to order, from ₹18,500. Free shipping till Sunday.'],
+  ['hero-chef', 'Restaurant', 63, 'Our new tasting menu starts this Friday. Seven courses, ₹2,800. For a dinner people will talk about.'],
+  ['hero-sneaker', 'Sneakers', 40, 'Our first suede sneaker is out, in rust. ₹6,499, made in small batches. For people bored of white shoes.'],
+  ['hero-team', 'Interiors', 33, 'Full home interiors in Mumbai, designed and fitted in 60 days. For people getting their keys soon.'],
 ];
 
 // "Offer ends Sunday", in the languages an ad can be in
@@ -52,8 +55,6 @@ const TONGUES = [
 const CHECKS = ['Dialogue is in the language you chose', 'Every claim comes from your brief', 'No fake testimonials', 'Your must-say points are in a scene', 'Lines sound like people, not brochures', 'The ending answers the opening', 'Settings and characters stay the same', 'The scenes fit the length'];
 const RULES = [['Say', 'Free alterations'], ['Say', 'Till Sunday only'], ['Don’t say', 'Cheapest in Pune'], ['Don’t show', 'Other brands']];
 const OCCASIONS = ['Diwali', 'Wedding season', 'Onam', 'Eid', 'Navratri', 'Monsoon', 'Pongal', 'Store opening', 'Durga Puja', 'New Year', 'Raksha Bandhan', 'Anniversary sale'];
-// The two opening pictures, and the part of each to keep in view on a phone
-const HERO = [['hero-founder', '24% 0%'], ['hero-team', '34% 0%']];
 const SHAPES = [['tall', '9:16', 'Reels, Shorts and Stories'], ['square', '1:1', 'Instagram and Facebook feeds'], ['wide', '16:9', 'YouTube and your website']];
 const FIT = [
   ['Use CleverCut when', ['The offer is this week, not next quarter', 'You want to compare three scripts before spending', 'You need the same ad in two languages', 'The product photo is all you have', 'You run ads often and the old one is tired']],
@@ -74,7 +75,56 @@ const QUESTIONS = [
   ['When do I need an account?', 'When you start. It takes a minute, and whatever you typed here is waiting for you inside.'],
 ];
 
-function StartBox({ onStart }) {
+/** Types the example out letter by letter each time it changes. Complete from the start when motion is off. */
+function useTyped(text) {
+  const still = useStill();
+  const first = useRef(text);
+  const [n, setN] = useState(text.length);
+  useEffect(() => {
+    if (first.current === text) return undefined;
+    first.current = null;
+    if (still) { setN(text.length); return undefined; }
+    setN(0);
+    const t = setInterval(() => setN((v) => { if (v >= text.length) clearInterval(t); return v + 1; }), 22);
+    return () => clearInterval(t);
+  }, [text, still]);
+  return text.slice(0, n);
+}
+
+/** One tall picture for each brand, side by side across the whole screen. The open one is wide; press another to open it. */
+function Brands({ at, moving, pick }) {
+  return (
+    <div className="hb" role="group" aria-label="Example brands">
+      {BRANDS.map(([photo, name, face], i) => (
+        <button key={photo} type="button" aria-pressed={i === at} className={moving && i === at ? 'moving' : ''} style={{ '--face': `${face}%`, '--shift': `-${face}%` }} onClick={() => pick(i)}>
+          <span className="hb-pic"><img src={`/photos/${photo}.webp`} srcSet={`/photos/${photo}-800.webp 800w, /photos/${photo}.webp 1670w`} sizes="66vw" alt="" loading="eager" fetchPriority={i ? 'low' : 'high'} /></span>
+          <span className="hb-name">{name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A small version of the box that stays at the bottom of the screen while the real one is out of sight. */
+function StickyStart({ onStart, show }) {
+  const [text, setText] = useState('');
+  const ref = useRef(null);
+  const submit = (e) => {
+    e.preventDefault();
+    if (!text.trim()) { ref.current?.focus(); return; }
+    keepLandingStart('brief', text.trim());
+    onStart('brief');
+  };
+  return (
+    <form className={`lp-bar${show ? ' on' : ''}`} onSubmit={submit} inert={show ? undefined : true} aria-label="Start an ad">
+      <input ref={ref} value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} placeholder="What are you selling?" aria-label="What is the ad for?" />
+      <button type="submit" className="cc-btn cc-btn--primary">Start an ad</button>
+    </form>
+  );
+}
+
+function StartBox({ onStart, example }) {
+  const typed = useTyped(example);
   const kept = useRef(waitingLandingStart()).current;
   const [kind, setKind] = useState(kept?.kind || 'brief');
   const [texts, setTexts] = useState({ brief: (typeof window !== 'undefined' && window.__typedEarly) || '', url: '', script: '', ...(kept ? { [kept.kind]: kept.text } : {}) });
@@ -118,7 +168,7 @@ function StartBox({ onStart }) {
     id: 'lp-start-field',
     value: texts[kind],
     onChange: (e) => type(e.target.value),
-    placeholder: start.placeholder,
+    placeholder: kind === 'brief' ? `For example: ${typed}` : start.placeholder,
     'aria-invalid': Boolean(error),
     'aria-describedby': error ? 'lp-start-error' : 'lp-start-note',
   };
@@ -152,12 +202,7 @@ function StartBox({ onStart }) {
         {error && <p id="lp-start-error" role="alert" className="lp-error">{error}</p>}
         <div className="lp-box-foot">
           {kind === 'brief' ? (
-            <div className="lp-examples">
-              <span>Try</span>
-              {EXAMPLES.map((ex) => (
-                <button key={ex.name} type="button" className="lp-example" onClick={() => { type(ex.text); fieldRef.current?.focus(); }}>{ex.name}</button>
-              ))}
-            </div>
+            <button type="button" className="lp-example" disabled={Boolean(texts.brief)} onClick={() => { type(example); fieldRef.current?.focus(); }}>Use this example</button>
           ) : (
             <p className="lp-box-hint">{kind === 'url' ? 'We read that page for the product, its details and its photo.' : 'We split it into scenes for you to review.'}</p>
           )}
@@ -266,7 +311,7 @@ function Shapes() {
   );
 }
 
-function Trades() {
+function Trades({ onStart }) {
   const { ref, at, moving, pick } = useRotation(INDUSTRIES.length, 6000);
   const i = INDUSTRIES[at];
   return (
@@ -281,6 +326,7 @@ function Trades() {
           <div className="tr-card" key={i.slug}>
             <span>Sample brief</span><p>{i.brief}</p>
             <span>{i.ideas[0][0]}</span><p className="tr-idea">{i.ideas[0][1]}</p>
+            <button type="button" className="cc-btn cc-btn--secondary" onClick={() => { keepLandingStart('brief', i.brief); onStart('brief'); }}>Use this brief</button>
             <a href={`/industries#${i.slug}`}>More ideas for {i.name.toLowerCase()}</a>
           </div>
         </div>
@@ -295,6 +341,19 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
     if (window.location.hash === '#start') document.getElementById('lp-start-field')?.focus({ preventScroll: true });
   }, []);
 
+  const hero = useRotation(BRANDS.length, 7000);
+  const end = useRef(null);
+  const [started, setStarted] = useState(false); // false until the page has been scrolled, so the bar never flashes on load
+  const heroSeen = useInView(hero.ref, 0.05);
+  const [endSeen, setEndSeen] = useState(false); // true from the last section down, footer included
+  useEffect(() => {
+    if (!end.current || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(([e]) => setEndSeen(e.isIntersecting), { rootMargin: '20000px 0px -80px 0px' });
+    io.observe(end.current);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => { if (heroSeen) setStarted(true); }, [heroSeen]);
+
   const backToBox = () => {
     window.scrollTo({ top: 0, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     document.getElementById('lp-start-field')?.focus({ preventScroll: true });
@@ -302,21 +361,23 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
 
   return (
     <SiteLayout path="/" onLogin={onLogin} onSignup={onSignup}>
-      <section className="lp-hero" id="start">
-        <Slides className="lp-film" slides={HERO} />
+      <section className="lp-hero" id="start" ref={hero.ref}>
+        <Brands {...hero} />
         <div className="lp-hero-in">
           <div className="lp-hero-text">
             <h1><span>Tell us what you sell.</span> <span>Get a video ad.</span></h1>
             <p className="lp-lede">CleverCut writes three scripts for your brand. You read them, pick one, and it makes the video. In English, Hindi and nine more Indian languages.</p>
           </div>
           <div>
-            <StartBox onStart={onStart} />
-            <p className="lp-note" id="lp-start-note">
+            <StartBox onStart={onStart} example={BRANDS[hero.at][3]} />
+            <div className="lp-under">
+              <p className="lp-note" id="lp-start-note">
               {hasInvite ? 'Your invite code is saved. Sign up and it is added to your account.' : 'You sign up on the next step. Scripts are free, and making a video needs credits.'}
             </p>
+              <MotionButton />
+            </div>
           </div>
         </div>
-        <div className="lp-hero-foot"><span>Pictures made with AI</span><MotionButton /></div>
       </section>
 
       <section className="lp-from">
@@ -335,7 +396,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
       <Tongues />
       <Control />
       <Shapes />
-      <Trades />
+      <Trades onStart={onStart} />
 
       <section className="lp-section" id="fit">
         <div className="lp-head"><h2>When it’s the right tool, and when it isn’t</h2><p>We run an advertising agency too, so we know what a crew is for.</p></div>
@@ -360,10 +421,11 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
         </div>
       </section>
 
-      <section className="lp-end">
+      <section className="lp-end" ref={end}>
         <img src="/photos/boots.webp" alt="" loading="lazy" />
         <div><h2>What are you selling this week?</h2><p>Write a few lines and read three scripts for it.</p><button type="button" className="cc-btn cc-btn--primary cc-btn--lg" onClick={backToBox}>Start an ad</button></div>
       </section>
+      <StickyStart onStart={onStart} show={started && !heroSeen && !endSeen} />
     </SiteLayout>
   );
 }

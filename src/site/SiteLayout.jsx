@@ -51,7 +51,7 @@ export default function SiteLayout({ path = '/', onLogin, onSignup, children }) 
           ))}
         </div>
         <div className="st-foot-end">
-          <span>© 2026 {COMPANY.legalName}</span>
+          <span>© 2026 {COMPANY.legalName}. <a href="/about#pictures">Most pictures here are made with AI.</a></span>
           <ul>{COMPANY.social.map(([name, href]) => <li key={name}><a href={href} {...outside(href)}>{name}</a></li>)}</ul>
         </div>
       </footer>
