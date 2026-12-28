@@ -21,15 +21,15 @@ export const GUIDES = [
         <p>You don’t need marketing language to brief an ad. You need four plain facts. If a new employee could sell from your brief, it is good enough.</p>
         <h2>The four lines</h2>
         <ol>
-          <li><strong>What you sell.</strong> One product or service, not the whole shop. “Silk sarees from Kanchipuram”, not “all types of sarees and dress materials”.</li>
+          <li><strong>What you sell.</strong> One product or service, not the whole shop. “Hand-embroidered wedding jackets”, not “all types of ethnic and western wear”.</li>
           <li><strong>The offer or the news.</strong> A price, a discount, a launch, a new branch. Include the last date if there is one.</li>
-          <li><strong>Who it is for.</strong> Picture one person. “Brides and their mothers” gives a story. “Everyone” doesn’t.</li>
+          <li><strong>Who it is for.</strong> Picture one person. “Guests who want to wear it again” gives a story. “Everyone” doesn’t.</li>
           <li><strong>What they should do.</strong> Visit, order, call or book. One action.</li>
         </ol>
         <h2>A weak brief and a better one</h2>
-        <blockquote><p>We are a leading sweet shop with best quality and best price. Make a nice Diwali video.</p></blockquote>
+        <blockquote><p>We are a leading chocolate brand with best quality and best price. Make a nice Diwali video.</p></blockquote>
         <p>There is nothing here to show on screen. Compare it with this:</p>
-        <blockquote><p>Fresh kaju katli gift boxes from our sweet shop in Indore, ₹650 for half a kilo. Order by the 20th for Diwali delivery. For families sending boxes to relatives. Order on WhatsApp.</p></blockquote>
+        <blockquote><p>Dark chocolate gift boxes from our kitchen in Bengaluru, ₹1,450 for nine. Order by the 20th for Diwali delivery. For teams sending gifts to clients. Order on our website.</p></blockquote>
         <p>Now there is a box, a price, a deadline and a reason to send it.</p>
         <h2>Things that make the script better</h2>
         <ul>

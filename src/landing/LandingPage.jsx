@@ -38,9 +38,9 @@ const STARTS = [
 ];
 
 const EXAMPLES = [
-  { name: 'Saree shop', text: 'Wedding season sale at our saree shop in Jaipur. 20% off silk sarees till Sunday. For brides and their mothers.' },
-  { name: 'Skincare', text: 'Launching a vitamin C face serum for oily skin, ₹499. For women aged 20 to 30 who shop online.' },
-  { name: 'Gym', text: 'New Year offer at our gym in Pune. Three months for the price of two. For office workers who keep putting it off.' },
+  { name: 'Fashion label', text: 'Our wedding edit is live: hand-embroidered jackets, made to order, from ₹18,500. Free shipping till Sunday. For guests who want to wear them again.' },
+  { name: 'Skincare', text: 'Launching a vitamin C face serum for oily skin, ₹899. For women aged 20 to 30 who shop online.' },
+  { name: 'Fitness studio', text: 'New Year offer at our fitness studio in Bengaluru. Three months for the price of two. For people with full calendars who keep putting it off.' },
 ];
 
 // "Offer ends Sunday", in the languages an ad can be in
@@ -53,11 +53,11 @@ const CHECKS = ['Dialogue is in the language you chose', 'Every claim comes from
 const RULES = [['Say', 'Free alterations'], ['Say', 'Till Sunday only'], ['Don’t say', 'Cheapest in Pune'], ['Don’t show', 'Other brands']];
 const OCCASIONS = ['Diwali', 'Wedding season', 'Onam', 'Eid', 'Navratri', 'Monsoon', 'Pongal', 'Store opening', 'Durga Puja', 'New Year', 'Raksha Bandhan', 'Anniversary sale'];
 // The two opening pictures, and the part of each to keep in view on a phone
-const HERO = [['hero-sweets', '66% 50%'], ['hero-saree', '6% 0%']];
+const HERO = [['hero-founder', '24% 0%'], ['hero-team', '34% 0%']];
 const SHAPES = [['tall', '9:16', 'Reels, Shorts and Stories'], ['square', '1:1', 'Instagram and Facebook feeds'], ['wide', '16:9', 'YouTube and your website']];
 const FIT = [
   ['Use CleverCut when', ['The offer is this week, not next quarter', 'You want to compare three scripts before spending', 'You need the same ad in two languages', 'The product photo is all you have', 'You run ads often and the old one is tired']],
-  ['Hire a film crew when', ['Your real shop, chef or founder has to be on screen', 'A known face is part of the deal', 'The film will run on TV or in cinemas', 'You are filming a customer’s true story']],
+  ['Hire a film crew when', ['Your real store, chef or founder has to be on screen', 'A known face is part of the deal', 'The film will run on TV or in cinemas', 'You are filming a customer’s true story']],
 ];
 
 const QUESTIONS = [
@@ -169,8 +169,8 @@ function StartBox({ onStart }) {
 }
 
 const LINK = 'amazon.in/vitamin-c-face-serum-30ml/dp/…';
-const FOUND = [['Product', 'Vitamin C face serum, 30 ml'], ['What the page says', 'For oily skin. Light, dries in a minute.'], ['Offer', '₹499, free delivery'], ['Photo', 'Taken from the page']];
-const DRAFT = 'A light vitamin C serum for oily skin that dries in a minute. ₹499 with free delivery. For women aged 20 to 30 who shop online.';
+const FOUND = [['Product', 'Vitamin C face serum, 30 ml'], ['What the page says', 'For oily skin. Light, dries in a minute.'], ['Offer', '₹899, free delivery'], ['Photo', 'Taken from the page']];
+const DRAFT = 'A light vitamin C serum for oily skin that dries in a minute. ₹899 with free delivery. For women aged 20 to 30 who shop online.';
 
 function LinkStart() {
   const ref = useRef(null);
@@ -240,7 +240,7 @@ function Control() {
           <div className="bn-roll bn-roll--back" aria-hidden="true">{[0, 1].map((k) => <ul key={k}>{OCCASIONS.slice(6).map((o) => <li key={o}>{o}</li>)}</ul>)}</div>
         </article>
         <article className="bn bn-brands">
-          <Building2 size={20} aria-hidden="true" /><h3>More than one business</h3><p>Keep a profile for each shop, brand or client. Switch, and the next brief starts with the right name, town and category.</p>
+          <Building2 size={20} aria-hidden="true" /><h3>More than one business</h3><p>Keep a profile for each brand or client. Switch, and the next brief starts with the right name, town and category.</p>
         </article>
       </div>
     </section>
@@ -250,7 +250,7 @@ function Control() {
 function Shapes() {
   return (
     <section className="lp-section" id="formats">
-      <div className="lp-shapes" aria-hidden="true">{SHAPES.map(([id, ratio]) => <div key={id} className={`sh sh--${id}`}><img src={`/photos/chai${id === 'wide' ? '' : '-800'}.webp`} alt="" loading="lazy" /><span>{ratio}</span></div>)}</div>
+      <div className="lp-shapes" aria-hidden="true">{SHAPES.map(([id, ratio]) => <div key={id} className={`sh sh--${id}`}><img src={`/photos/coffee${id === 'wide' ? '' : '-800'}.webp`} alt="" loading="lazy" /><span>{ratio}</span></div>)}</div>
       <div className="lp-shape-text">
         <h2>Framed for the place it will run</h2>
         <div>
@@ -271,7 +271,7 @@ function Trades() {
   const i = INDUSTRIES[at];
   return (
     <section className="lp-section" id="industries" ref={ref}>
-      <div className="lp-head"><h2>A jeweller doesn’t sell like a gym</h2><p>People buy a necklace, a flat and a box of sweets for different reasons. Here is a sample brief for each, and the first idea it could turn into.</p></div>
+      <div className="lp-head"><h2>A jeweller doesn’t sell like a gym</h2><p>People buy a necklace, a home and a box of chocolates for different reasons. Here is a sample brief for each, and the first idea it could turn into.</p></div>
       <div className="tr">
         <div className="tr-list" role="group" aria-label="Kind of business">
           {INDUSTRIES.map((x, k) => <button key={x.slug} type="button" aria-pressed={k === at} className={moving && k === at ? 'moving' : ''} onClick={() => pick(k)}>{x.name}</button>)}
@@ -307,7 +307,7 @@ export default function LandingPage({ onStart, onLogin, onSignup, hasInvite = fa
         <div className="lp-hero-in">
           <div className="lp-hero-text">
             <h1><span>Tell us what you sell.</span> <span>Get a video ad.</span></h1>
-            <p className="lp-lede">CleverCut writes three scripts for your shop or brand. You read them, pick one, and it makes the video. In English, Hindi and nine more Indian languages.</p>
+            <p className="lp-lede">CleverCut writes three scripts for your brand. You read them, pick one, and it makes the video. In English, Hindi and nine more Indian languages.</p>
           </div>
           <div>
             <StartBox onStart={onStart} />

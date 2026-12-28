@@ -181,7 +181,7 @@
 /* Shapes: one scene in three frames */
 .lp-shapes { display: grid; grid-template-columns: 9fr 16fr 28.4fr; gap: 14px; align-items: end; }
 .sh { position: relative; overflow: hidden; border-radius: var(--cc-radius-md); background: var(--cc-surface); }
-.sh img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 58% 50%; }
+.sh img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
 .sh span { position: absolute; left: 12px; top: 12px; padding: 5px 9px; border-radius: 7px; background: rgba(10, 10, 9, 0.66); font: 500 12px/1 var(--cc-font-mono); }
 .sh--tall { aspect-ratio: 9 / 16; } .sh--square { aspect-ratio: 1; } .sh--wide { aspect-ratio: 16 / 9; }
 .lp-shape-text { display: grid; grid-template-columns: 1fr 1.6fr; gap: 28px clamp(28px, 6vw, 96px); margin-top: 48px; }

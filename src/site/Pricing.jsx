@@ -14,13 +14,13 @@ const INCLUDED = [
   [Link2, 'Start from a product link', 'Paste one from Amazon or your own store and the brief is drafted for you.'],
   [ImagePlus, 'Your product and logo', 'Add a product photo and your logo to go into the video.'],
   [CalendarDays, 'Festivals and occasions', 'Set the occasion and how strongly it should show in the ad.'],
-  [Building2, 'Several businesses', 'Keep a profile for each shop, brand or client on one account.'],
+  [Building2, 'Several businesses', 'Keep a profile for each brand or client on one account.'],
   [ListChecks, 'Yours to use in paid ads', 'Run your videos on Instagram, Facebook, YouTube or your own site.'],
   [RotateCcw, 'Failed videos are returned', 'If a video can’t be made, its credit comes back by itself.'],
 ];
 const MONTHS = {
-  starter: ['A clothing store in Pune', ['Weekend offer', 'New arrivals', 'The same offer in Marathi', 'Month-end sale'], [2, 2]],
-  growth: ['A sweets brand in three cities', ['Three openings for one gift box', 'Two best sellers, in Hindi and English', 'A festival offer', 'Two square ads for the feed'], [5, 2]],
+  starter: ['A clothing label in Pune', ['Weekend offer', 'New arrivals', 'The same offer in Marathi', 'Month-end sale'], [2, 2]],
+  growth: ['A chocolate brand in three cities', ['Three openings for one gift box', 'Two best sellers, in Hindi and English', 'A festival offer', 'Two square ads for the feed'], [5, 2]],
   studio: ['An agency with five clients', ['Five videos for each client', 'A separate profile for every brand', 'Different languages for different cities', 'Extra videos when a launch needs them'], [5, 5]],
 };
 const ROWS = [
