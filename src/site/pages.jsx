@@ -178,7 +178,7 @@ function About() {
         <div><dt>People should be told</dt><dd>When it matters to what they decide. We wrote a <a href="/guides/ai-ad-labels-india">guide to AI labels in India</a>.</dd></div>
         <div><dt>A person should approve every ad</dt><dd>In CleverCut that person is you.</dd></div>
       </dl></div></section>
-      <section className="ab"><h2>The pictures on this site</h2><div>
+      <section className="ab" id="pictures"><h2>The pictures on this site</h2><div>
         <p>Most of them were made with AI for this site: the opening pictures and the moving clip on the home page, the six industries, the glass of coffee, the box of chocolates, and the people on the Growth and Studio plans. Nobody in them is a real person or a customer, and they are not customers’ ads. The studio screens are real, with a sample business in them. The other photos are by photographers on <a href="https://www.pexels.com/license/" target="_blank" rel="noopener">Pexels</a>, and they don’t show our customers. Sample briefs and scripts were written for these pages.</p>
       </div></section>
       <Closing />
