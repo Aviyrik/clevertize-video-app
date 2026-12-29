@@ -47,7 +47,7 @@ export default function AuthScreen({
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState('terms');
 
-  // Background: the wall of pictures, or the bundled single video if they can't be loaded
+  // Background: the Coverr clip wall, or the bundled single video if Coverr can't be reached
   const [clipWallUnavailable, setClipWallUnavailable] = useState(false);
   const handleClipWallUnavailable = useCallback(() => setClipWallUnavailable(true), []);
 
@@ -556,7 +556,7 @@ export default function AuthScreen({
           <li>Online brands</li>
           <li>Agencies</li>
         </ul>
-        {!clipWallUnavailable && <p className="auth-showcase-note">Background pictures: made with AI for this site, not customers’ ads.</p>}
+        {!clipWallUnavailable && <p className="auth-showcase-note">Background clips: stock footage from Coverr, not ads made with CleverCut.</p>}
       </div>
 
       {/* 4. FLOATING AUTHENTICATION PANEL: Anchored firmly on the RIGHT side of the viewport */}
