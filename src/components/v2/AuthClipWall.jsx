@@ -1,40 +1,125 @@
-import React, { useEffect } from 'react';
-import { LOGIN_PICTURES } from '../../data/loginPictures.js';
+import React, { useEffect, useRef, useState } from 'react';
+import { LOGIN_CLIPS, COVERR_URL } from '../../data/loginClips.js';
 
 /**
- * AuthClipWall - full-screen login background: a tilted wall of tall pictures, one per kind of business,
- * that drifts slowly behind the auth panel. The pictures are the website's own (see src/data/loginPictures.js).
+ * AuthClipWall - full-screen login background: a tilted wall of portrait ad clips,
+ * one per kind of business, that drifts slowly behind the auth panel.
  *
- * - On phones and with prefers-reduced-motion nothing drifts.
- * - If the pictures can't be loaded, onUnavailable() lets the screen fall back to the bundled video.
+ * - Clips are Coverr stock footage hotlinked from Coverr's CDN (see src/data/loginClips.js).
+ * - A clip only loads and plays while its card is on screen; off-screen cards pause.
+ * - On phones and with prefers-reduced-motion, cards show still frames and nothing drifts.
+ * - If Coverr can't be reached, onUnavailable() lets the screen fall back to the bundled video.
  */
 
 const COLUMNS = 7;
 const ROWS = 5;
 
-// Spread the pictures so neighbours (across and down) are never the same.
-const pictureFor = (col, row) => LOGIN_PICTURES[(col * 5 + row * 3) % LOGIN_PICTURES.length];
+// Spread the 12 clips so neighbours (across and down) are never the same clip.
+const clipFor = (col, row) => LOGIN_CLIPS[(col * 5 + row * 3) % LOGIN_CLIPS.length];
 
-const Card = ({ picture: p }) => (
-  <figure className="clip-card">
-    <figcaption className="clip-card__label">{p.label}</figcaption>
-    <div className="clip-card__frame"><img className="clip-card__media" src={p.src} alt="" decoding="async" draggable={false} style={{ objectPosition: p.focus }} /></div>
-  </figure>
-);
+function useStillMode() {
+  const query = '(prefers-reduced-motion: reduce), (max-width: 640px)';
+  const [still, setStill] = useState(() => {
+    try {
+      return window.matchMedia(query).matches;
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    let mq;
+    try {
+      mq = window.matchMedia(query);
+    } catch {
+      return undefined;
+    }
+    const onChange = (e) => setStill(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+  return still;
+}
+
+function ClipCard({ clip, still }) {
+  const frameRef = useRef(null);
+  const videoRef = useRef(null);
+  const [visible, setVisible] = useState(false);
+  const [loaded, setLoaded] = useState(false); // src attached once, on first sight
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (still || failed) return undefined;
+    const el = frameRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        setVisible(entry.isIntersecting);
+        if (entry.isIntersecting) setLoaded(true);
+      },
+      { threshold: 0.25 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [still, failed]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (visible) {
+      const p = v.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } else {
+      v.pause();
+    }
+  }, [visible, loaded]);
+
+  const showVideo = !still && !failed && loaded;
+
+  return (
+    <figure className="clip-card">
+      <figcaption className="clip-card__caption">
+        <span className="clip-card__label">{clip.label}</span>
+      </figcaption>
+      <div className="clip-card__frame" ref={frameRef}>
+        <img className="clip-card__media" src={clip.poster} alt="" loading="lazy" decoding="async" draggable={false} />
+        {showVideo && (
+          <video
+            ref={videoRef}
+            className="clip-card__media clip-card__video"
+            src={clip.src}
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            aria-hidden="true"
+            tabIndex={-1}
+            onError={() => setFailed(true)}
+          />
+        )}
+      </div>
+    </figure>
+  );
+}
 
 export default function AuthClipWall({ onUnavailable }) {
-  // One cheap probe: if the first picture can't be loaded, hand back to the fallback video.
+  const still = useStillMode();
+
+  // One cheap probe: if Coverr's CDN can't serve a still frame, hand back to the fallback video.
   useEffect(() => {
-    if (!onUnavailable) return undefined;
+    if (!onUnavailable || !LOGIN_CLIPS.length) return undefined;
     let cancelled = false;
     const probe = new Image();
-    probe.onerror = () => { if (!cancelled) onUnavailable(); };
-    probe.src = LOGIN_PICTURES[0].src;
-    return () => { cancelled = true; };
+    probe.onerror = () => {
+      if (!cancelled) onUnavailable();
+    };
+    probe.src = LOGIN_CLIPS[0].poster;
+    return () => {
+      cancelled = true;
+    };
   }, [onUnavailable]);
 
   const columns = Array.from({ length: COLUMNS }, (_, col) =>
-    Array.from({ length: ROWS }, (_, row) => pictureFor(col, row)),
+    Array.from({ length: ROWS }, (_, row) => clipFor(col, row)),
   );
 
   return (
@@ -80,9 +165,14 @@ export default function AuthClipWall({ onUnavailable }) {
           flex-direction: column;
           gap: 8px;
         }
+        .clip-card__caption {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          padding-left: 2px;
+        }
         .clip-card__label {
           font-family: var(--cc-font-text);
-          padding-left: 2px;
           font-size: 13px;
           font-weight: 500;
           color: var(--cc-text-2);
@@ -101,9 +191,17 @@ export default function AuthClipWall({ onUnavailable }) {
           width: 100%;
           height: 100%;
           object-fit: cover;
-                  }
+          filter: brightness(0.7) saturate(0.85);
+        }
+        .clip-card__video {
+          animation: clip-fade var(--cc-dur-4) var(--cc-ease-out) both;
+        }
+        @keyframes clip-fade {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
 
-        /* Shading: the pictures stay visible on the left and centre, while a dark pool around the form
+        /* Shading: the clips stay alive on the left and centre, while a dark pool around the form
            (right) keeps it the focal point. Bottom-left copy and top-left logo get local shading. */
         .clip-wall__shade {
           position: absolute;
@@ -112,14 +210,15 @@ export default function AuthClipWall({ onUnavailable }) {
             radial-gradient(ellipse 34% 75% at 81% 50%, color-mix(in srgb, var(--cc-bg) 60%, transparent) 0%, transparent 100%),
             linear-gradient(0deg,
               color-mix(in srgb, var(--cc-bg) 92%, transparent) 0%,
-              color-mix(in srgb, var(--cc-bg) 78%, transparent) 30%,
-              transparent 62%),
+              color-mix(in srgb, var(--cc-bg) 60%, transparent) 30%,
+              transparent 58%),
             linear-gradient(180deg, color-mix(in srgb, var(--cc-bg) 65%, transparent) 0%, transparent 18%),
             linear-gradient(90deg,
-              color-mix(in srgb, var(--cc-bg) 20%, transparent) 0%,
-              transparent 40%,
-              color-mix(in srgb, var(--cc-bg) 72%, transparent) 74%,
-              color-mix(in srgb, var(--cc-bg) 82%, transparent) 100%);
+              color-mix(in srgb, var(--cc-bg) 50%, transparent) 0%,
+              color-mix(in srgb, var(--cc-bg) 22%, transparent) 40%,
+              color-mix(in srgb, var(--cc-bg) 72%, transparent) 70%,
+              color-mix(in srgb, var(--cc-bg) 82%, transparent) 100%),
+            color-mix(in srgb, var(--cc-bg) 22%, transparent);
         }
         /* Narrow screens: the form sits centred over the wall, so dim evenly behind it */
         @media (max-width: 900px) {
@@ -130,21 +229,48 @@ export default function AuthClipWall({ onUnavailable }) {
           }
         }
 
+        .clip-wall__credit {
+          position: fixed;
+          right: 20px;
+          bottom: 14px;
+          z-index: 20;
+          font-size: 12px;
+          color: var(--cc-text-4);
+          text-decoration: none;
+          pointer-events: auto;
+          transition: color var(--cc-dur-1) var(--cc-ease);
+        }
+        .clip-wall__credit:hover { color: var(--cc-text-2); }
+        .clip-wall__credit:focus-visible {
+          outline: 2px solid var(--cc-focus);
+          outline-offset: 2px;
+          border-radius: var(--cc-radius-xs);
+        }
+
         @media (prefers-reduced-motion: reduce), (max-width: 640px) {
           .clip-wall__col { animation: none; }
+        }
+        @media (max-width: 640px) {
+          .clip-wall__credit { right: 0; left: 0; text-align: center; bottom: 8px; }
         }
       `}</style>
 
       <div className="clip-wall" aria-hidden="true">
         <div className="clip-wall__grid">
-          {columns.map((pictures, col) => (
+          {columns.map((clips, col) => (
             <div className="clip-wall__col" key={col}>
-              {pictures.map((p, row) => <Card key={`${col}-${row}`} picture={p} />)}
+              {clips.map((clip, row) => (
+                <ClipCard key={`${col}-${row}`} clip={clip} still={still} />
+              ))}
             </div>
           ))}
         </div>
         <div className="clip-wall__shade" />
       </div>
+
+      <a className="clip-wall__credit" href={COVERR_URL} target="_blank" rel="noopener noreferrer">
+        Background videos from Coverr
+      </a>
     </>
   );
 }
