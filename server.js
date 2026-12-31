@@ -3,7 +3,7 @@ require("./engine/asyncRoutes"); // a failed async route answers with an error i
 const path = require("path");
 const fs = require("fs");
 const appRoutes = require("./src/utils/appRoutes.js");
-const { Readable } = require("stream");
+const { Readable, pipeline } = require("stream");
 require("dotenv").config();
 
 const { callClaude } = require("./engine/claude");
@@ -23,7 +23,11 @@ const videoStorage = require("./engine/videoStorage"); // our copy of every vide
 const { extractSceneParts, compileShotSpecification, compileShotPrompt } = require("./engine/compiler");
 const creative = require("./engine/creative");
 const db = require("./engine/db");
+const bodyLimits = require("./engine/bodyLimits"); // how much a request may send, and who may send a lot
+const limits = require("./engine/limits"); // how often logging in, signing up and similar may be tried
+const scriptLimit = require("./engine/scriptLimit"); // AI writing per person per day
 const netguard = require("./engine/netguard"); // called as netguard.safeFetch so tests can point it at a local server
+const htmlScan = require("./engine/htmlScan"); // reads tags from a page in one pass
 const siteScan = require("./engine/siteScan"); // the website scan's rules: what is a failure, what came from the page
 const googleAuth = require("./engine/googleAuth"); // Continue with Google (server-side: holds the client secret)
 // Every failure a user can see goes through publicErrors: the full error is logged, the user gets plain language.
@@ -280,7 +284,21 @@ app.use((req, res, next) => {
   res.set("WWW-Authenticate", 'Basic realm="Ad film dashboard"').status(401).send("Password required");
 });
 
-app.use(express.json({ limit: "25mb" }));
+// What every page is told about how it may be used. Dictation needs the microphone; nothing needs the camera or location.
+app.disable("x-powered-by");
+app.use((req, res, next) => {
+  res.set({
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), geolocation=(), payment=(), microphone=(self)",
+    "Content-Security-Policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+  });
+  if (req.headers["x-forwarded-proto"] === "https") res.set("Strict-Transport-Security", "max-age=15552000");
+  next();
+});
+// Big requests are read only for signed-in people, and only while there is room (engine/bodyLimits.js)
+app.use(bodyLimits.middleware((req) => db.getUserBySessionToken(extractToken(req))));
 // Safety net for every JSON response below: error text naming a service, giving billing instructions or carrying
 // internal wording is replaced with plain language before it leaves (and logged in full). Routes should still use
 // publicErrors.sendError in their catch blocks; this catches anything that doesn't.
@@ -383,7 +401,8 @@ function endFrame(f) {
 // → Stage 4 script + quality gate → Checkpoint 4 Script (approve → record saved → send to Magnific).
 const STAGES = ["direction", "plot", "story", "script"];
 const SESSION_TTL_MS = 6 * 60 * 60 * 1000;
-const MAX_SESSIONS_PER_USER = 10; // each session holds the form (and its photos) in memory
+const MAX_SESSIONS_PER_USER = 3; // each session holds the form (and its photos) in memory
+const MAX_SESSIONS = 40;
 const sessions = new Map();
 
 function openSession(form, fest, userId) {
@@ -402,6 +421,7 @@ function openSession(form, fest, userId) {
     system: buildSystem(form.scriptMode),
   };
   sessions.set(s.id, s);
+  for (const k of sessions.keys()) { if (sessions.size <= MAX_SESSIONS) break; sessions.delete(k); } // oldest first
   return s;
 }
 
@@ -577,7 +597,7 @@ async function optionalAuth(req, res, next) {
 }
 
 // start: validate form → Stage 1 → Checkpoint 1
-app.post("/api/session", authRequired, async (req, res) => {
+app.post("/api/session", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const form = validateForm(req.body || {});
     if (req.body?.projectId) {
@@ -597,7 +617,7 @@ app.post("/api/session", authRequired, async (req, res) => {
 
 // FAST SINGLE-CLICK PIPELINE (Phase 4):
 // Runs Brand understanding → Direction → Plot → Story → Script Quality Gate → Shot Specs automatically
-app.post("/api/pipeline/generate", authRequired, async (req, res) => {
+app.post("/api/pipeline/generate", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const form = validateForm(req.body || {});
     if (req.body?.projectId) {
@@ -678,7 +698,7 @@ app.post("/api/pipeline/generate", authRequired, async (req, res) => {
 });
 
 // approve a checkpoint (with the chosen option) → run the next stage
-app.post("/api/session/:id/next", authRequired, async (req, res) => {
+app.post("/api/session/:id/next", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const s = getSession(req.params.id, req.user.id);
     const { checkpoint, choice } = req.body || {};
@@ -702,7 +722,7 @@ app.post("/api/session/:id/next", authRequired, async (req, res) => {
 });
 
 // owner asks for a change at a checkpoint → revise that stage (M18a), later stages are cleared
-app.post("/api/session/:id/change", authRequired, async (req, res) => {
+app.post("/api/session/:id/change", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const s = getSession(req.params.id, req.user.id);
     const { checkpoint } = req.body || {};
@@ -733,7 +753,7 @@ app.post("/api/session/:id/approve", authRequired, (req, res) => {
 // ---- Creative Intelligence Workspace V2 Endpoints ----
 
 // 1) Adaptive Research (Tiers 0-3)
-app.post("/api/research", authRequired, async (req, res) => {
+app.post("/api/research", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     // Brief Spine, Sections 2–3 (Prompt R1 company scan, Prompt R2 competitor scan)
     const form = req.body || {};
@@ -848,79 +868,63 @@ function isGenericScrapedIcon(url) {
   );
 }
 
-function extractProductImageFromHtml(html, pageUrl) {
-  if (!html || typeof html !== "string") return null;
-
-  // 1. Amazon specific high-res product image extraction
-  if (/amazon\./i.test(pageUrl)) {
-    const dynamicMatch =
-      html.match(/data-a-dynamic-image=["']\{&quot;(https:\/\/[^&]*?media-amazon\.com\/images\/I\/[^&]*?)&quot;/i) ||
-      html.match(/data-old-hires=["'](https:\/\/[^"']*?media-amazon\.com\/images\/I\/[^"']*)["']/i) ||
-      html.match(/id=["']landingImage["'][^>]*src=["'](https:\/\/[^"']*?media-amazon\.com\/images\/I\/[^"']*)["']/i);
-    if (dynamicMatch) {
-      return dynamicMatch[1].replace(/\._[A-Za-z0-9_,]+_\./, ".");
-    }
-    const amazonImgMatch = html.match(/https:\/\/[^"'\s<>]*?media-amazon\.com\/images\/I\/[A-Za-z0-9+_-]+?\.(?:jpg|png|webp)/i);
-    if (amazonImgMatch) {
-      return amazonImgMatch[0].replace(/\._[A-Za-z0-9_,]+_\./, ".");
-    }
+// A photo on Amazon's own image host, from any part of the page
+const AMAZON_IMAGES = "media-amazon.com/images/I/";
+function amazonImage(text, name = /^[A-Za-z0-9+_.,%-]{1,200}?\.(?:jpg|png|webp)/i) {
+  for (let at = text.indexOf(AMAZON_IMAGES); at >= 0; at = text.indexOf(AMAZON_IMAGES, at + 1)) {
+    const host = /https:\/\/[A-Za-z0-9.-]*$/.exec(text.slice(Math.max(0, at - 80), at));
+    const file = name.exec(text.slice(at + AMAZON_IMAGES.length, at + AMAZON_IMAGES.length + 220));
+    if (host && file) return (host[0] + AMAZON_IMAGES + file[0]).replace(/\._[A-Za-z0-9_,]+_\./, ".");
   }
-
-  // 2. Schema.org JSON-LD (Product.image)
-  const ldMatches = [...html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
-  for (const match of ldMatches) {
-    try {
-      const data = JSON.parse(match[1]);
-      const checkItem = (item) => {
-        if (!item) return null;
-        if (item["@type"] === "Product" || item.image) {
-          const img = item.image;
-          if (typeof img === "string") return img;
-          if (Array.isArray(img) && img.length > 0) return typeof img[0] === "string" ? img[0] : img[0]?.url;
-          if (img && typeof img.url === "string") return img.url;
-        }
-        return null;
-      };
-      if (Array.isArray(data)) {
-        for (const it of data) {
-          const found = checkItem(it);
-          if (found) return resolveScrapedUrl(found, pageUrl);
-        }
-      } else {
-        const found = checkItem(data) || (data["@graph"] && data["@graph"].map(checkItem).find(Boolean));
-        if (found) return resolveScrapedUrl(found, pageUrl);
-      }
-    } catch {}
-  }
-
-  // 3. OpenGraph og:image (Standard across Shopify, WooCommerce, Magento, etc.)
-  const ogMatch =
-    html.match(/<meta[^>]*property=["']og:image(?::secure_url)?["'][^>]*content=["']([^"']+)["']/i) ||
-    html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:image(?::secure_url)?["']/i) ||
-    html.match(/<meta[^>]*name=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']/i) ||
-    html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*name=["'](?:og:image|twitter:image)["']/i);
-  if (ogMatch && ogMatch[1] && !isGenericScrapedIcon(ogMatch[1])) {
-    return resolveScrapedUrl(ogMatch[1], pageUrl);
-  }
-
-  // 4. Product-specific img tags
-  const productImgMatch =
-    html.match(/<img[^>]*class=["'][^"']*(?:product|featured|main|primary)[^"']*["'][^>]*src=["']([^"']+)["']/i) ||
-    html.match(/<img[^>]*src=["']([^"']+)["'][^>]*class=["'][^"']*(?:product|featured|main|primary)[^"']*["']/i);
-  if (productImgMatch && productImgMatch[1] && !isGenericScrapedIcon(productImgMatch[1])) {
-    return resolveScrapedUrl(productImgMatch[1], pageUrl);
-  }
-
-  // 5. Fallback og:image even if it was skipped
-  if (ogMatch && ogMatch[1]) {
-    return resolveScrapedUrl(ogMatch[1], pageUrl);
-  }
-
   return null;
 }
 
+/** The product photo a page shows, or null. Goes through the page once (engine/htmlScan.js), however it is written. */
+function extractProductImageFromHtml(html, pageUrl) {
+  if (!html || typeof html !== "string") return null;
+  const low = htmlScan.lower(html);
+  const images = [...htmlScan.tags(html, "img", low)].map((t) => t.attrs);
+
+  // 1. Amazon: the main photo in its largest size, then any photo on Amazon's image host
+  if (/amazon\./i.test(pageUrl)) {
+    const main = images.find((a) => a["data-a-dynamic-image"] || a["data-old-hires"]) || images.find((a) => a.id === "landingImage");
+    const found = (main && amazonImage([main["data-old-hires"], main["data-a-dynamic-image"], main.src].filter(Boolean).join(" "))) || amazonImage(html, /^[A-Za-z0-9+_-]{1,100}\.(?:jpg|png|webp)/i) || amazonImage(html);
+    if (found) return found;
+  }
+
+  // 2. Schema.org JSON-LD (Product.image)
+  const imageOf = (item) => {
+    if (!item || typeof item !== "object" || !(item["@type"] === "Product" || item.image)) return null;
+    const img = Array.isArray(item.image) ? item.image[0] : item.image;
+    if (typeof img === "string") return img;
+    return img && typeof img.url === "string" ? img.url : null;
+  };
+  for (const b of htmlScan.blocks(html, "script", low)) {
+    if (!/^application\/ld\+json\b/i.test(String(b.attrs.type || "").trim())) continue;
+    try {
+      const data = JSON.parse(b.inner);
+      const items = Array.isArray(data) ? data : [data, ...(Array.isArray(data && data["@graph"]) ? data["@graph"] : [])];
+      const found = items.map(imageOf).find(Boolean);
+      if (found) return resolveScrapedUrl(found, pageUrl);
+    } catch { /* not valid JSON: skip it */ }
+  }
+
+  // 3. The share picture (Shopify, WooCommerce, Magento and most stores)
+  const metas = [...htmlScan.tags(html, "meta", low)].map((t) => t.attrs);
+  const share = metas.find((m) => m.content && ["og:image", "og:image:secure_url"].includes(String(m.property || "").toLowerCase()))
+    || metas.find((m) => m.content && ["og:image", "twitter:image"].includes(String(m.name || "").toLowerCase()));
+  if (share && !isGenericScrapedIcon(share.content)) return resolveScrapedUrl(share.content, pageUrl);
+
+  // 4. A picture marked as the product's
+  const product = images.find((a) => a.src && /product|featured|main|primary/i.test(a.class || ""));
+  if (product && !isGenericScrapedIcon(product.src)) return resolveScrapedUrl(product.src, pageUrl);
+
+  // 5. The share picture after all, even if it looked like a logo
+  return share ? resolveScrapedUrl(share.content, pageUrl) : null;
+}
+
 // 1B) URL Web Scraping & Structured Business Analysis (V2 Entry Point)
-app.post("/api/research/url", authRequired, async (req, res) => {
+app.post("/api/research/url", authRequired, scriptLimit.middleware, async (req, res) => {
   const { url, businessName, businessType, town } = req.body || {};
   if (!url || typeof url !== "string" || !url.trim()) {
     return res.status(400).json({ error: "Please paste a valid product link." });
@@ -1048,7 +1052,7 @@ app.post("/api/research/url", authRequired, async (req, res) => {
 });
 
 // 1C) Existing Script Import & Quality Gate Validation (V2 Entry Point)
-app.post("/api/script/validate-and-import", authRequired, async (req, res) => {
+app.post("/api/script/validate-and-import", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const { rawScript, businessName, businessType, town, language, creativeStyle, brief, brandTone, targetDuration, duration, aspectRatio, platform, projectId, creativeGuardrails: bodyGuardrails } = req.body || {};
     if (!rawScript || typeof rawScript !== "string" || !rawScript.trim()) {
@@ -1146,7 +1150,7 @@ app.put("/api/projects/:id/guardrails", authRequired, async (req, res) => {
 });
 
 // 1b) AI Understanding (Intermediate Brief Analysis & Polish)
-app.post("/api/creative/ai-understanding", authRequired, async (req, res) => {
+app.post("/api/creative/ai-understanding", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const {
       businessName,
@@ -1370,7 +1374,7 @@ app.get("/api/creative/ai-understanding/:projectId", authRequired, async (req, r
 });
 
 // 2) Creative Direction
-app.post("/api/creative/directions", authRequired, async (req, res) => {
+app.post("/api/creative/directions", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const {
       businessName,
@@ -1495,7 +1499,7 @@ app.post("/api/creative/directions", authRequired, async (req, res) => {
 });
 
 // 3) Hook Intelligence
-app.post("/api/creative/hooks", authRequired, async (req, res) => {
+app.post("/api/creative/hooks", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const { businessName, businessType, brief, direction, language, format, creativeStyle, brandTone, projectId, creativeGuardrails: bodyGuardrails, eventContext: bodyEventContext } = req.body || {};
     const { guardrails: activeGuardrails } = await guardrails.resolveProjectGuardrails({
@@ -1535,7 +1539,7 @@ app.post("/api/creative/hooks", authRequired, async (req, res) => {
 });
 
 // 4) Plot Generation
-app.post("/api/creative/plots", authRequired, async (req, res) => {
+app.post("/api/creative/plots", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const { businessName, businessType, brief, direction, hook, format, language, brandTone, projectId, creativeGuardrails: bodyGuardrails, eventContext: bodyEventContext } = req.body || {};
     const { guardrails: activeGuardrails } = await guardrails.resolveProjectGuardrails({
@@ -1562,7 +1566,7 @@ app.post("/api/creative/plots", authRequired, async (req, res) => {
 });
 
 // 5) Story Architecture & World Building
-app.post("/api/creative/story", authRequired, async (req, res) => {
+app.post("/api/creative/story", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const { businessName, businessType, town, brief, direction, hook, plot, format, language, brandTone, projectId, creativeGuardrails: bodyGuardrails, eventContext: bodyEventContext } = req.body || {};
     const { guardrails: activeGuardrails } = await guardrails.resolveProjectGuardrails({
@@ -1598,7 +1602,7 @@ app.post("/api/creative/story", authRequired, async (req, res) => {
 });
 
 // 6) Master Script Synthesis & Quality Gate
-app.post("/api/creative/synthesize-script", authRequired, async (req, res) => {
+app.post("/api/creative/synthesize-script", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const { form, creativeDNA, constraints, avoid, projectId, creativeGuardrails: bodyGuardrails, eventContext: bodyEventContext } = req.body || {};
     if (!form || !form.businessName) throw Object.assign(new Error("Form data with businessName is required."), { status: 400 });
@@ -1660,7 +1664,7 @@ app.post("/api/creative/synthesize-script", authRequired, async (req, res) => {
 });
 
 // 7) Scene-Level AI Rewriter
-app.post("/api/creative/rewrite-scene", authRequired, async (req, res) => {
+app.post("/api/creative/rewrite-scene", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const { sceneText, sceneIndex, totalScenes, instruction, form, characters, setting, brandTone, projectId, creativeGuardrails: bodyGuardrails, eventContext: bodyEventContext, scriptJson, scriptHeader, storyboardJson } = req.body || {};
     if (!instruction || (!sceneText && !scriptJson)) throw Object.assign(new Error("Scene text and instruction are required."), { status: 400 });
@@ -1729,7 +1733,7 @@ app.post("/api/creative/rewrite-scene", authRequired, async (req, res) => {
 
 // ---- 2) start the Magnific flow ----
 // 8) Simple Business Studio — 3 Ready-Made Ad Packages
-app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
+app.post("/api/creative/simple-packages", authRequired, scriptLimit.middleware, async (req, res) => {
   try {
     const {
       businessName,
@@ -1878,10 +1882,47 @@ app.post("/api/creative/simple-packages", authRequired, async (req, res) => {
     publicErrors.sendError(res, e, { area: "script" });
   }
 });
+// Requests for the same video within this time are taken as one press
+const SAME_VIDEO_MS = 30 * 1000;
+const startingVideos = new Map(); // what is asked for -> promise of { runId, shotCount }, or null when it didn't start
+function findSameVideo(userId, what) {
+  const key = crypto.createHash("sha256").update(JSON.stringify([userId, what])).digest("hex");
+  const first = startingVideos.get(key);
+  if (first) return { first, done() {} };
+  let finish;
+  let finished = false;
+  startingVideos.set(key, new Promise((resolve) => { finish = resolve; }));
+  return {
+    first: null,
+    done(runId, shotCount) {
+      if (finished) return;
+      finished = true;
+      finish(runId ? { runId, shotCount } : null);
+      if (!runId) startingVideos.delete(key); // it failed: trying again is a new video
+      else setTimeout(() => startingVideos.delete(key), SAME_VIDEO_MS).unref();
+    },
+  };
+}
+
+// Whose video it is, saved in the database. If that fails, the person still gets their video: it is remembered here
+// and saved as soon as the database answers again.
+const unsavedRuns = new Map(); // runId -> { runId, userId }
+async function rememberRun(runId, userId, tries = 0) {
+  try {
+    await db.saveVideoRun(runId, userId, { status: "PENDING" });
+    unsavedRuns.delete(runId);
+  } catch (e) {
+    unsavedRuns.set(runId, { runId, userId });
+    console.error(`[run] ${runId} started but could not be saved (try ${tries + 1}): ${e.message}`);
+    if (tries < 60) setTimeout(() => rememberRun(runId, userId, tries + 1), 10 * 1000).unref();
+  }
+}
+
 app.post("/api/run", authRequired, settings.middleware, async (req, res) => {
   let releaseVideo = () => {};
   let creditHold = null;
   let started = false;
+  let sameVideo = null;
   try {
     const {
       character1,
@@ -2026,6 +2067,13 @@ app.post("/api/run", authRequired, settings.middleware, async (req, res) => {
       }));
     }
 
+    const twin = findSameVideo(req.user.id, req.body); // everything that was sent, photos included
+    if (twin.first) {
+      const made = await twin.first;
+      if (made) return res.json({ runId: made.runId, shotCount: made.shotCount, guardrailReport: preRenderGuardrailReport });
+    }
+    sameVideo = twin;
+
     // last check before anything is spent: the user's videos for today
     try {
       releaseVideo = await renderLimit.reserve(req.user, db.countVideoRunsSince);
@@ -2043,6 +2091,7 @@ app.post("/api/run", authRequired, settings.middleware, async (req, res) => {
       return res.status(e.status).json({ error: e.userMessage, code: e.code, cost: e.cost, balance: e.balance });
     }
 
+    // the same video asked for twice (a double click, a page sent again) is one video: both get the same answer
     const runId = await magnific.startRun({
       scenes: processedScenes,
       character1: resolvedChar1,
@@ -2057,7 +2106,9 @@ app.post("/api/run", authRequired, settings.middleware, async (req, res) => {
     started = true;
     await credits.attachRun(creditHold, runId);
     // Persist runId association with authenticated user immediately
-    await db.saveVideoRun(runId, req.user.id, { status: "PENDING" });
+    // The video is being made now, so nothing below may turn into an error for the user
+    await rememberRun(runId, req.user.id);
+    if (sameVideo) sameVideo.done(runId, processedScenes.length);
     res.json({ runId, shotCount: processedScenes.length, guardrailReport: preRenderGuardrailReport });
   } catch (e) {
     console.error("[run]", e.message);
@@ -2065,6 +2116,7 @@ app.post("/api/run", authRequired, settings.middleware, async (req, res) => {
     publicErrors.sendError(res, e, { area: "video" });
   } finally {
     releaseVideo();
+    if (sameVideo) sameVideo.done(null); // does nothing once the video has started
   }
 });
 
@@ -2090,7 +2142,6 @@ app.post("/api/credits/redeem", authRequired, settings.middleware, async (req, r
 });
 
 // ---- 3) poll a run ----
-const videoUrls = new Set(); // legacy fallback cache
 const videoOwnership = new Map(); // videoUrl -> { userId, runId, createdAt }
 const downloadTickets = new Map(); // ticketId -> { userId, videoUrl, expiresAt, used }
 const DOWNLOAD_TICKET_TTL_MS = 60 * 1000; // 60 seconds
@@ -2137,14 +2188,15 @@ function isApprovedVideoHost(urlString) {
 // and the video must be a render link from that user's own run. Nothing in a request names a path. A failed
 // download or upload is logged and the project keeps its render link: the render still succeeded. The next save
 // of the project tries again.
-const MAX_VIDEO_COPY_BYTES = 200 * 1024 * 1024;
+const MAX_VIDEO_COPY_BYTES = 100 * 1024 * 1024;
 const VIDEO_COPY_TIMEOUT_MS = 180000;
 const videoCopies = new Map(); // projectId -> Promise
+let copyTurn = Promise.resolve(); // one at a time: each copy holds a whole video in memory
 function scheduleVideoCopy(project, userId) {
   if (!project || !project.id || !project.videoUrl || project.videoStorageKey || !userId) return null;
   if (!videoStorage.isConfigured() || videoCopies.has(project.id)) return videoCopies.get(project.id) || null;
   const started = Date.now();
-  const job = (async () => {
+  const copy = async () => {
     if (!(await db.userRenderedVideoUrl(userId, project.videoUrl))) return null; // not this user's render
     if (!isApprovedVideoHost(project.videoUrl)) throw new Error("render link is not on an approved video host");
     const src = await netguard.safeFetch(project.videoUrl, { timeoutMs: VIDEO_COPY_TIMEOUT_MS, maxBytes: MAX_VIDEO_COPY_BYTES, headers: { Accept: "video/*,*/*" } });
@@ -2160,13 +2212,15 @@ function scheduleVideoCopy(project, userId) {
     }
     console.log(`[video copy] project ${project.id}: ${stored.bytes} bytes stored in ${Math.round((Date.now() - started) / 100) / 10}s${recorded ? "" : " (not recorded: no storage column)"}`);
     return stored;
-  })()
+  };
+  const job = copyTurn.then(copy)
     .catch((e) => {
       console.error(`[video copy] project ${project.id}: ${e.message} — keeping the render link`);
       return null;
     })
     .finally(() => videoCopies.delete(project.id));
   videoCopies.set(project.id, job);
+  copyTurn = job;
   return job;
 }
 
@@ -2189,7 +2243,7 @@ function publicProject(p) {
 
 app.get("/api/status/:runId", authRequired, settings.middleware, async (req, res) => {
   try {
-    const runRecord = await db.getVideoRun(req.params.runId);
+    const runRecord = unsavedRuns.get(req.params.runId) || (await db.getVideoRun(req.params.runId));
     if (!runRecord) {
       return res.status(404).json({ error: "Video generation run not found." });
     }
@@ -2212,7 +2266,7 @@ app.get("/api/status/:runId", authRequired, settings.middleware, async (req, res
       // The render link is recorded as it came (projects keep it untouched as the fallback). Our own copy is made
       // when the finished video is saved to its project (scheduleVideoCopy), under that user's and project's path.
       const videoUrl = s.videoUrl;
-      videoUrls.add(videoUrl);
+      if (videoOwnership.size > 5000) videoOwnership.delete(videoOwnership.keys().next().value);
       videoOwnership.set(videoUrl, { userId: runRecord.userId, runId: req.params.runId, createdAt: Date.now() });
       await db.updateVideoRun(req.params.runId, { videoUrl, status: s.status });
       await credits.settleRun(req.params.runId);
@@ -2278,9 +2332,15 @@ async function fetchApprovedVideo(initialUrl, maxRedirects = 5) {
       );
     }
 
-    const res = await fetch(currentUrl, {
-      redirect: "manual",
-    });
+    // the video host gets 20 seconds to start answering; the download itself may take longer
+    const starting = new AbortController();
+    const timer = setTimeout(() => starting.abort(new Error("The video host did not answer in time.")), 20 * 1000);
+    let res;
+    try {
+      res = await fetch(currentUrl, { redirect: "manual", signal: starting.signal });
+    } finally {
+      clearTimeout(timer);
+    }
 
     if ([301, 302, 303, 307, 308].includes(res.status)) {
       hops++;
@@ -2368,7 +2428,11 @@ app.get("/api/download", async (req, res) => {
     res.setHeader("Content-Disposition", 'attachment; filename="commercial_video.mp4"');
     res.setHeader("Content-Type", r.headers.get("content-type") || "video/mp4");
     if (r.headers.get("content-length")) res.setHeader("Content-Length", r.headers.get("content-length"));
-    Readable.fromWeb(r.body).pipe(res);
+    // If the host drops the video halfway, or the person closes the page, only this download ends. A plain pipe()
+    // would leave the error unheard, and Node stops the whole server for that.
+    pipeline(Readable.fromWeb(r.body), res, (err) => {
+      if (err && err.code !== "ERR_STREAM_PREMATURE_CLOSE") console.error("[download] ended early:", err.message);
+    });
   } catch (e) {
     publicErrors.sendError(res, e, { area: "video" });
   }
@@ -2398,7 +2462,7 @@ app.get("/api/config", settings.middleware, (req, res) => {
 
 // ---- Authentication Endpoints (Phase C) ----
 
-app.post("/api/auth/signup", async (req, res) => {
+app.post("/api/auth/signup", limits.perVisitor("signup", 20), async (req, res) => {
   let createdUser = null;
   try {
     const { email, password, name, businessName, businessType, town } = req.body || {};
@@ -2463,7 +2527,7 @@ app.post("/api/auth/signup", async (req, res) => {
 });
 
 // ---- Email Verification Endpoint ----
-app.post("/api/auth/verify-email", async (req, res) => {
+app.post("/api/auth/verify-email", limits.perVisitor("verify", 60), async (req, res) => {
   try {
     const { token } = req.body || {};
     if (!token || typeof token !== "string" || !token.trim()) {
@@ -2533,7 +2597,7 @@ app.post("/api/auth/verify-email", async (req, res) => {
 });
 
 // ---- Resend Email Verification Endpoint ----
-app.post("/api/auth/resend-verification", async (req, res) => {
+app.post("/api/auth/resend-verification", limits.perVisitor("resend", 20), async (req, res) => {
   try {
     let { email } = req.body || {};
     // An expired link can ask for a new one by its own token: the new link goes to that account's inbox,
@@ -2553,7 +2617,16 @@ app.post("/api/auth/resend-verification", async (req, res) => {
     }
 
     const cleanEmail = email.trim().toLowerCase();
+    // Someone who only typed an email gets the same answers whether or not it has an account: one try a minute, then
+    // "if it needs one, a link is on its way". The holder of an old link gets the exact answer.
+    const sameForAll = !expiredToken;
+    const sentAnswer = () => res.json({ success: true, message: "If this email address still needs verifying, a new link is on its way." });
+    if (sameForAll) {
+      const t = limits.take(`resend:${cleanEmail}`, 1, limits.MINUTE);
+      if (!t.ok) return res.status(429).json({ success: false, code: "RATE_LIMITED", error: `Please wait ${t.retryAfter} seconds before requesting another verification email.`, retryAfter: t.retryAfter });
+    }
     const user = await db.findUserByEmail(cleanEmail);
+    if (sameForAll && (!user || user.emailVerified)) return sentAnswer();
 
     if (!user) {
       return res.status(404).json({
@@ -2576,6 +2649,7 @@ app.post("/api/auth/resend-verification", async (req, res) => {
     if (latestToken && latestToken.createdAt) {
       const elapsedSec = (Date.now() - new Date(latestToken.createdAt).getTime()) / 1000;
       if (elapsedSec < 60) {
+        if (sameForAll) return sentAnswer(); // the last one was sent moments ago
         const waitSec = Math.ceil(60 - elapsedSec);
         return res.status(429).json({
           success: false,
@@ -2609,6 +2683,7 @@ app.post("/api/auth/resend-verification", async (req, res) => {
       });
     }
 
+    if (sameForAll) return sentAnswer();
     return res.json({
       success: true,
       message: "A new verification link has been sent to your email address.",
@@ -2625,7 +2700,7 @@ app.post("/api/auth/resend-verification", async (req, res) => {
 // ---- Password reset ----
 // 1) Request a link. Always the same answer, so it can't be used to find out who has an account.
 const FORGOT_PASSWORD_MESSAGE = "If an account exists for that email, we've sent a link to reset your password. It expires in 30 minutes.";
-app.post("/api/auth/forgot-password", async (req, res) => {
+app.post("/api/auth/forgot-password", limits.perVisitor("forgot", 20), async (req, res) => {
   const email = String((req.body && req.body.email) || "").trim().toLowerCase();
   if (!email || !email.includes("@")) {
     return res.status(400).json({ success: false, code: "EMAIL_REQUIRED", error: "Please enter your email address." });
@@ -2652,7 +2727,7 @@ app.post("/api/auth/forgot-password", async (req, res) => {
 });
 
 // 2) The reset screen checks its link first, so an expired or used link says so before any typing
-app.post("/api/auth/reset-password/check", async (req, res) => {
+app.post("/api/auth/reset-password/check", limits.perVisitor("reset-check", 60), async (req, res) => {
   const token = String((req.body && req.body.token) || "").trim();
   const state = token ? await db.checkPasswordResetToken(token) : "invalid";
   const codes = { valid: "TOKEN_VALID", expired: "TOKEN_EXPIRED", used: "TOKEN_ALREADY_USED", invalid: "TOKEN_INVALID" };
@@ -2661,7 +2736,7 @@ app.post("/api/auth/reset-password/check", async (req, res) => {
 
 // 3) Set the new password. The token is consumed (works once), every other session is signed out,
 //    and the user is signed in on this device — the link proved they own the inbox.
-app.post("/api/auth/reset-password", async (req, res) => {
+app.post("/api/auth/reset-password", limits.perVisitor("reset", 30), async (req, res) => {
   try {
     const token = String((req.body && req.body.token) || "").trim();
     const password = (req.body && req.body.password) || "";
@@ -2717,10 +2792,22 @@ async function sendFreshVerificationLink(user, req) {
   return Boolean(result.success);
 }
 
-app.post("/api/auth/login", async (req, res) => {
+// Wrong passwords: a few tries for one email from one place, then a wait. More are allowed for one email from everywhere
+// (so a stranger can't easily lock someone out) and for one place (an office shares one address). A correct password
+// clears that email's count.
+const LOGIN_WINDOW = 10 * limits.MINUTE;
+app.post("/api/auth/login", limits.perVisitor("login", 100, LOGIN_WINDOW), async (req, res) => {
   try {
     const { email, password } = req.body || {};
+    const who = String(email || "").trim().toLowerCase().slice(0, 254);
+    const here = `login:${who}:${limits.clientAddress(req)}`;
+    for (const [key, max] of [[here, 8], [`login:${who}`, 40]]) {
+      const t = limits.take(key, max, LOGIN_WINDOW);
+      if (!t.ok) return limits.tooMany(res, t.retryAfter, "Too many login attempts");
+    }
     const user = await db.authenticateUser({ email, password });
+    limits.forget(here);
+    limits.forget(`login:${who}`);
     // Correct password but unverified email: no session yet — send a link and ask the user to verify
     if (isEmailVerificationRequired() && !user.emailVerified) {
       let verificationSent = false;
@@ -2762,7 +2849,7 @@ app.post("/api/auth/login", async (req, res) => {
 const googleRedirectUri = (req) => `${emailService.getAppBaseUrl(req)}${googleAuth.CALLBACK_PATH}`;
 const isHttps = (req) => req.secure || req.headers["x-forwarded-proto"] === "https";
 
-app.get("/api/auth/google", (req, res) => {
+app.get("/api/auth/google", limits.perVisitor("google", 60), (req, res) => {
   if (!googleAuth.isConfigured()) {
     console.warn("[google-auth] GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set");
     return res.redirect(302, "/?google_error=unavailable");
@@ -2807,7 +2894,7 @@ app.get(googleAuth.CALLBACK_PATH, async (req, res) => {
 });
 
 // The studio trades its one-time ticket for the session, the same reply as email and password sign-in
-app.post("/api/auth/google/exchange", async (req, res) => {
+app.post("/api/auth/google/exchange", limits.perVisitor("google-exchange", 60), async (req, res) => {
   const ticket = String((req.body && req.body.ticket) || "").trim();
   const token = googleAuth.redeemTicket(ticket);
   const user = token ? await db.getUserBySessionToken(token) : null;
@@ -3242,6 +3329,8 @@ if (require.main === module) {
     console.error(`\n  [startup] ${e.message}\n  The server will not start until they are set.\n`);
     process.exit(1);
   }
+  // Something failed in the background with nobody waiting for it: log it and carry on. Node would stop the server.
+  process.on("unhandledRejection", (err) => console.error("[background] failed:", (err && err.stack) || err));
   credits.startSweeping(magnific.runStatus);
   // The tables behind credits, invites and the admin page are made here, so nobody has to run a setup. They are only
   // ever added, never changed. If the database isn't reachable yet, keep trying: until then those features refuse.
@@ -3255,4 +3344,4 @@ if (require.main === module) {
   app.listen(PORT, () => console.log(`\n  Dashboard running -> http://localhost:${PORT}\n`));
 }
 
-module.exports = { app, validateForm, sessions, downloadTickets, feedback, emailService };
+module.exports = { app, extractProductImageFromHtml, validateForm, sessions, downloadTickets, feedback, emailService };

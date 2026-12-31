@@ -40,8 +40,9 @@ test.after(() => server.close());
 
 const newUser = async (email) => { const user = await db.createUser({ email, password: "password123", name: "T" }); return { user, token: await db.createSession(user.id) }; };
 const headers = (token) => ({ "content-type": "application/json", authorization: `Bearer ${token}` });
+let asked = 0; // a different video each time: the same one twice in a row counts as a double click
 const render = async (token) => {
-  const res = await realFetch(`${base}/api/run`, { method: "POST", headers: headers(token), body: JSON.stringify({ scenes: ["A shopkeeper opens a box of sweets."], businessName: "Kanti Sweets", productName: "Diwali box" }) });
+  const res = await realFetch(`${base}/api/run`, { method: "POST", headers: headers(token), body: JSON.stringify({ scenes: ["A shopkeeper opens a box of sweets."], businessName: "Kanti Sweets", productName: `Diwali box ${++asked}` }) });
   return { status: res.status, body: await res.json() };
 };
 

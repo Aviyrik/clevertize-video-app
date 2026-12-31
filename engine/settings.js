@@ -3,7 +3,7 @@
 // Secrets (API keys, passwords) are never here: they stay in the server's environment.
 const db = require("./db");
 
-const NAMES = ["DAILY_VIDEO_LIMIT", "TOTAL_DAILY_VIDEO_LIMIT", "UNLIMITED_VIDEO_EMAILS", "VIDEOS_PAUSED", "CREDITS_ENABLED", "FREE_CREDITS", "VIDEO_CREDIT_COST", "VIDEO_COST_RUPEES"];
+const NAMES = ["DAILY_VIDEO_LIMIT", "TOTAL_DAILY_VIDEO_LIMIT", "UNLIMITED_VIDEO_EMAILS", "VIDEOS_PAUSED", "CREDITS_ENABLED", "FREE_CREDITS", "VIDEO_CREDIT_COST", "VIDEO_COST_RUPEES", "DAILY_SCRIPT_LIMIT"];
 const TTL_MS = 15 * 1000; // another server instance, or a change made in the database, is picked up within this
 
 let saved = {};

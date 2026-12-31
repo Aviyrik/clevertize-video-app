@@ -64,7 +64,8 @@ const api = async (method, p, token, body) => {
   const res = await realFetch(base + p, { method, headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
   return { status: res.status, body: await res.json() };
 };
-const render = (token, scenes = 4) => api("POST", "/api/run", token, { scenes: Array.from({ length: scenes }, (_, i) => `A shopkeeper opens box ${i + 1} of sweets.`), businessName: "Kanti Sweets", productName: "Diwali box" });
+let asked = 0; // a different video each time: the same one twice in a row counts as a double click
+const render = (token, scenes = 4) => api("POST", "/api/run", token, { scenes: Array.from({ length: scenes }, (_, i) => `A shopkeeper opens box ${i + 1} of sweets.`), businessName: "Kanti Sweets", brief: `Video ${++asked}`, productName: "Diwali box" });
 const balance = async (token) => (await api("GET", "/api/credits", token)).body.balance;
 
 test("free credits come once, a video costs one, and running out stops the render with a clear message", async () => {

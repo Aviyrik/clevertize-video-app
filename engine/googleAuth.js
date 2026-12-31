@@ -33,6 +33,7 @@ function sweep(map) {
 /** Start a sign-in: the URL to send the browser to, and the state to bind to it (also set as a cookie). */
 function startSignIn(redirectUri) {
   sweep(pendingStates);
+  for (const k of pendingStates.keys()) { if (pendingStates.size < 5000) break; pendingStates.delete(k); } // oldest first
   const state = random(32);
   const verifier = random(48);
   const challenge = b64url(crypto.createHash("sha256").update(verifier).digest());
@@ -83,6 +84,7 @@ async function exchangeCode({ code, redirectUri, verifier }, { fetchImpl = globa
       grant_type: "authorization_code",
       code_verifier: verifier,
     }).toString(),
+    signal: AbortSignal.timeout(15 * 1000),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.id_token) {
@@ -121,7 +123,9 @@ function readCookie(req, name) {
   const raw = String((req.headers && req.headers.cookie) || "");
   for (const part of raw.split(";")) {
     const i = part.indexOf("=");
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return ""; }
+    }
   }
   return "";
 }

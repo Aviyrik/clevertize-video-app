@@ -493,11 +493,11 @@ test("/api/run routes 16:9 renders to the landscape flows and rejects unknown as
     assert.equal(calls.magnificRun.at(-1).flow, flow);
   }
   // product-only 16:9: product lands in that flow's own "product_2" key
-  await post("/api/run", { ...body, productPhoto, aspectRatio: "16:9" });
+  await post("/api/run", { ...body, productPhoto, aspectRatio: "16:9", brief: "asked again" });
   assert.match(calls.magnificRun.at(-1).inputs.product_2, /^data:image\/jpeg;base64,/);
 
   // the browser can pick the ratio, never the flow
-  await post("/api/run", { ...body, flowId: "jSkvLD0Vkf", productPhoto, logo });
+  await post("/api/run", { ...body, flowId: "jSkvLD0Vkf", productPhoto, logo, brief: "asked again" });
   assert.equal(calls.magnificRun.at(-1).flow, "0MQyTfWvQD");
 
   const bad = await post("/api/run", { ...body, aspectRatio: "4:3" });
