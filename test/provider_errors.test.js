@@ -305,7 +305,7 @@ test("errors written for the user still reach them unchanged", async () => {
   assert.match(badRatio.body.error, /Unsupported aspect ratio "4:5"/);
   const login = await realFetch(base + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "owner@sweets.test", password: "wrong-pass" }) });
   assert.equal(login.status, 401);
-  assert.equal((await login.json()).error, "Incorrect password. Please try again.");
+  assert.equal((await login.json()).error, "That email and password don't match. If you signed up with Google, use \"Continue with Google\".");
 });
 
 test("an unexpected exception: generic message for the user, the exception and stack in the log", async () => {

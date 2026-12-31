@@ -36,6 +36,34 @@ function isPostgresConfigured() {
   return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim());
 }
 
+// The connection is encrypted either way. With the database's own certificate in DATABASE_CA_CERT (Supabase: Database
+// settings, SSL configuration), the server also checks that it is talking to that database and nobody in between.
+function sslSettings() {
+  const ca = String(process.env.DATABASE_CA_CERT || '').replace(/\\n/g, '\n').trim();
+  return ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false };
+}
+
+// A connection held for several queries. If it is cut meanwhile, the query fails and so does that one request; without
+// a listener here, Node would stop the whole server. A failed connection is thrown away, not used again.
+async function withClient(pool, fn) {
+  const client = await pool.connect();
+  let broken = null;
+  const onError = (err) => {
+    broken = err;
+    console.error('[pg-pool] the connection was lost during a request:', err.message);
+  };
+  client.on('error', onError);
+  try {
+    return await fn(client);
+  } catch (err) {
+    broken = broken || (err && /timeout|terminated|ECONN|EPIPE/i.test(`${err.code} ${err.message}`) ? err : null);
+    throw err;
+  } finally {
+    client.release(broken || undefined);
+    client.removeListener('error', onError);
+  }
+}
+
 function getPgPool() {
   if (!isPostgresConfigured()) return null;
   if (!pgPool) {
@@ -44,7 +72,12 @@ function getPgPool() {
     const isLocalhost = /localhost|127\.0\.0\.1/.test(dbUrl);
     pgPool = new Pool({
       connectionString: dbUrl,
-      ssl: isLocalhost ? false : { rejectUnauthorized: false },
+      ssl: isLocalhost ? false : sslSettings(),
+      // a database that stops answering gives an error after a while, instead of leaving the page loading
+      connectionTimeoutMillis: 10 * 1000,
+      query_timeout: 30 * 1000,
+      idleTimeoutMillis: 30 * 1000,
+      keepAlive: true,
     });
     pgPool.on('error', (err) => {
       console.error('[pg-pool] Unexpected error on idle PostgreSQL client:', err.message);
@@ -57,8 +90,7 @@ async function ensurePgTables() {
   const pool = getPgPool();
   if (!pool || tablesInitialized) return;
 
-  const client = await pool.connect();
-  try {
+  await withClient(pool, async (client) => { try {
     await client.query(`
       CREATE TABLE IF NOT EXISTS users (
         id VARCHAR(255) PRIMARY KEY,
@@ -204,9 +236,7 @@ async function ensurePgTables() {
   } catch (err) {
     console.error('[db] Failed to initialize PostgreSQL tables:', err.message);
     throw err;
-  } finally {
-    client.release();
-  }
+  } });
 }
 
 // ----------------------------------------------------
@@ -478,22 +508,16 @@ async function createUser({ email, password, name = '', avatar = null }) {
 // An account made by "Continue with Google" has no password: its password_hash and salt are empty strings (the
 // columns stay NOT NULL — no schema change). It signs in with Google, or sets a password through "Forgot password".
 const hasPassword = (u) => Boolean(u && u.passwordHash && u.salt);
-const NO_PASSWORD_LOGIN = 'This account signs in with Google. Use "Continue with Google", or choose "Forgot password?" to set a password.';
+// One answer whatever was wrong, so nobody can use this page to find out who has an account
+const WRONG_LOGIN = 'That email and password don\'t match. If you signed up with Google, use "Continue with Google".';
+const NOBODY = hashPassword(crypto.randomBytes(16).toString('hex')); // checked when there is no such account, so the answer takes as long
 
 async function authenticateUser({ email, password }) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const user = await findUserByEmail(cleanEmail);
-  if (!user) {
-    throw new Error('No account found with this email.');
-  }
-  if (!hasPassword(user)) {
-    throw Object.assign(new Error(NO_PASSWORD_LOGIN), { code: 'NO_PASSWORD' });
-  }
-
-  const isValid = verifyPassword(String(password || ''), user.passwordHash, user.salt);
-  if (!isValid) {
-    throw new Error('Incorrect password. Please try again.');
-  }
+  const known = hasPassword(user) ? user : null;
+  const isValid = verifyPassword(String(password || ''), known ? known.passwordHash : NOBODY.hash, known ? known.salt : NOBODY.salt);
+  if (!known || !isValid) throw Object.assign(new Error(WRONG_LOGIN), { code: 'WRONG_LOGIN' });
 
   return {
     id: user.id,
@@ -708,6 +732,11 @@ async function updateUserOnboarding(userId, onboardingPatch) {
 // SESSION METHODS
 // ----------------------------------------------------
 
+// Only a fingerprint of a session token is stored, so a copy of the database can't be used to sign in as anyone.
+// Sessions made before this were stored as they are: they keep working and are changed the first time they are used.
+const TOKEN_SHAPE = /^[a-f0-9]{64}$/;
+const storedToken = (token) => `h:${crypto.createHash('sha256').update(String(token)).digest('hex')}`;
+
 async function createSession(userId) {
   if (await isAccountBlocked(userId)) {
     throw Object.assign(new Error('This account has been blocked. Please contact support if you think this is a mistake.'), { status: 403, code: 'ACCOUNT_BLOCKED' });
@@ -722,13 +751,13 @@ async function createSession(userId) {
     await pool.query('DELETE FROM sessions WHERE expires_at <= NOW()');
     await pool.query(
       'INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES ($1, $2, $3, $4)',
-      [token, userId, now.toISOString(), expiresAt.toISOString()]
+      [storedToken(token), userId, now.toISOString(), expiresAt.toISOString()]
     );
     return token;
   }
 
   const session = {
-    token,
+    token: storedToken(token),
     userId,
     createdAt: now.toISOString(),
     expiresAt: expiresAt.toISOString(),
@@ -744,20 +773,22 @@ async function createSession(userId) {
 }
 
 async function getUserBySessionToken(token) {
-  if (!token) return null;
+  if (!TOKEN_SHAPE.test(String(token || ''))) return null;
+  const stored = storedToken(token);
 
   const pool = getPgPool();
   if (pool) {
     await ensurePgTables();
     const res = await pool.query(
-      `SELECT u.id, u.email, u.name, u.avatar, u.email_verified, u.email_verified_at, u.onboarding_state, u.created_at
+      `SELECT u.id, u.email, u.name, u.avatar, u.email_verified, u.email_verified_at, u.onboarding_state, u.created_at, s.token AS stored_token
        FROM sessions s
        JOIN users u ON s.user_id = u.id
-       WHERE s.token = $1 AND s.expires_at > NOW()`,
-      [token]
+       WHERE s.token IN ($1, $2) AND s.expires_at > NOW()`,
+      [stored, token]
     );
     if (!res.rows.length) return null;
     const r = res.rows[0];
+    if (r.stored_token !== stored) await pool.query('UPDATE sessions SET token = $1 WHERE token = $2', [stored, token]).catch(() => {});
     return {
       id: r.id,
       email: r.email,
@@ -772,7 +803,7 @@ async function getUserBySessionToken(token) {
 
   const sessions = readJsonFile('sessions.json', []);
   const now = new Date().toISOString();
-  const session = sessions.find((s) => s.token === token && s.expiresAt > now);
+  const session = sessions.find((s) => (s.token === stored || s.token === token) && s.expiresAt > now);
   if (!session) return null;
 
   const user = await findUserById(session.userId);
@@ -796,12 +827,12 @@ async function deleteSession(token) {
   const pool = getPgPool();
   if (pool) {
     await ensurePgTables();
-    await pool.query('DELETE FROM sessions WHERE token = $1', [token]);
+    await pool.query('DELETE FROM sessions WHERE token IN ($1, $2)', [storedToken(token), token]);
     return;
   }
 
   const sessions = readJsonFile('sessions.json', []);
-  const filtered = sessions.filter((s) => s.token !== token);
+  const filtered = sessions.filter((s) => s.token !== token && s.token !== storedToken(token));
   writeJsonFile('sessions.json', filtered);
 }
 
@@ -2200,7 +2231,7 @@ async function changePassword(userId, currentPassword, newPassword, keepSessionT
   if (pool) {
     await ensurePgTables();
     await pool.query('UPDATE users SET password_hash = $1, salt = $2 WHERE id = $3', [hash, salt, userId]);
-    await pool.query('DELETE FROM sessions WHERE user_id = $1 AND token <> $2', [userId, keepSessionToken || '']);
+    await pool.query('DELETE FROM sessions WHERE user_id = $1 AND token NOT IN ($2, $3)', [userId, keepSessionToken || '', storedToken(keepSessionToken || '')]);
     return true;
   }
 
@@ -2211,7 +2242,7 @@ async function changePassword(userId, currentPassword, newPassword, keepSessionT
   writeJsonFile('users.json', users);
   writeJsonFile(
     'sessions.json',
-    readJsonFile('sessions.json', []).filter((s) => s.userId !== userId || (keepSessionToken && s.token === keepSessionToken))
+    readJsonFile('sessions.json', []).filter((s) => s.userId !== userId || (keepSessionToken && [keepSessionToken, storedToken(keepSessionToken)].includes(s.token)))
   );
   return true;
 }
@@ -2323,19 +2354,18 @@ async function createCreditsTable() {
 // One user's credits change one at a time: the user's row is locked until the change is saved
 async function withUserLocked(pool, userId, fn) {
   await ensurePgTables();
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw e;
-  } finally {
-    client.release();
-  }
+  return withClient(pool, async (client) => {
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+      const result = await fn(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    }
+  });
 }
 
 /** Add credits. Returns false, adding nothing, when this (kind, ref) was already added. */

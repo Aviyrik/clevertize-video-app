@@ -69,39 +69,43 @@ function requestOnce(url, { headers, deadline, maxBytes, truncate, lookup }) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) return reject(new Error("Request timed out"));
     const client = url.protocol === "https:" ? https : http;
+    let done = false;
+    // One way out, whatever happens: an answer, an error, a site that drops the connection halfway or one that never
+    // finishes. The connection is always closed, and the caller always gets a reply before the deadline.
+    const settle = (fn, value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      fn(value);
+      req.destroy();
+    };
+    const fail = (err) => settle(reject, err);
     const req = client.get(url, { headers: { "Accept-Encoding": "gzip, deflate, br", ...headers }, lookup, agent: false }, (res) => {
       const status = res.statusCode || 0;
-      if (status >= 300 && status < 400 && res.headers.location) {
-        clearTimeout(timer);
-        res.resume();
-        return resolve({ status, headers: res.headers, redirect: res.headers.location });
-      }
+      const dropped = () => fail(Object.assign(new Error("The connection was dropped"), { code: "ECONNRESET" }));
+      res.on("error", fail);
+      res.on("aborted", dropped);
+      if (status >= 300 && status < 400 && res.headers.location) return settle(resolve, { status, headers: res.headers, redirect: res.headers.location });
       const decoder = decoderFor(res.headers["content-encoding"]);
       const stream = decoder ? res.pipe(decoder) : res;
       const chunks = [];
-      let size = 0, done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        resolve({ status, ok: status >= 200 && status < 300, headers: res.headers, body: Buffer.concat(chunks) });
-      };
+      let size = 0;
+      const finish = () => settle(resolve, { status, ok: status >= 200 && status < 300, headers: res.headers, body: Buffer.concat(chunks) });
       stream.on("data", (chunk) => {
         if (done) return;
         size += chunk.length;
         if (size > maxBytes) {
-          if (!truncate) { done = true; clearTimeout(timer); req.destroy(); return reject(new Error("Response is too large")); }
+          if (!truncate) return fail(new Error("Response is too large"));
           chunks.push(chunk.subarray(0, chunk.length - (size - maxBytes)));
-          finish();
-          return req.destroy();
+          return finish();
         }
         chunks.push(chunk);
       });
       stream.on("end", finish);
-      stream.on("error", (err) => { if (!done) { done = true; clearTimeout(timer); reject(err); } });
+      stream.on("error", fail);
     });
-    const timer = setTimeout(() => req.destroy(new Error("Request timed out")), remaining);
-    req.on("error", (err) => { clearTimeout(timer); reject(err); });
+    const timer = setTimeout(() => fail(new Error("Request timed out")), remaining);
+    req.on("error", fail);
   });
 }
 

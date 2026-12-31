@@ -7,6 +7,8 @@
 // placeholder), is a failure too — nothing is invented to fill it. The brand name must be written on the page;
 // it is never made from the web address.
 
+const { lower, tags, blocks, withoutBlocks, withoutTags } = require('./htmlScan');
+
 const MIN_CONTENT_WORDS = 15; // words of real content (description, headings, text, structured data) before we ask the model
 const MIN_BRIEF_WORDS = 8;
 const PAGE_TEXT_CHARS = 4000; // visible text handed to the model
@@ -61,13 +63,12 @@ const decode = (s) => String(s || '')
   .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
   .replace(/&quot;/gi, '"').replace(/&#0?39;|&apos;/gi, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
   .replace(/\s+/g, ' ').trim();
-const stripTags = (html) => decode(String(html || '').replace(/<[^>]*>/g, ' '));
+const stripTags = (html) => decode(withoutTags(html));
 
-function metaContent(html, attr, name) {
-  const a = new RegExp(`<meta[^>]*${attr}=["']${name}["'][^>]*content=["']([^"']*)["']`, 'i');
-  const b = new RegExp(`<meta[^>]*content=["']([^"']*)["'][^>]*${attr}=["']${name}["']`, 'i');
-  const m = html.match(a) || html.match(b);
-  return m ? decode(m[1]) : '';
+// the first <meta attr="name" content="…"> with something in it
+function metaContent(metas, attr, name) {
+  const m = metas.find((t) => String(t[attr] || '').toLowerCase() === name && t.content !== undefined);
+  return m ? decode(m.content) : '';
 }
 
 // strings from JSON-LD (schema.org) blocks: names, descriptions, addresses — not URLs, ids or types
@@ -83,8 +84,9 @@ function jsonLdText(html) {
     if (/^(logo|image|url|sameAs|@id|telephone|email|priceCurrency)$/i.test(String(key || ''))) return;
     out.push(s);
   };
-  for (const m of String(html || '').matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
-    try { walk(JSON.parse(m[1])); } catch { /* not valid JSON: skip it */ }
+  for (const b of blocks(html, 'script')) {
+    if (!/^application\/ld\+json\b/i.test(String(b.attrs.type || '').trim())) continue;
+    try { walk(JSON.parse(b.inner)); } catch { /* not valid JSON: skip it */ }
   }
   return [...new Set(out)];
 }
@@ -92,18 +94,19 @@ function jsonLdText(html) {
 /** What the page says, as text: title, meta description, site name, headings, structured data, visible text. */
 function readPage(html) {
   const h = String(html || '');
-  const title = decode((h.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]);
-  const description = metaContent(h, 'name', 'description') || metaContent(h, 'property', 'og:description');
-  const siteName = metaContent(h, 'property', 'og:site_name') || metaContent(h, 'name', 'application-name');
-  const ogTitle = metaContent(h, 'property', 'og:title');
-  const headings = [...h.matchAll(/<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/gi)].map((m) => stripTags(m[2])).filter(Boolean).slice(0, 12);
+  const low = lower(h);
+  const metas = [...tags(h, 'meta', low)].map((t) => t.attrs);
+  const first = (name) => { for (const b of blocks(h, name, low)) return b.inner; return ''; };
+  const title = decode(first('title'));
+  const description = metaContent(metas, 'name', 'description') || metaContent(metas, 'property', 'og:description');
+  const siteName = metaContent(metas, 'property', 'og:site_name') || metaContent(metas, 'name', 'application-name');
+  const ogTitle = metaContent(metas, 'property', 'og:title');
+  const headings = ['h1', 'h2', 'h3'].flatMap((n) => [...blocks(h, n, low)]).sort((a, b) => a.start - b.start)
+    .map((b) => stripTags(b.inner)).filter(Boolean).slice(0, 12);
   const structured = jsonLdText(h);
-  const body = (h.match(/<body[^>]*>([\s\S]*)<\/body>/i) || [null, h])[1];
-  const text = stripTags(body
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
-    .replace(/<svg[\s\S]*?<\/svg>/gi, ' '));
+  let body = h;
+  for (const b of tags(h, 'body', low)) { const end = low.lastIndexOf('</body'); body = h.slice(b.end, end > b.end ? end : undefined); break; }
+  const text = stripTags(withoutBlocks(body, ['script', 'style', 'noscript', 'svg']));
   // the words that can describe a business (the title alone can't)
   const contentWords = [description, ...headings, ...structured, text].join(' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]{2,}/u.test(w));
   return {

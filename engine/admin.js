@@ -10,6 +10,7 @@ const { PROVIDERS, WHAT_TO_DO } = require("./providerAlerts");
 const db = require("./db");
 const credits = require("./credits");
 const settings = require("./settings");
+const scriptLimit = require("./scriptLimit");
 const { dailyLimit, totalDailyLimit, startOfDayIST } = require("./renderLimit");
 const publicErrors = require("./publicErrors");
 const emailService = require("./email");
@@ -283,7 +284,7 @@ function createAdminRouter({ authRequired }) {
   // The app's settings. Everyone here can see them; only a main admin can change them, since they decide what it costs.
   const LENGTHS = [15, 20, 30]; // seconds, as in the studio
   const currentSettings = () => ({
-    videosPaused: settings.isOn("VIDEOS_PAUSED"), dailyLimit: dailyLimit(), totalDailyLimit: totalDailyLimit(),
+    videosPaused: settings.isOn("VIDEOS_PAUSED"), dailyLimit: dailyLimit(), totalDailyLimit: totalDailyLimit(), dailyScripts: scriptLimit.dailyScripts(),
     creditsOn: credits.isEnabled(), freeCredits: credits.freeCredits(),
     prices: Object.fromEntries(LENGTHS.map((s) => [s, credits.costOf(s / 5)])),
     costPerVideo: costPerVideo(), unlimitedEmails: String(settings.value("UNLIMITED_VIDEO_EMAILS") || "").split(",").map((e) => e.trim()).filter(Boolean),
@@ -308,6 +309,8 @@ function createAdminRouter({ authRequired }) {
       VIDEOS_PAUSED: yesNo(b.videosPaused, "Pausing videos"),
       DAILY_VIDEO_LIMIT: orNone(b.dailyLimit, 1000, "Videos per person"),
       TOTAL_DAILY_VIDEO_LIMIT: orNone(b.totalDailyLimit, 100000, "Videos for the whole app"),
+      // left as it is by a page opened before this setting existed
+      ...(b.dailyScripts === undefined ? {} : { DAILY_SCRIPT_LIMIT: orNone(b.dailyScripts, 100000, "Script steps per person") }),
       CREDITS_ENABLED: yesNo(b.creditsOn, "Credits"),
       FREE_CREDITS: whole(b.freeCredits, 0, 1000, "Free credits"),
       VIDEO_CREDIT_COST: prices.map((p) => p.join(":")).join(","),
@@ -316,7 +319,7 @@ function createAdminRouter({ authRequired }) {
     });
     const after = currentSettings();
     const show = (v) => (v === null ? "no limit" : typeof v === "boolean" ? (v ? "on" : "off") : Array.isArray(v) ? v.join(", ") || "nobody" : typeof v === "object" ? Object.values(v).join("/") : String(v));
-    const names = { videosPaused: "pause", dailyLimit: "videos per person", totalDailyLimit: "videos for the app", creditsOn: "credits", freeCredits: "free credits", prices: "credits for 15/20/30 seconds", costPerVideo: "cost per video", unlimitedEmails: "no-limit list" };
+    const names = { videosPaused: "pause", dailyLimit: "videos per person", totalDailyLimit: "videos for the app", dailyScripts: "script steps per person", creditsOn: "credits", freeCredits: "free credits", prices: "credits for 15/20/30 seconds", costPerVideo: "cost per video", unlimitedEmails: "no-limit list" };
     const changed = Object.keys(names).filter((k) => show(before[k]) !== show(after[k])).map((k) => `${names[k]}: ${show(before[k])} → ${show(after[k])}`);
     if (changed.length) await did(req, "Changed settings", "", changed.join("; "));
     return { settings: after };
