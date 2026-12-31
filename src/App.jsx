@@ -7453,6 +7453,7 @@ export default function App() {
         }}
         onComplete={handleOnboardingComplete}
         initialData={onboardingInitialData}
+        notice={landingStart && !editingBusiness ? `Your ${{ brief: 'brief', url: 'product link', script: 'script' }[landingStart.kind]} is saved. It opens as soon as this is done.` : ''}
       />
 
       <OutageModal />

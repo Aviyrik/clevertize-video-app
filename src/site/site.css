@@ -89,6 +89,20 @@
 .in-more { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 40px; }
 .in-more :is(li, p) { padding-top: 10px; font-size: 15px; line-height: 1.55; }
 
+/* The other categories: shorter, without a picture */
+.in-all { padding-top: clamp(72px, 9vw, 128px); }
+.in-all > h2 { font-size: clamp(26px, 2.8vw, 38px); }
+.in-all > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 20px; margin-top: 32px; }
+.in-all article { display: flex; flex-direction: column; align-items: flex-start; padding: 28px; border: 1px solid var(--cc-line-2); border-radius: var(--cc-radius-lg); background: var(--cc-surface); scroll-margin-top: 152px; }
+.in-all h3 { font-size: 21px; }
+.in-all article > p { margin-top: 10px; font-size: 16px; line-height: 1.55; color: var(--cc-text-2); }
+.in-all dl { flex: 1; margin: 18px 0 22px; }
+.in-all dl > div { padding: 13px 0; border-top: 1px solid var(--cc-line-1); }
+.in-all dt { font-size: 14px; font-weight: 600; }
+.in-all dd { margin-top: 4px; font-size: 15px; line-height: 1.55; color: var(--cc-text-2); }
+.in-all .own { justify-content: center; background: none; border-style: dashed; }
+.in-all .own .cc-btn { margin-top: 22px; }
+
 /* Guides, about, help */
 .gd { display: grid; grid-template-columns: repeat(6, 1fr); gap: 48px 20px; margin-top: 56px; }
 .gd li { grid-column: span 2; }

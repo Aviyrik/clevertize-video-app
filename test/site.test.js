@@ -39,6 +39,17 @@ test('website: photos and pictures used on the pages are in the project', () => 
   for (const n of names) for (const f of [`${n}.webp`]) assert.ok(fs.existsSync(path.join(root, 'public/photos', f)), f);
 });
 
+test('website: covers every business category in the app, and the option to add your own', async () => {
+  const app = [...read('src/components/v2/UrlResearchModal.jsx').match(/STANDARD_BUSINESS_CATEGORIES = \[([\s\S]*?)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const site = [...read('src/site/categories.js').matchAll(/^  \['([^']+)', '[^']+', '([a-z-]+)'\]/gm)];
+  assert.deepEqual([...site.map((m) => m[1]), 'Other Local Business'], app);
+  assert.ok(read('src/site/pages.jsx').includes('id="your-own"') && read('src/components/v2/BusinessOnboardingModal.jsx').includes("shortTitle: 'Other / Custom Business'"));
+  // the five brands at the top of the home page are five different categories
+  const brands = [...read('src/landing/LandingPage.jsx').matchAll(/^  \['hero-[a-z]+', .*'([a-z-]+)'\],$/gm)].map((m) => m[1]);
+  assert.equal(new Set(brands).size, 5);
+  for (const b of brands) assert.ok(site.some((m) => m[2] === b), b);
+});
+
 test('website: every picture has one job, and no picture is left over', () => {
   const plans = [...read('src/data/plans.js').matchAll(/photo: '([^']+)'/g)].map((m) => m[1]);
   const guides = [...read('src/site/guides.jsx').matchAll(/photo: '([^']+)'/g)].map((m) => m[1]);
