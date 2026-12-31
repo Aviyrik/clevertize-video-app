@@ -271,6 +271,7 @@ export default function BusinessOnboardingModal({
   onClose,
   onComplete,
   initialData = {},
+  notice = '',
 }) {
   if (!initialData) initialData = {};
 
@@ -535,6 +536,8 @@ export default function BusinessOnboardingModal({
               <X size={18} />
             </button>
           </div>
+
+          {notice && <p role="status" style={{ margin: 0, fontSize: 13, color: 'var(--cc-text-2)' }}>{notice}</p>}
 
           {/* Semantic 4-Step Progress Indicator (text + status icons, not color alone) */}
           <div

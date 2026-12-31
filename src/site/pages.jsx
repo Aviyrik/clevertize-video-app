@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import { COMPANY, SITE_URL } from './company.js';
 import { TERMS, PRIVACY, REFUNDS, ACCEPTABLE_USE, LEGAL_UPDATED } from './legal.js';
 import { INDUSTRIES } from './industries.js';
+import { CATEGORIES, MORE_CATEGORIES } from './categories.js';
 import { GUIDES } from './guides.jsx';
 import Pricing from './Pricing.jsx';
 import { useRotation } from './motion.jsx';
@@ -117,7 +118,7 @@ function Industries() {
   return (
     <>
       <Head title="Every trade has its own reason to buy" lead="What makes someone choose a jeweller is not what gets them into a gym. For each kind of business: how a good ad works, a sample brief you can use, three ideas and what to put in your own." />
-      <nav className="in-nav" aria-label="Kinds of business">{INDUSTRIES.map((i) => <a key={i.slug} href={`#${i.slug}`}>{i.name}</a>)}</nav>
+      <nav className="in-nav" aria-label="Kinds of business">{CATEGORIES.map((c) => <a key={c.slug} href={`#${c.slug}`}>{c.name}</a>)}<a href="#your-own">Add your own</a></nav>
       {INDUSTRIES.map((i) => (
         <section key={i.slug} id={i.slug} className="in">
           <div className="in-photo"><img src={`/photos/${i.photo}.webp`} alt={i.alt} loading="lazy" /><h2>{i.name}</h2></div>
@@ -132,7 +133,29 @@ function Industries() {
           </div>
         </section>
       ))}
-      <p className="st-after">Sell something else? CleverCut isn’t limited to these. <a href="/#start">Write a brief</a> and see what comes back. The briefs and ideas here are samples written for this page.</p>
+      <section className="in-all" aria-labelledby="in-all-title">
+        <h2 id="in-all-title">Also made for these</h2>
+        <div>
+          {MORE_CATEGORIES.map((c) => (
+            <article key={c.slug} id={c.slug}>
+              <h3>{c.name}</h3>
+              <p>{c.lead}</p>
+              <dl>
+                <div><dt>Sample brief</dt><dd>{c.brief}</dd></div>
+                <div><dt>{c.idea[0]}</dt><dd>{c.idea[1]}</dd></div>
+                <div><dt>Put in yours</dt><dd>{c.include}</dd></div>
+              </dl>
+              <a className="cc-btn cc-btn--secondary cc-btn--sm" href="/login" onClick={() => keepLandingStart('brief', c.brief)}>Use this brief</a>
+            </article>
+          ))}
+          <article id="your-own" className="own">
+            <h3>Not on the list? Add your own</h3>
+            <p>When you set up your business, choose “Other / Custom Business” and type what you do: pet care, wedding photography, a travel company, anything. The scripts are written for that.</p>
+            <a className="cc-btn cc-btn--primary cc-btn--sm" href="/#start">Start with a brief</a>
+          </article>
+        </div>
+      </section>
+      <p className="st-after">The briefs and ideas here are samples written for this page.</p>
       <Closing />
     </>
   );

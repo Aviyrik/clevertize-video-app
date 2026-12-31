@@ -3,6 +3,7 @@ import { Building2, CalendarDays, Check, FileText, Link as LinkIcon, ImagePlus, 
 import SiteLayout from '../site/SiteLayout.jsx';
 import { COMPANY } from '../site/company.js';
 import { INDUSTRIES } from '../site/industries.js';
+import { CATEGORIES } from '../site/categories.js';
 import Story from './Story.jsx';
 import { MotionButton, useInView, useRotation, useSteps, useStill } from '../site/motion.jsx';
 import { cleanWebsiteLink, keepLandingStart, waitingLandingStart } from '../utils/landingStart.js';
@@ -37,13 +38,17 @@ const STARTS = [
   },
 ];
 
-// The brands across the top: picture, name, how far across the picture the face is (%), and the brief that goes in the box
+// The brands across the top. How they are chosen: each stands for one of the app's own business categories
+// (site/categories.js), no category twice, and the five are those whose sector advertises the most in India (TAM AdEx 2025
+// and 2026: food, personal care, personal accessories and jewellers, clothing) plus homes, which people
+// plan and compare for months. Order: the ones that sell online first, as they need new ads most often.
+// Each: picture, name, how far across the picture the face is (%), the brief that goes in the box, and its category.
 const BRANDS = [
-  ['hero-founder', 'Skincare', 29, 'Launching a vitamin C face serum for oily skin, ₹899. For women aged 20 to 30 who shop online.'],
-  ['hero-designer', 'Fashion', 38, 'Our wedding edit is live: hand-embroidered jackets, made to order, from ₹18,500. Free shipping till Sunday.'],
-  ['hero-chef', 'Restaurant', 63, 'Our new tasting menu starts this Friday. Seven courses, ₹2,800. For a dinner people will talk about.'],
-  ['hero-sneaker', 'Sneakers', 40, 'Our first suede sneaker is out, in rust. ₹6,499, made in small batches. For people bored of white shoes.'],
-  ['hero-team', 'Interiors', 33, 'Full home interiors in Mumbai, designed and fitted in 60 days. For people getting their keys soon.'],
+  ['hero-founder', 'Skincare', 29, 'Launching a vitamin C face serum for oily skin, ₹899. For women aged 20 to 30 who shop online.', 'skincare'],
+  ['hero-designer', 'Fashion', 38, 'Our wedding edit is live: hand-embroidered jackets, made to order, from ₹18,500. Free shipping till Sunday.', 'fashion'],
+  ['hero-jewellery', 'Jewellery', 40, 'Gold necklaces for this wedding season, from ₹85,000, BIS hallmarked. Private viewings in Jaipur all week.', 'jewellery'],
+  ['hero-chef', 'Food', 63, 'Our new tasting menu starts this Friday. Seven courses, ₹2,800. For a dinner people will talk about.', 'food'],
+  ['hero-team', 'Homes', 33, 'Full home interiors in Mumbai, designed and fitted in 60 days. For people getting their keys soon.', 'real-estate'],
 ];
 
 // "Offer ends Sunday", in the languages an ad can be in
@@ -330,6 +335,10 @@ function Trades({ onStart }) {
             <a href={`/industries#${i.slug}`}>More ideas for {i.name.toLowerCase()}</a>
           </div>
         </div>
+      </div>
+      <div className="tr-all">
+        <h3>Every kind of business you can choose in the app</h3>
+        <ul>{CATEGORIES.map((c) => <li key={c.slug}><a href={`/industries#${c.slug}`}>{c.name}</a></li>)}<li><a className="own" href="/industries#your-own">Something else? Add your own</a></li></ul>
       </div>
     </section>
   );
