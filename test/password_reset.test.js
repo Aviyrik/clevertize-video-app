@@ -199,7 +199,9 @@ test('an expired verification link can ask for a new one without revealing the e
 
   // resend cooldown still applies
   const soon = await post('/api/auth/resend-verification', { email: 'expired-link@example.com' });
-  assert.ok([400, 429].includes(soon.status), 'already verified now, or rate limited');
+  assert.equal(soon.status, 200);
+  assert.match(soon.body.message, /If this email address still needs verifying/, 'verified already: the same answer as for any other address');
+  assert.equal(sent.length, 1, 'and nothing is sent');
 });
 
 test('the login screens call the real reset endpoint, and /reset-password has its own screen', () => {

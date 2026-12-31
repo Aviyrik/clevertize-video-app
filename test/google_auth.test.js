@@ -184,7 +184,7 @@ test("an existing account whose email was never verified: same account and data,
   assert.equal((await authed("/api/auth/me", oldSession)).status, 401, "sessions made with the unproven password are signed out");
   const login = await post("/api/auth/login", { email: "unverified@shop.in", password: "Password123!" });
   assert.equal(login.status, 401);
-  assert.match(login.body.error, /signs in with Google/);
+  assert.match(login.body.error, /If you signed up with Google/);
 });
 
 test("Google users are not blocked by the email verification requirement", async () => {
@@ -256,7 +256,7 @@ test("a Google user and passwords: login explains, change-password explains, for
   // password login: a clear answer, not a crash
   const login = await post("/api/auth/login", { email: "nopass@gmail.com", password: "anything123" });
   assert.equal(login.status, 401);
-  assert.match(login.body.error, /This account signs in with Google\. Use "Continue with Google", or choose "Forgot password\?" to set a password\./);
+  assert.match(login.body.error, /If you signed up with Google, use "Continue with Google"\./);
   // change password while signed in: explains how to add one
   const change = await post("/api/auth/change-password", { currentPassword: "x", newPassword: "NewPassword1!" }, g.token);
   assert.equal(change.status, 400);
@@ -288,8 +288,8 @@ test("a Google user and passwords: login explains, change-password explains, for
 
 test("email and password sign-in is unchanged", async () => {
   await db.createUser({ email: "plain@shop.in", password: "Password123!", name: "Plain" });
-  assert.equal((await post("/api/auth/login", { email: "plain@shop.in", password: "wrong-one" })).body.error, "Incorrect password. Please try again.");
-  assert.equal((await post("/api/auth/login", { email: "nobody@shop.in", password: "x" })).body.error, "No account found with this email.");
+  assert.equal((await post("/api/auth/login", { email: "plain@shop.in", password: "wrong-one" })).body.error, "That email and password don't match. If you signed up with Google, use \"Continue with Google\".");
+  assert.equal((await post("/api/auth/login", { email: "nobody@shop.in", password: "x" })).body.error, "That email and password don't match. If you signed up with Google, use \"Continue with Google\".");
   const ok = await post("/api/auth/login", { email: "plain@shop.in", password: "Password123!" });
   assert.equal(ok.status, 200);
   assert.ok(ok.body.token);

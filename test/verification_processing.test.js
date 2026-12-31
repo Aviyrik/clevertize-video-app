@@ -303,13 +303,14 @@ test('Resend Verification: Sends fresh link, invalidates old token, and enforces
     assert.strictEqual(data2.code, 'RATE_LIMITED');
     assert.ok(data2.retryAfter > 0);
 
-    // Unknown email returns 404
+    // An unknown email gets the same answer as a known one
     const res3 = await fetch(`${baseUrl}/api/auth/resend-verification`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'nonexistent-user-12345@example.com' }),
     });
-    assert.strictEqual(res3.status, 404);
+    assert.strictEqual(res3.status, 200);
+    assert.strictEqual((await res3.json()).message, data1.message);
   } finally {
     emailService.resetCustomResendClient();
     await db.deleteUser(user.id);
@@ -337,7 +338,7 @@ test('Auth Lifecycle: Signup password is appropriately hashed and authenticates 
     async () => {
       await db.authenticateUser({ email, password: 'WrongPassword123!' });
     },
-    /incorrect password/i
+    /email and password don't match/i
   );
 
   await db.deleteUser(created.id);

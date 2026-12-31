@@ -14,6 +14,9 @@ services:
         fromDatabase:
           name: clevertize-postgres
           property: connectionString
+      # the database's own certificate (Supabase: Database settings, SSL): with it, the server checks who it connects to
+      - key: DATABASE_CA_CERT
+        sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: MAGNIFIC_API_KEY

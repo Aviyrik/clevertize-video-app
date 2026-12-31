@@ -615,7 +615,7 @@ function SettingsPage() {
           <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <h2>Videos</h2>
             <Switch label="Pause all videos" note="Nobody can start a new video, your team included. Videos already being made will finish." on={form.videosPaused} disabled={locked} onChange={(v) => change({ videosPaused: v })} />
-            <div className="adm-grid">{field('dailyLimit', 'Videos per person per day', 0, 1000, true)}{field('totalDailyLimit', 'Videos per day for the whole app', 0, 100000, true)}{field('costPerVideo', 'What one video costs you (₹)', 1, 100000)}</div>
+            <div className="adm-grid">{field('dailyLimit', 'Videos per person per day', 0, 1000, true)}{field('totalDailyLimit', 'Videos per day for the whole app', 0, 100000, true)}{field('costPerVideo', 'What one video costs you (₹)', 1, 100000)}{field('dailyScripts', 'Script steps per person per day', 0, 100000, true)}</div>
             <div className="adm-dim">Leave a limit empty for no limit. {String(form.totalDailyLimit ?? '').trim() ? `At most ₹${num(Number(form.totalDailyLimit) * Number(form.costPerVideo))} a day, plus anything people on the no-limit list make.` : 'There is no cap on what videos can cost in a day.'} Days start at midnight, India time. The cost is only for estimates.</div>
           </div>
           <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

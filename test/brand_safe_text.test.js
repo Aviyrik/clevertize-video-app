@@ -91,7 +91,7 @@ test('outages, internal wording and exception text are replaced; plain messages 
   assert.equal(userFacingMessage(undefined, 'Could not save.'), 'Could not save.');
   assert.equal(userFacingMessage('Spine output failed', 'Could not save.'), 'Could not save.', 'the caller chooses the fallback');
   const plain = [
-    'Incorrect password. Please try again.',
+    'That email and password don\'t match. If you signed up with Google, use "Continue with Google".',
     'Unsupported aspect ratio "4:5"',
     'AI Understanding timed out after 65s. Please try again.',
     'Please choose a business first.',
